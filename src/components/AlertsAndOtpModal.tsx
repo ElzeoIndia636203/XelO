@@ -39,7 +39,9 @@ export function AlertsAndOtpModal({
   const [phone, setPhone] = useState(profile?.phone ?? '');
   const [whatsappOptIn, setWhatsappOptIn] = useState(Boolean(profile?.whatsapp_opt_in));
   const [pendingOtps, setPendingOtps] = useState<InAppOtpRow[]>([]);
+  const [otpChannel, setOtpChannel] = useState<'app' | 'whatsapp' | 'email'>('app');
   const [verifyOtpId, setVerifyOtpId] = useState<string | null>(null);
+  const [emailOtpPending, setEmailOtpPending] = useState(false);
   const [verifyCode, setVerifyCode] = useState('');
   const [pushStatus, setPushStatus] = useState<'default' | 'granted' | 'denied' | 'unsupported'>(() => {
     if (typeof window === 'undefined' || !('Notification' in window)) return 'unsupported';
@@ -150,15 +152,49 @@ export function AlertsAndOtpModal({
     setBusy(true);
     setMsg(null);
     try {
+      if (otpChannel === 'email') {
+        const email = profile?.email ?? '';
+        if (!email) throw new Error('not_found');
+        const { error } = await supabase.auth.signInWithOtp({
+          email,
+          options: { shouldCreateUser: false },
+        });
+        if (error) throw error;
+        setVerifyOtpId(null);
+        setEmailOtpPending(true);
+        setVerifyCode('');
+        setMsg({ text: `Email OTP sent to ${email}.`, ok: true });
+        return;
+      }
+
       const res = await rpc<{ id: string; expires_at: string }>('request_in_app_otp', {
         p_purpose: 'step_up',
         p_context_label: 'XeIO Authenticator verification',
       });
+      setEmailOtpPending(false);
       setVerifyOtpId(res.id);
       setVerifyCode('');
       await loadPendingOtps();
-      void fn('send-whatsapp', { kind: 'otp', otpId: res.id }).catch(() => null);
-      setMsg({ text: '6-digit XeIO OTP generated (valid for 2 minutes).', ok: true });
+
+      if (otpChannel === 'whatsapp') {
+        const waRes = await fn<{ ok?: boolean; skipped?: boolean; reason?: string }>('send-whatsapp', {
+          kind: 'otp',
+          otpId: res.id,
+        }).catch(() => ({ ok: false, skipped: true, reason: 'whatsapp_not_configured' }));
+        if (waRes.skipped) {
+          setMsg({
+            text:
+              waRes.reason === 'no_phone_number'
+                ? 'Save your WhatsApp number below first. In-app OTP is active meanwhile.'
+                : 'WhatsApp API is not configured on the server yet. In-app OTP is active meanwhile.',
+            ok: true,
+          });
+        } else {
+          setMsg({ text: '6-digit OTP sent to your WhatsApp (and XeIO App).', ok: true });
+        }
+      } else {
+        setMsg({ text: '6-digit XeIO App OTP generated (valid for 2 minutes).', ok: true });
+      }
     } catch (err) {
       setMsg({ text: errorMessage(err), ok: false });
     } finally {
@@ -183,10 +219,24 @@ export function AlertsAndOtpModal({
 
   async function handleVerifyOtp(e: FormEvent) {
     e.preventDefault();
-    if (!verifyOtpId) return;
+    if (!verifyOtpId && !emailOtpPending) return;
     setBusy(true);
     setMsg(null);
     try {
+      if (emailOtpPending && profile?.email) {
+        const { error } = await supabase.auth.verifyOtp({
+          email: profile.email,
+          token: verifyCode.trim(),
+          type: 'email',
+        });
+        if (error) throw error;
+        setEmailOtpPending(false);
+        setVerifyCode('');
+        setMsg({ text: 'Email OTP verified successfully.', ok: true });
+        return;
+      }
+
+      if (!verifyOtpId) return;
       await rpc('verify_in_app_otp', {
         p_otp_id: verifyOtpId,
         p_code: verifyCode.trim(),
@@ -213,12 +263,42 @@ export function AlertsAndOtpModal({
             <div>
               <div style={{ fontSize: 13.5, fontWeight: 600 }}>XeIO Built-in Authenticator</div>
               <div style={{ fontSize: 12, color: 'var(--muted)' }}>
-                Use 6-digit in-app OTPs or 1-tap approval right inside XeIO — no third-party app needed.
+                Choose how to receive your 6-digit verification OTP — no third-party authenticator app needed.
               </div>
             </div>
             <button type="button" className="btn btn-primary field-sm" disabled={busy} onClick={() => void handleRequestOtp()}>
-              Generate OTP
+              {otpChannel === 'email' ? 'Send Email OTP' : otpChannel === 'whatsapp' ? 'Send WhatsApp OTP' : 'Generate App OTP'}
             </button>
+          </div>
+
+          <div style={{ display: 'flex', gap: 14, flexWrap: 'wrap', fontSize: 12.5 }}>
+            <label style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+              <input
+                type="radio"
+                name="otpChannel"
+                checked={otpChannel === 'app'}
+                onChange={() => setOtpChannel('app')}
+              />
+              XeIO App (in-app / push)
+            </label>
+            <label style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+              <input
+                type="radio"
+                name="otpChannel"
+                checked={otpChannel === 'whatsapp'}
+                onChange={() => setOtpChannel('whatsapp')}
+              />
+              WhatsApp
+            </label>
+            <label style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+              <input
+                type="radio"
+                name="otpChannel"
+                checked={otpChannel === 'email'}
+                onChange={() => setOtpChannel('email')}
+              />
+              Email ({profile?.email ?? 'institutional'})
+            </label>
           </div>
 
           {pendingOtps.length > 0 ? (
@@ -259,7 +339,7 @@ export function AlertsAndOtpModal({
             </div>
           ) : null}
 
-          {verifyOtpId ? (
+          {verifyOtpId || emailOtpPending ? (
             <form onSubmit={(e) => void handleVerifyOtp(e)} style={{ display: 'flex', gap: 8, alignItems: 'center', marginTop: 4 }}>
               <input
                 className="field field-sm mono"
