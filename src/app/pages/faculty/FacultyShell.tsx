@@ -464,10 +464,6 @@ export function FacultyShell({
             </span>
           </div>
 
-          <Link to={`/faculty/c/${course.id}/preview`} className="btn field-sm">
-            Preview as student
-          </Link>
-
           <div style={{ display: 'flex', flexDirection: 'column', gap: 3, minWidth: 160 }}>
             <div className="mono" style={{ display: 'flex', justifyContent: 'space-between', gap: 8, fontSize: 11 }}>
               <span style={{ color: 'var(--muted)' }}>
