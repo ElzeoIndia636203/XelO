@@ -629,8 +629,8 @@ export function StudentHomePage() {
                 <div
                   key={c.id}
                   style={{
-                    flex: '1 0 320px',
-                    minWidth: 300,
+                    flex: data.courses.length === 1 ? '1 1 100%' : '1 0 300px',
+                    minWidth: 'min(100%, 280px)',
                     maxWidth: data.courses.length <= 2 ? undefined : 380,
                     scrollSnapAlign: 'start',
                   }}
@@ -659,7 +659,7 @@ export function StudentHomePage() {
         ) : null}
 
         <div style={{ display: 'flex', flexWrap: 'wrap', gap: 16, alignItems: 'flex-start' }}>
-          <div style={{ flex: '2 1 520px' }}>
+          <div style={{ flex: '2 1 320px', minWidth: 0, width: '100%' }}>
             <InteractiveAcademicCalendar
               title="Calendar, lab schedule & meetings"
               extraEvents={labCalendarEvents}

@@ -61,7 +61,17 @@ export function StudentShell({
           <Elzeo dark />
         </div>
 
-        <nav aria-label="Student navigation" style={{ display: 'flex', flexWrap: 'wrap', gap: 4 }}>
+        <nav
+          aria-label="Student navigation"
+          style={{
+            display: 'flex',
+            flexWrap: 'nowrap',
+            gap: 4,
+            overflowX: 'auto',
+            maxWidth: '100%',
+            scrollbarWidth: 'none',
+          }}
+        >
           {navItems
             .filter((item) => item.visible)
             .map((item) => {
@@ -77,6 +87,8 @@ export function StudentShell({
                     borderRadius: 5,
                     display: 'inline-flex',
                     alignItems: 'center',
+                    whiteSpace: 'nowrap',
+                    flexShrink: 0,
                     fontSize: 13,
                     textDecoration: 'none',
                     background: active ? '#2C2B28' : 'transparent',
