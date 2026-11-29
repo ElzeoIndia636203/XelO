@@ -110,10 +110,20 @@ export function TestBanksStep({
   async function generateOne(session: SessionRow) {
     setBusyKey(`gen-${session.id}`);
     try {
-      await fn('ai-generate', {
+      // Step 1: generate pre-bank (2 AI chunks, ~60s)
+      const preRes = await fn<{ pre_sample?: string }>('ai-generate', {
         kind: 'bank',
+        part: 'pre',
         course_id: course.id,
         session_id: session.id,
+      });
+      // Step 2: generate post-bank using pre sample to avoid overlap (~60s)
+      await fn('ai-generate', {
+        kind: 'bank',
+        part: 'post',
+        course_id: course.id,
+        session_id: session.id,
+        pre_sample: preRes?.pre_sample ?? '',
       });
       onNotify(`Drafted 45 pre-test and 45 post-test items for S${session.n}.`, true);
       onRefresh();
@@ -165,10 +175,18 @@ export function TestBanksStep({
     let count = 0;
     try {
       for (const s of missingSessions) {
-        await fn('ai-generate', {
+        const preRes = await fn<{ pre_sample?: string }>('ai-generate', {
           kind: 'bank',
+          part: 'pre',
           course_id: course.id,
           session_id: s.id,
+        });
+        await fn('ai-generate', {
+          kind: 'bank',
+          part: 'post',
+          course_id: course.id,
+          session_id: s.id,
+          pre_sample: preRes?.pre_sample ?? '',
         });
         count++;
       }

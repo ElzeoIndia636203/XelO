@@ -33,6 +33,8 @@ const BodySchema = z.discriminatedUnion('kind', [
     kind: z.literal('bank'),
     course_id: z.string().uuid(),
     session_id: z.string().uuid(),
+    part: z.enum(['pre', 'post']).optional(),
+    pre_sample: z.string().max(2000).optional(),
   }),
   z.object({
     kind: z.literal('class_task'),
@@ -668,6 +670,9 @@ Deno.serve(async (req: Request) => {
     }
 
     // kind === 'bank'
+    const part = parsed.data.part ?? null;
+    const preSampleIn = parsed.data.pre_sample ?? null;
+
     const extractBankChunk = (raw: unknown): unknown[] => {
       const obj = raw && typeof raw === 'object' ? (raw as Record<string, unknown>) : null;
       const arr = obj?.items ?? obj?.questions ?? obj?.pre ?? obj?.post ?? raw;
@@ -679,99 +684,117 @@ Deno.serve(async (req: Request) => {
 
     const userCtx = `Course: ${course.code} ${course.title}\nSession S${session.n}: ${session.topic}\nCO: ${coRow?.code ?? 'CO1'}, BTL L${session.btl}`;
 
-    const preChunkA = await callLlmJson(
-      {
-        task: 'bank',
-        system: 'You are XeIO Assist. Return ONLY valid JSON {"items":[...]}. Generate 24 Pre-test MCQs (part 1, syntax and definitions): 8 easy, 8 medium, 8 hard. Each item: {"level":"easy|medium|hard","stem":"...","options":["A","B","C","D"],"answer":0}. Keep stems short.',
-        user: userCtx,
-        maxTokens: 4096,
-      },
-      extractBankChunk,
-    );
+    // part === 'pre' OR full (legacy) — generate pre bank (2 chunks)
+    if (part === 'pre' || part === null) {
+      const chunkA = await callLlmJson(
+        {
+          task: 'bank',
+          system: 'You are XeIO Assist. Return ONLY valid JSON {"items":[...]}. Generate 24 Pre-test MCQs (part 1, syntax and definitions): 8 easy, 8 medium, 8 hard. Each item: {"level":"easy|medium|hard","stem":"...","options":["A","B","C","D"],"answer":0}. Keep stems short.',
+          user: userCtx,
+          maxTokens: 4096,
+        },
+        extractBankChunk,
+      );
+      const chunkB = await callLlmJson(
+        {
+          task: 'bank',
+          system: 'You are XeIO Assist. Return ONLY valid JSON {"items":[...]}. Generate 24 Pre-test MCQs (part 2, conceptual and rules): 8 easy, 8 medium, 8 hard. Each item: {"level":"easy|medium|hard","stem":"...","options":["A","B","C","D"],"answer":0}. Keep stems short.',
+          user: userCtx,
+          maxTokens: 4096,
+        },
+        extractBankChunk,
+      );
+      const preItems = validateSingleBank([...chunkA, ...chunkB]);
 
-    const preChunkB = await callLlmJson(
-      {
-        task: 'bank',
-        system: 'You are XeIO Assist. Return ONLY valid JSON {"items":[...]}. Generate 24 Pre-test MCQs (part 2, conceptual and rules): 8 easy, 8 medium, 8 hard. Each item: {"level":"easy|medium|hard","stem":"...","options":["A","B","C","D"],"answer":0}. Keep stems short.',
-        user: userCtx,
-        maxTokens: 4096,
-      },
-      extractBankChunk,
-    );
+      // If part === 'pre', save pre-bank rows and return sample to caller
+      if (part === 'pre') {
+        await admin.from('bank_items').delete().eq('session_id', session.id).eq('bank', 'pre');
+        const rows = preItems.map((item) => ({
+          institution_id: course.institution_id,
+          session_id: session.id,
+          bank: 'pre' as const,
+          level: item.level,
+          stem: item.stem,
+          options: item.options,
+          answer: item.answer,
+          approved: false,
+        }));
+        const { error: insertErr } = await admin.from('bank_items').insert(rows);
+        if (insertErr) throw new Error('db_insert_failed');
+        await admin.from('ai_runs').update({ status: 'completed' }).eq('id', runId);
+        await admin.rpc('audit', {
+          p_action: 'ai_generate_bank',
+          p_object_type: 'session',
+          p_object_id: session.id,
+          p_detail: { run_id: runId, part: 'pre', count: rows.length },
+          p_institution_id: course.institution_id,
+          p_actor_id: authData.user.id,
+        });
+        return json(
+          { part: 'pre', count: rows.length, run_id: runId, pre_sample: preItems.slice(0, 12).map((i) => i.stem).join(' | ') },
+          200,
+          origin,
+        );
+      }
 
-    const preItems = validateSingleBank([...preChunkA, ...preChunkB]);
+      // Legacy full-bank path (part === null): continue to generate post
+      const preSample = preItems.slice(0, 12).map((i) => i.stem).join(' | ');
+      const postChunkA = await callLlmJson(
+        { task: 'bank', system: 'You are XeIO Assist. Return ONLY valid JSON {"items":[...]}. Generate 24 Post-test MCQs (part 1, code output and tracing): 8 easy, 8 medium, 8 hard. Zero overlap with pre-test. Each item: {"level":"easy|medium|hard","stem":"...","options":["A","B","C","D"],"answer":0}. Keep stems short.', user: `${userCtx}\nAvoid repeating: ${preSample}`, maxTokens: 4096 },
+        extractBankChunk,
+      );
+      const postChunkB = await callLlmJson(
+        { task: 'bank', system: 'You are XeIO Assist. Return ONLY valid JSON {"items":[...]}. Generate 24 Post-test MCQs (part 2, edge cases and debugging): 8 easy, 8 medium, 8 hard. Zero overlap with pre-test. Each item: {"level":"easy|medium|hard","stem":"...","options":["A","B","C","D"],"answer":0}. Keep stems short.', user: `${userCtx}\nAvoid repeating: ${preSample}`, maxTokens: 4096 },
+        extractBankChunk,
+      );
+      const postItems = validateSingleBank([...postChunkA, ...postChunkB]);
 
-    const preSample = preItems
-      .slice(0, 12)
-      .map((i) => i.stem)
-      .join(' | ');
-
-    const postChunkA = await callLlmJson(
-      {
-        task: 'bank',
-        system: 'You are XeIO Assist. Return ONLY valid JSON {"items":[...]}. Generate 24 Post-test MCQs (part 1, code output and tracing): 8 easy, 8 medium, 8 hard. Zero overlap with pre-test. Each item: {"level":"easy|medium|hard","stem":"...","options":["A","B","C","D"],"answer":0}. Keep stems short.',
-        user: `${userCtx}\nAvoid repeating: ${preSample}`,
-        maxTokens: 4096,
-      },
-      extractBankChunk,
-    );
-
-    const postChunkB = await callLlmJson(
-      {
-        task: 'bank',
-        system: 'You are XeIO Assist. Return ONLY valid JSON {"items":[...]}. Generate 24 Post-test MCQs (part 2, edge cases and debugging): 8 easy, 8 medium, 8 hard. Zero overlap with pre-test. Each item: {"level":"easy|medium|hard","stem":"...","options":["A","B","C","D"],"answer":0}. Keep stems short.',
-        user: `${userCtx}\nAvoid repeating: ${preSample}`,
-        maxTokens: 4096,
-      },
-      extractBankChunk,
-    );
-
-    const postItems = validateSingleBank([...postChunkA, ...postChunkB]);
-
-        const bankPair = validateBankDraft({ pre: preItems, post: postItems });
-
-    await admin.from('bank_items').delete().eq('session_id', session.id);
-
-    const bankRows = [
-      ...bankPair.pre.map((item) => ({
-        institution_id: course.institution_id,
-        session_id: session.id,
-        bank: 'pre' as const,
-        level: item.level,
-        stem: item.stem,
-        options: item.options,
-        answer: item.answer,
-        approved: false,
-      })),
-      ...bankPair.post.map((item) => ({
-        institution_id: course.institution_id,
-        session_id: session.id,
-        bank: 'post' as const,
-        level: item.level,
-        stem: item.stem,
-        options: item.options,
-        answer: item.answer,
-        approved: false,
-      })),
-    ];
-
-    const { error: bankErr } = await admin.from('bank_items').insert(bankRows);
-    if (bankErr) {
-      throw new Error('db_insert_failed');
+      const bankPairAll = validateBankDraft({ pre: preItems, post: postItems });
+      await admin.from('bank_items').delete().eq('session_id', session.id);
+      const allRows = [
+        ...bankPairAll.pre.map((item) => ({ institution_id: course.institution_id, session_id: session.id, bank: 'pre' as const, level: item.level, stem: item.stem, options: item.options, answer: item.answer, approved: false })),
+        ...bankPairAll.post.map((item) => ({ institution_id: course.institution_id, session_id: session.id, bank: 'post' as const, level: item.level, stem: item.stem, options: item.options, answer: item.answer, approved: false })),
+      ];
+      const { error: allErr } = await admin.from('bank_items').insert(allRows);
+      if (allErr) throw new Error('db_insert_failed');
+      await admin.rpc('refresh_session_status', { p_session_id: session.id });
+      await admin.from('ai_runs').update({ status: 'completed' }).eq('id', runId);
+      await admin.rpc('audit', { p_action: 'ai_generate_bank', p_object_type: 'session', p_object_id: session.id, p_detail: { run_id: runId, count: allRows.length }, p_institution_id: course.institution_id, p_actor_id: authData.user.id });
+      return json({ count: allRows.length, run_id: runId }, 200, origin);
     }
 
-    await admin.rpc('refresh_session_status', { p_session_id: session.id });
-    await admin.from('ai_runs').update({ status: 'completed' }).eq('id', runId);
-    await admin.rpc('audit', {
-      p_action: 'ai_generate_bank',
-      p_object_type: 'session',
-      p_object_id: session.id,
-      p_detail: { run_id: runId, count: bankRows.length },
-      p_institution_id: course.institution_id,
-      p_actor_id: authData.user.id,
-    });
+    // part === 'post'
+    const preSamplePost = preSampleIn ?? '';
+    const postChunkA = await callLlmJson(
+      { task: 'bank', system: 'You are XeIO Assist. Return ONLY valid JSON {"items":[...]}. Generate 24 Post-test MCQs (part 1, code output and tracing): 8 easy, 8 medium, 8 hard. Zero overlap with pre-test. Each item: {"level":"easy|medium|hard","stem":"...","options":["A","B","C","D"],"answer":0}. Keep stems short.', user: `${userCtx}\nAvoid repeating: ${preSamplePost}`, maxTokens: 4096 },
+      extractBankChunk,
+    );
+    const postChunkB = await callLlmJson(
+      { task: 'bank', system: 'You are XeIO Assist. Return ONLY valid JSON {"items":[...]}. Generate 24 Post-test MCQs (part 2, edge cases and debugging): 8 easy, 8 medium, 8 hard. Zero overlap with pre-test. Each item: {"level":"easy|medium|hard","stem":"...","options":["A","B","C","D"],"answer":0}. Keep stems short.', user: `${userCtx}\nAvoid repeating: ${preSamplePost}`, maxTokens: 4096 },
+      extractBankChunk,
+    );
+    const postItems = validateSingleBank([...postChunkA, ...postChunkB]);
 
-    return json({ count: bankRows.length, run_id: runId }, 200, origin);
+    // Fetch existing pre-bank to run overlap check
+    const { data: existingPre } = await admin.from('bank_items').select('stem, level, options, answer').eq('session_id', session.id).eq('bank', 'pre');
+    if (existingPre && existingPre.length >= 45) {
+      const bankPairPost = validateBankDraft({ pre: existingPre as typeof postItems, post: postItems });
+      await admin.from('bank_items').delete().eq('session_id', session.id).eq('bank', 'post');
+      const postRows = bankPairPost.post.map((item) => ({ institution_id: course.institution_id, session_id: session.id, bank: 'post' as const, level: item.level, stem: item.stem, options: item.options, answer: item.answer, approved: false }));
+      const { error: postErr } = await admin.from('bank_items').insert(postRows);
+      if (postErr) throw new Error('db_insert_failed');
+      await admin.rpc('refresh_session_status', { p_session_id: session.id });
+      await admin.from('ai_runs').update({ status: 'completed' }).eq('id', runId);
+      await admin.rpc('audit', { p_action: 'ai_generate_bank', p_object_type: 'session', p_object_id: session.id, p_detail: { run_id: runId, part: 'post', count: postRows.length }, p_institution_id: course.institution_id, p_actor_id: authData.user.id });
+      return json({ part: 'post', count: postRows.length, run_id: runId }, 200, origin);
+    }
+    // No pre-bank yet — save post and let caller retry
+    await admin.from('bank_items').delete().eq('session_id', session.id).eq('bank', 'post');
+    const postRowsRaw = postItems.map((item) => ({ institution_id: course.institution_id, session_id: session.id, bank: 'post' as const, level: item.level, stem: item.stem, options: item.options, answer: item.answer, approved: false }));
+    const { error: postRawErr } = await admin.from('bank_items').insert(postRowsRaw);
+    if (postRawErr) throw new Error('db_insert_failed');
+    await admin.from('ai_runs').update({ status: 'completed' }).eq('id', runId);
+    return json({ part: 'post', count: postRowsRaw.length, run_id: runId }, 200, origin);
   } catch (err) {
     const reason = err instanceof Error ? err.message : 'validation_failed';
     await admin.rpc('refund_ai_credit', {
