@@ -1,4 +1,4 @@
-import { z } from 'npm:zod@3.24.2';
+﻿import { z } from 'npm:zod@3.24.2';
 import {
   validateAnnouncementDraft,
   validateBankDraft,
@@ -668,7 +668,7 @@ Deno.serve(async (req: Request) => {
     }
 
     // kind === 'bank'
-    const extractBankChunk = (raw: unknown) => {
+    const extractBankChunk = (raw: unknown): unknown[] => {
       const obj = raw && typeof raw === 'object' ? (raw as Record<string, unknown>) : null;
       const arr = obj?.items ?? obj?.questions ?? obj?.pre ?? obj?.post ?? raw;
       if (!Array.isArray(arr) || arr.length < 18) {
@@ -677,28 +677,28 @@ Deno.serve(async (req: Request) => {
       return arr;
     };
 
-    const [preChunkA, preChunkB] = await Promise.all([
-      callLlmJson(
-        {
-          task: 'bank',
-          system:
-            'You are XeIO Assist. Return ONLY valid JSON {"items":[...]}. Generate 24 distinct Pre-test MCQs (part 1 — syntax & definitions): 8 easy, 8 medium, 8 hard. Each item: {"level":"easy|medium|hard","stem":"...","options":["A","B","C","D"],"answer":0}. Keep stems and options very concise.',
-          user: `Course: ${course.code} ${course.title}\nSession S${session.n}: ${session.topic}\nCO: ${coRow?.code ?? 'CO1'}, BTL L${session.btl}`,
-          maxTokens: 4096,
-        },
-        extractBankChunk,
-      ),
-      callLlmJson(
-        {
-          task: 'bank',
-          system:
-            'You are XeIO Assist. Return ONLY valid JSON {"items":[...]}. Generate 24 distinct Pre-test MCQs (part 2 — conceptual & rules): 8 easy, 8 medium, 8 hard. Each item: {"level":"easy|medium|hard","stem":"...","options":["A","B","C","D"],"answer":0}. Keep stems and options very concise.',
-          user: `Course: ${course.code} ${course.title}\nSession S${session.n}: ${session.topic}\nCO: ${coRow?.code ?? 'CO1'}, BTL L${session.btl}`,
-          maxTokens: 4096,
-        },
-        extractBankChunk,
-      ),
-    ]);
+    const userCtx = `Course: ${course.code} ${course.title}\nSession S${session.n}: ${session.topic}\nCO: ${coRow?.code ?? 'CO1'}, BTL L${session.btl}`;
+
+    const preChunkA = await callLlmJson(
+      {
+        task: 'bank',
+        system: 'You are XeIO Assist. Return ONLY valid JSON {"items":[...]}. Generate 24 Pre-test MCQs (part 1, syntax and definitions): 8 easy, 8 medium, 8 hard. Each item: {"level":"easy|medium|hard","stem":"...","options":["A","B","C","D"],"answer":0}. Keep stems short.',
+        user: userCtx,
+        maxTokens: 4096,
+      },
+      extractBankChunk,
+    );
+
+    const preChunkB = await callLlmJson(
+      {
+        task: 'bank',
+        system: 'You are XeIO Assist. Return ONLY valid JSON {"items":[...]}. Generate 24 Pre-test MCQs (part 2, conceptual and rules): 8 easy, 8 medium, 8 hard. Each item: {"level":"easy|medium|hard","stem":"...","options":["A","B","C","D"],"answer":0}. Keep stems short.',
+        user: userCtx,
+        maxTokens: 4096,
+      },
+      extractBankChunk,
+    );
+
     const preItems = validateSingleBank([...preChunkA, ...preChunkB]);
 
     const preSample = preItems
@@ -706,31 +706,29 @@ Deno.serve(async (req: Request) => {
       .map((i) => i.stem)
       .join(' | ');
 
-    const [postChunkA, postChunkB] = await Promise.all([
-      callLlmJson(
-        {
-          task: 'bank',
-          system:
-            'You are XeIO Assist. Return ONLY valid JSON {"items":[...]}. Generate 24 distinct Post-test MCQs (part 1 — code output & tracing): 8 easy, 8 medium, 8 hard. Zero overlap with pre-test stems. Each item: {"level":"easy|medium|hard","stem":"...","options":["A","B","C","D"],"answer":0}. Keep stems and options very concise.',
-          user: `Course: ${course.code} ${course.title}\nSession S${session.n}: ${session.topic}\nCO: ${coRow?.code ?? 'CO1'}, BTL L${session.btl}\nAvoid repeating: ${preSample}`,
-          maxTokens: 4096,
-        },
-        extractBankChunk,
-      ),
-      callLlmJson(
-        {
-          task: 'bank',
-          system:
-            'You are XeIO Assist. Return ONLY valid JSON {"items":[...]}. Generate 24 distinct Post-test MCQs (part 2 — edge cases, debugging & complexity): 8 easy, 8 medium, 8 hard. Zero overlap with pre-test stems. Each item: {"level":"easy|medium|hard","stem":"...","options":["A","B","C","D"],"answer":0}. Keep stems and options very concise.',
-          user: `Course: ${course.code} ${course.title}\nSession S${session.n}: ${session.topic}\nCO: ${coRow?.code ?? 'CO1'}, BTL L${session.btl}\nAvoid repeating: ${preSample}`,
-          maxTokens: 4096,
-        },
-        extractBankChunk,
-      ),
-    ]);
+    const postChunkA = await callLlmJson(
+      {
+        task: 'bank',
+        system: 'You are XeIO Assist. Return ONLY valid JSON {"items":[...]}. Generate 24 Post-test MCQs (part 1, code output and tracing): 8 easy, 8 medium, 8 hard. Zero overlap with pre-test. Each item: {"level":"easy|medium|hard","stem":"...","options":["A","B","C","D"],"answer":0}. Keep stems short.',
+        user: `${userCtx}\nAvoid repeating: ${preSample}`,
+        maxTokens: 4096,
+      },
+      extractBankChunk,
+    );
+
+    const postChunkB = await callLlmJson(
+      {
+        task: 'bank',
+        system: 'You are XeIO Assist. Return ONLY valid JSON {"items":[...]}. Generate 24 Post-test MCQs (part 2, edge cases and debugging): 8 easy, 8 medium, 8 hard. Zero overlap with pre-test. Each item: {"level":"easy|medium|hard","stem":"...","options":["A","B","C","D"],"answer":0}. Keep stems short.',
+        user: `${userCtx}\nAvoid repeating: ${preSample}`,
+        maxTokens: 4096,
+      },
+      extractBankChunk,
+    );
+
     const postItems = validateSingleBank([...postChunkA, ...postChunkB]);
 
-    const bankPair = validateBankDraft({ pre: preItems, post: postItems });
+        const bankPair = validateBankDraft({ pre: preItems, post: postItems });
 
     await admin.from('bank_items').delete().eq('session_id', session.id);
 
