@@ -15,7 +15,7 @@ export function LoginPage() {
   const stateFrom = (location.state as { from?: string } | null)?.from ?? null;
 
   const [email, setEmail] = useState('');
-  const [busy, setBusy] = useState<null | 'azure' | 'otp' | 'app_otp' | 'whatsapp_otp' | 'verify'>(null);
+  const [busy, setBusy] = useState<null | 'google' | 'azure' | 'otp' | 'app_otp' | 'whatsapp_otp' | 'verify'>(null);
   const [localError, setLocalError] = useState<string | null>(null);
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
   const [otpSentEmail, setOtpSentEmail] = useState<string | null>(null);
@@ -101,7 +101,7 @@ export function LoginPage() {
     }
   }
 
-  async function handleOAuth(provider: 'azure') {
+  async function handleOAuth(provider: 'google' | 'azure') {
     setBusy(provider);
     try {
       const validEmail = await validateAndPreflight();
@@ -373,8 +373,18 @@ export function LoginPage() {
             type="button"
             className="btn btn-primary"
             disabled={busy !== null}
-            onClick={() => void handleOAuth('azure')}
+            onClick={() => void handleOAuth('google')}
             style={{ height: 46, fontSize: 15, fontWeight: 600 }}
+          >
+            {busy === 'google' ? 'Redirecting…' : 'Continue with Google'}
+          </button>
+
+          <button
+            type="button"
+            className="btn"
+            disabled={busy !== null}
+            onClick={() => void handleOAuth('azure')}
+            style={{ height: 44, fontSize: 14, fontWeight: 600 }}
           >
             {busy === 'azure' ? 'Redirecting…' : 'Continue with Microsoft'}
           </button>
