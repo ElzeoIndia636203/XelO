@@ -82,8 +82,11 @@ Deno.serve(async (req: Request) => {
       }
     }
 
+    const draftLangs = draft.allowed_langs as AllowedLang[];
+    const draftRefLangs = draftLangs.filter((l) => Boolean(references[l]?.trim()));
+
     const result = await validateQuestionWithRunner({
-      allowedLangs: draft.allowed_langs as AllowedLang[],
+      allowedLangs: draftRefLangs.length > 0 ? draftRefLangs : draftLangs,
       tests,
       references,
       runTest: (lang, code, tc) =>
@@ -144,8 +147,11 @@ Deno.serve(async (req: Request) => {
   const judgeKey = Deno.env.get('JUDGE0_API_KEY') ?? undefined;
   const judgeHeader = Deno.env.get('JUDGE0_AUTH_HEADER') ?? 'X-Auth-Token';
 
+  const courseLangs = (course.allowed_langs ?? ['c']) as AllowedLang[];
+  const availableRefLangs = courseLangs.filter((l) => Boolean(references[l]?.trim()));
+
   const result = await validateQuestionWithRunner({
-    allowedLangs: (course.allowed_langs ?? ['c']) as AllowedLang[],
+    allowedLangs: availableRefLangs.length > 0 ? availableRefLangs : courseLangs,
     tests: (testRows ?? []) as Array<{ ord: number; input: string; expected: string; hidden: boolean }>,
     references,
     runTest: (lang, code, tc) =>

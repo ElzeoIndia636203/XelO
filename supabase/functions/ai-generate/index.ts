@@ -372,7 +372,7 @@ Deno.serve(async (req: Request) => {
           {
             task: 'coding',
             system:
-              'You are XeIO Assist. Return ONLY valid JSON {"candidates":[...]}. Generate exactly 2 distinct programming lab questions. Each candidate has: title, statement, input_spec, output_spec, constraints, difficulty, co_code, visible_tests (exact array of 2 {input, expected}), hidden_tests (exact array of 3 {input, expected}), and references (object mapping enabled language code to working stdin/stdout solution). Keep statements and code concise.',
+              'You are XeIO Assist. Return ONLY valid JSON {"candidates":[...]}. Generate exactly 2 distinct programming lab questions. Each candidate has: title, statement, input_spec, output_spec, constraints, difficulty, co_code, visible_tests (exact array of 2 {input, expected}), hidden_tests (exact array of 3 {input, expected}), and references (object mapping enabled language code to working stdin/stdout solution). Keep statements and code concise. Trace your reference code step-by-step on every test input so expected stdout matches 100% exactly.',
             user: `Course: ${course.code} ${course.title}\nSession S${session.n}: ${session.topic}\nCO: ${coRow?.code ?? 'CO1'} (${coRow?.statement ?? ''}), BTL L${session.btl}\nDifficulties: ${difficulties}\nEnabled language: ${primaryLang}\nAvoid these existing titles: ${existingTitles.slice(0, 40).join(' | ')}`,
             maxTokens: 3500,
           },
@@ -392,7 +392,7 @@ Deno.serve(async (req: Request) => {
 
       const insertedIds: string[] = [];
       const pendingValidations: Array<Promise<void>> = [];
-      const shouldInlineValidate = Boolean(judgeUrl) && allowedLangs.length <= 2;
+      const shouldInlineValidate = Boolean(judgeUrl);
 
       for (const cand of candidates) {
         const { data: qRow, error: insErr } = await admin
