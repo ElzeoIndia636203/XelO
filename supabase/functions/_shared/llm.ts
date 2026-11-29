@@ -178,7 +178,7 @@ function resolveModelsForProvider(provider: ProviderKind, task?: LlmTaskGroup): 
     return [taskOverride ?? globalOverride ?? 'claude-sonnet-4-20250514'];
   }
 
-  return [taskOverride, globalOverride, 'gemini-2.5-flash', 'gemini-2.0-flash'].filter(
+  return [taskOverride, globalOverride, 'gemini-3.8-flash', 'gemini-2.5-flash', 'gemini-2.0-flash'].filter(
     (m, idx, arr): m is string => Boolean(m) && arr.indexOf(m) === idx,
   );
 }
