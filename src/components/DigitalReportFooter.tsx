@@ -64,20 +64,7 @@ export function PrintableReportFrame({
         </div>
       ) : null}
 
-      <table className="print-page-table">
-        <tbody>
-          <tr>
-            <td>{children}</td>
-          </tr>
-        </tbody>
-        <tfoot>
-          <tr>
-            <td>
-              <div className="print-footer-space" aria-hidden="true" />
-            </td>
-          </tr>
-        </tfoot>
-      </table>
+      <div className="printable-report-body">{children}</div>
 
       <div className="report-footer-inline no-print">{notice}</div>
       <div className="report-print-footer print-only">{notice}</div>

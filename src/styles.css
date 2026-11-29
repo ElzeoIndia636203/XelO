@@ -735,7 +735,7 @@ th {
 
 @page {
   size: A4 portrait;
-  margin: 12mm 12mm 16mm 12mm;
+  margin: 12mm 12mm 20mm 12mm;
 }
 
 @media print {
@@ -749,7 +749,10 @@ th {
     display: block !important;
   }
 
+  html,
   body {
+    overflow: visible !important;
+    height: auto !important;
     background: #ffffff;
     color: #141413;
     -webkit-print-color-adjust: exact;
@@ -779,22 +782,21 @@ th {
   }
 
   .printable-modal .card-head {
-    padding: 0 0 8px 0 !important;
-    border-bottom: 1px solid #d6d3c9 !important;
-  }
-
-  .printable-modal .card-head .btn {
     display: none !important;
   }
 
   .printable-modal .card-body {
-    padding: 10px 0 0 0 !important;
+    padding: 0 !important;
     overflow: visible !important;
   }
 
   .printable-report-scroll {
     max-height: none !important;
     overflow: visible !important;
+  }
+
+  .printable-report-body {
+    padding-bottom: 14mm;
   }
 
   .print-official-header {
@@ -881,8 +883,7 @@ th {
   }
 
   .printable-report-root tr,
-  .lab-file-page tr,
-  .card {
+  .lab-file-page tr {
     break-inside: avoid;
     page-break-inside: avoid;
   }
