@@ -39,7 +39,7 @@ export async function sendWhatsAppMessage({
   if (openWaUrl && openWaKey && openWaSession) {
     try {
       const res = await fetch(
-        `${openWaUrl}/api/sessions/${encodeURIComponent(openWaSession)}/messages`,
+        `${openWaUrl}/api/sessions/${encodeURIComponent(openWaSession)}/messages/send-text`,
         {
           method: 'POST',
           headers: {
