@@ -735,7 +735,16 @@ export function StudentHomePage() {
                   return <div style={{ fontSize: 12, color: 'var(--muted)' }}>No previous tests yet.</div>;
                 }
                 return (
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                  <div
+                    style={{
+                      display: 'flex',
+                      flexDirection: 'column',
+                      gap: 8,
+                      maxHeight: prevTests.length > 4 ? 228 : undefined,
+                      overflowY: prevTests.length > 4 ? 'auto' : undefined,
+                      paddingRight: prevTests.length > 4 ? 4 : undefined,
+                    }}
+                  >
                     {prevTests.map((t) => (
                       <div
                         key={t.test_id}
