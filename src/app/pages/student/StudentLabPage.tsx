@@ -21,12 +21,37 @@ import type {
   TestCaseRow,
 } from '../../../lib/types';
 
+function secondsUntilIstMidnight(): number {
+  const nowMs = Date.now();
+  const istOffsetMs = 330 * 60 * 1000;
+  const istNow = new Date(nowMs + istOffsetMs);
+  const istMidnight =
+    Date.UTC(istNow.getUTCFullYear(), istNow.getUTCMonth(), istNow.getUTCDate(), 23, 59, 59) -
+    istOffsetMs;
+  return Math.max(0, Math.floor((istMidnight - nowMs) / 1000));
+}
+
+function formatHms(totalSec: number): string {
+  const h = Math.floor(totalSec / 3600);
+  const m = Math.floor((totalSec % 3600) / 60);
+  const s = totalSec % 60;
+  return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+}
+
 export function StudentLabPage() {
   const { sessionId: paramSessionId } = useParams<{ sessionId?: string }>();
   const navigate = useNavigate();
   const { profile } = useSession();
   const [liveHints, setLiveHints] = useState<NotificationRow[]>([]);
+  const [secLeft, setSecLeft] = useState<number>(secondsUntilIstMidnight);
   const { duplicateTabOpen, takeOverTab } = useTabLock(`lab:${paramSessionId || 'active'}`);
+
+  useEffect(() => {
+    const id = setInterval(() => {
+      setSecLeft(secondsUntilIstMidnight());
+    }, 1000);
+    return () => clearInterval(id);
+  }, []);
 
   const { data, loading, error, reload } = useLoad(async () => {
     const uid = profile?.id ?? '';
@@ -217,6 +242,7 @@ export function StudentLabPage() {
         preAttempt={data.preAttempt}
         postAttempt={data.postAttempt}
         hints={combinedHints}
+        timerLabel={`Time left: ${formatHms(secLeft)}`}
         sessionEndsLabel="Closes 23:59"
         onSaveDraft={async (questionId, lang: SupportedLang, code) => {
           if (duplicateTabOpen) return;
