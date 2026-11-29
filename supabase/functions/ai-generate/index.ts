@@ -365,17 +365,25 @@ Deno.serve(async (req: Request) => {
         .eq('course_id', course.id);
       const existingTitles = (existingQs ?? []).map((q) => q.title as string);
       const allowedLangs = ((course.allowed_langs as AllowedLang[] | null) ?? ['c']);
+      const primaryLang = allowedLangs[0] ?? 'c';
 
-      const candidates = await callLlmJson(
-        {
-          task: 'coding',
-          system:
-            'You are XeIO Assist. Return ONLY valid JSON {"candidates":[...]}. Generate exactly 4 distinct programming lab questions (easy, medium, hard, medium). Each candidate has: title, statement, input_spec, output_spec, constraints, difficulty, co_code, visible_tests (exact array of 2 {input, expected}), hidden_tests (exact array of 3 {input, expected}), and references (object mapping enabled language codes to working stdin/stdout solution).',
-          user: `Course: ${course.code} ${course.title}\nSession S${session.n}: ${session.topic}\nCO: ${coRow?.code ?? 'CO1'} (${coRow?.statement ?? ''}), BTL L${session.btl}\nEnabled languages: ${allowedLangs.join(', ')}\nAvoid these existing titles: ${existingTitles.slice(0, 40).join(' | ')}`,
-          maxTokens: 8192,
-        },
-        (raw) => validateLabCandidatesDraft(raw, allowedLangs.slice(0, 1), existingTitles),
-      );
+      const draftBatch = (difficulties: string) =>
+        callLlmJson(
+          {
+            task: 'coding',
+            system:
+              'You are XeIO Assist. Return ONLY valid JSON {"candidates":[...]}. Generate exactly 2 distinct programming lab questions. Each candidate has: title, statement, input_spec, output_spec, constraints, difficulty, co_code, visible_tests (exact array of 2 {input, expected}), hidden_tests (exact array of 3 {input, expected}), and references (object mapping enabled language code to working stdin/stdout solution). Keep statements and code concise.',
+            user: `Course: ${course.code} ${course.title}\nSession S${session.n}: ${session.topic}\nCO: ${coRow?.code ?? 'CO1'} (${coRow?.statement ?? ''}), BTL L${session.btl}\nDifficulties: ${difficulties}\nEnabled language: ${primaryLang}\nAvoid these existing titles: ${existingTitles.slice(0, 40).join(' | ')}`,
+            maxTokens: 3500,
+          },
+          (raw) => validateLabCandidatesDraft(raw, [primaryLang], existingTitles, 2),
+        );
+
+      const [batchA, batchB] = await Promise.all([
+        draftBatch('easy, medium'),
+        draftBatch('hard, medium'),
+      ]);
+      const candidates = [...batchA, ...batchB];
 
       const judgeUrl = Deno.env.get('JUDGE0_URL');
       const langIds = resolveLanguageIds(Deno.env.get('JUDGE0_LANG_IDS'));

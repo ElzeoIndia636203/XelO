@@ -125,7 +125,7 @@ async function callNvidiaText(
           { role: 'user', content: user },
         ],
       }),
-      signal: AbortSignal.timeout(35_000),
+      signal: AbortSignal.timeout(45_000),
     });
     if (!res.ok) return { ok: false, status: res.status, retryAfterMs: parseRetryAfterMs(res) };
     const body = (await res.json()) as {

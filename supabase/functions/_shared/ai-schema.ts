@@ -205,20 +205,21 @@ export function validateLabCandidatesDraft(
   raw: unknown,
   requiredLangs: readonly AllowedLang[] = ['c'],
   existingTitles: readonly string[] = [],
+  expectedCount = 4,
 ): LabCandidateDraft[] {
   const arr = Array.isArray(raw)
     ? raw
     : raw && typeof raw === 'object'
       ? ((raw as Record<string, unknown>).candidates ?? (raw as Record<string, unknown>).questions)
       : null;
-  if (!Array.isArray(arr) || arr.length < 4) {
+  if (!Array.isArray(arr) || arr.length < expectedCount) {
     throw new Error('invalid_ai_shape');
   }
 
   const seenTitles = new Set(existingTitles.map((t) => t.trim().toLowerCase()));
   const out: LabCandidateDraft[] = [];
 
-  for (const item of arr.slice(0, 4)) {
+  for (const item of arr.slice(0, expectedCount)) {
     if (!item || typeof item !== 'object') throw new Error('invalid_ai_shape');
     const row = item as Record<string, unknown>;
     const title = typeof row.title === 'string' ? row.title.trim() : '';
