@@ -23,6 +23,7 @@ const MESSAGES: Record<string, string> = {
   daily_cap: 'Daily cap reached; resets at midnight IST.',
   total_cap: 'Subscription AI runs used up. Ask your admin to upgrade or renew.',
   rate_limited: 'Too many requests. Please wait a moment and try again.',
+  whatsapp_otp_cooldown: 'Please wait 120 seconds before requesting another WhatsApp OTP.',
   insufficient_credits: 'No AI credits remaining for this period.',
   empty_response: 'No data was returned from the server.',
   outcomes_required: 'Add at least one course outcome before sending to the HOD.',

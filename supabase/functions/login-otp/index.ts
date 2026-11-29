@@ -63,15 +63,33 @@ Deno.serve(async (req: Request) => {
 
   if (payload.action === 'request') {
     const twoMinAgo = new Date(Date.now() - 2 * 60_000).toISOString();
-    const { count } = await admin
-      .from('in_app_otps')
-      .select('id', { count: 'exact', head: true })
-      .eq('user_id', prof.id)
-      .eq('purpose', 'login_verify')
-      .gte('created_at', twoMinAgo);
+    if (payload.channel === 'whatsapp') {
+      const { data: recentWa } = await admin
+        .from('in_app_otps')
+        .select('created_at')
+        .eq('user_id', prof.id)
+        .eq('purpose', 'login_verify')
+        .gte('created_at', twoMinAgo)
+        .order('created_at', { ascending: false })
+        .limit(1)
+        .maybeSingle<{ created_at: string }>();
 
-    if ((count ?? 0) >= 3) {
-      return json({ error: 'rate_limited' }, 429, origin);
+      if (recentWa) {
+        const elapsedMs = Date.now() - new Date(recentWa.created_at).getTime();
+        const retryAfterSeconds = Math.max(1, Math.ceil((2 * 60_000 - elapsedMs) / 1000));
+        return json({ error: 'whatsapp_otp_cooldown', retryAfterSeconds }, 429, origin);
+      }
+    } else {
+      const { count } = await admin
+        .from('in_app_otps')
+        .select('id', { count: 'exact', head: true })
+        .eq('user_id', prof.id)
+        .eq('purpose', 'login_verify')
+        .gte('created_at', twoMinAgo);
+
+      if ((count ?? 0) >= 3) {
+        return json({ error: 'rate_limited' }, 429, origin);
+      }
     }
 
     await admin
@@ -117,6 +135,7 @@ Deno.serve(async (req: Request) => {
         otpId: created.id,
         expiresAt: created.expires_at,
         whatsappSent,
+        cooldownSeconds: payload.channel === 'whatsapp' ? 120 : 0,
       },
       200,
       origin,

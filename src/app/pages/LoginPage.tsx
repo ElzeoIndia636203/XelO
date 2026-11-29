@@ -8,6 +8,15 @@ import { useSession } from '../../lib/session';
 import { fn, rpc, supabase } from '../../lib/supabase';
 
 const POST_LOGIN_FROM_KEY = 'xeio_post_login_from';
+const WA_OTP_COOLDOWN_UNTIL_KEY = 'xeio_wa_otp_cooldown_until';
+const WA_OTP_COOLDOWN_SEC = 120;
+
+function readRemainingWaCooldown(): number {
+  const raw = window.sessionStorage.getItem(WA_OTP_COOLDOWN_UNTIL_KEY);
+  const until = raw ? Number(raw) : 0;
+  if (!Number.isFinite(until) || until <= Date.now()) return 0;
+  return Math.ceil((until - Date.now()) / 1000);
+}
 
 export function LoginPage() {
   const { session, profile, restored, authError, setAuthError, reloadSession } = useSession();
@@ -21,6 +30,19 @@ export function LoginPage() {
   const [otpSentEmail, setOtpSentEmail] = useState<string | null>(null);
   const [inAppOtpCtx, setInAppOtpCtx] = useState<{ otpId: string; email: string; channel: 'app' | 'whatsapp' } | null>(null);
   const [otpCode, setOtpCode] = useState('');
+  const [waCooldownSec, setWaCooldownSec] = useState<number>(() => readRemainingWaCooldown());
+
+  useEffect(() => {
+    if (waCooldownSec <= 0) return;
+    const timer = window.setInterval(() => {
+      const remaining = readRemainingWaCooldown();
+      setWaCooldownSec(remaining);
+      if (remaining <= 0) {
+        window.sessionStorage.removeItem(WA_OTP_COOLDOWN_UNTIL_KEY);
+      }
+    }, 1000);
+    return () => window.clearInterval(timer);
+  }, [waCooldownSec]);
 
   useEffect(() => {
     if (!inAppOtpCtx) return;
@@ -161,11 +183,12 @@ export function LoginPage() {
   }
 
   async function handleInAppLoginOtp(channel: 'app' | 'whatsapp') {
+    if (channel === 'whatsapp' && waCooldownSec > 0) return;
     const validEmail = await validateAndPreflight();
     if (!validEmail) return;
     setBusy(channel === 'app' ? 'app_otp' : 'whatsapp_otp');
     try {
-      const res = await fn<{ otpId: string; expiresAt: string; whatsappSent: boolean }>('login-otp', {
+      const res = await fn<{ otpId: string; expiresAt: string; whatsappSent: boolean; cooldownSeconds?: number }>('login-otp', {
         action: 'request',
         email: validEmail,
         channel,
@@ -174,6 +197,11 @@ export function LoginPage() {
       setInAppOtpCtx({ otpId: res.otpId, email: validEmail, channel });
       setOtpCode('');
       if (channel === 'whatsapp') {
+        const waitSec = res.cooldownSeconds ?? WA_OTP_COOLDOWN_SEC;
+        if (waitSec > 0) {
+          window.sessionStorage.setItem(WA_OTP_COOLDOWN_UNTIL_KEY, String(Date.now() + waitSec * 1000));
+          setWaCooldownSec(waitSec);
+        }
         setStatusMsg(
           res.whatsappSent
             ? '6-digit OTP sent to your WhatsApp (and XeIO App). Enter it below.'
@@ -183,6 +211,10 @@ export function LoginPage() {
         setStatusMsg('6-digit OTP sent to your signed-in XeIO App. Enter the code below or tap Approve on your phone.');
       }
     } catch (err) {
+      if (channel === 'whatsapp' && err instanceof Error && err.message === 'whatsapp_otp_cooldown') {
+        window.sessionStorage.setItem(WA_OTP_COOLDOWN_UNTIL_KEY, String(Date.now() + WA_OTP_COOLDOWN_SEC * 1000));
+        setWaCooldownSec(WA_OTP_COOLDOWN_SEC);
+      }
       setLocalError(errorMessage(err));
     } finally {
       setBusy(null);
@@ -422,7 +454,7 @@ export function LoginPage() {
             <button
               type="button"
               className="btn btn-ghost"
-              disabled={busy !== null}
+              disabled={busy !== null || waCooldownSec > 0}
               onClick={() => void handleInAppLoginOtp('whatsapp')}
               style={{
                 flex: 1,
@@ -432,7 +464,11 @@ export function LoginPage() {
                 background: 'var(--surface-alt)',
               }}
             >
-              {busy === 'whatsapp_otp' ? 'Sending…' : 'WhatsApp OTP'}
+              {busy === 'whatsapp_otp'
+                ? 'Sending…'
+                : waCooldownSec > 0
+                  ? `WhatsApp OTP (${waCooldownSec}s)`
+                  : 'WhatsApp OTP'}
             </button>
           </div>
         </form>
