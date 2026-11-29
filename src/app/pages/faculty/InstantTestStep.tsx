@@ -1216,9 +1216,6 @@ export function InstantTestStep({
             title={`${selectedTest.topic} (${selectedTest.test_code})`}
             actions={
               <div style={{ display: 'inline-flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
-                <Chip tone={selectedTest.status === 'active' ? 'good' : selectedTest.status === 'scheduled' ? 'warn' : 'neutral'}>
-                  {selectedTest.status}
-                </Chip>
                 {selectedTest.status !== 'finalized' && (
                   <button
                     type="button"
@@ -1259,9 +1256,6 @@ export function InstantTestStep({
                     Submit & approve marks
                   </button>
                 )}
-                <button type="button" className="btn field-sm" onClick={() => setReportTest(selectedTest)}>
-                  Performance report
-                </button>
                 <button type="button" className="btn field-sm" onClick={() => setViewMode('dashboard')}>
                   ← Back to dashboard
                 </button>
