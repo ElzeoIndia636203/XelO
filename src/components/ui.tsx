@@ -56,7 +56,7 @@ export function Card({
       {title || actions ? (
         <header className="card-head">
           {title ? <h2 className="card-title">{title}</h2> : <span />}
-          {actions ? <div>{actions}</div> : null}
+          {actions ? <div style={{ flexShrink: 0 }}>{actions}</div> : null}
         </header>
       ) : null}
       <div className={flush ? 'card-body-flush' : 'card-body'}>{children}</div>

@@ -29,6 +29,7 @@ export function StudentHomePage() {
   const navigate = useNavigate();
   const [classCode, setClassCode] = useState('');
   const [liveTestCode, setLiveTestCode] = useState('');
+  const [joinTab, setJoinTab] = useState<'class' | 'test'>('class');
   const [joinMsg, setJoinMsg] = useState<{ text: string; ok: boolean } | null>(null);
   const [busyJoin, setBusyJoin] = useState(false);
   const [busyLiveTestJoin, setBusyLiveTestJoin] = useState(false);
@@ -332,46 +333,71 @@ export function StudentHomePage() {
             <h1 className="page-title">Home · {monthLabel}</h1>
           </div>
 
-          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10, alignItems: 'flex-end' }}>
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10, alignItems: 'flex-end' }} className="home-top-actions">
             <button
               type="button"
               className="btn"
               onClick={() => void openRequestMeetingModal()}
+              style={{ alignSelf: 'flex-start' }}
             >
               Request meeting with faculty
             </button>
-            <form onSubmit={handleJoin} style={{ display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'flex-end' }}>
-              <label className="field-label">
-                Join class using code
-                <input
-                  className="field mono"
-                  required
-                  value={classCode}
-                  onChange={(e) => setClassCode(e.target.value)}
-                  placeholder="e.g. CS7Q4K"
-                  style={{ width: 150 }}
-                />
-              </label>
-              <button type="submit" className="btn btn-primary" disabled={busyJoin}>
-                {busyJoin ? 'Sending…' : 'Request join'}
-              </button>
-            </form>
-            <form onSubmit={handleJoinLiveTest} style={{ display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'flex-end' }}>
-              <label className="field-label">
-                Join live test using code
-                <input
-                  className="field mono"
-                  required
-                  value={liveTestCode}
-                  onChange={(e) => setLiveTestCode(e.target.value.toUpperCase())}
-                  placeholder="e.g. K7P9M2"
-                  style={{ width: 150 }}
-                />
-              </label>
-              <button type="submit" className="btn btn-teal" disabled={busyLiveTestJoin}>
-                {busyLiveTestJoin ? 'Sending…' : 'Request test'}
-              </button>
-            </form>
+
+            <div className="home-join-box" style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+              <div className="seg" role="tablist" aria-label="Join with code">
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={joinTab === 'class'}
+                  className="seg-btn"
+                  aria-pressed={joinTab === 'class'}
+                  onClick={() => setJoinTab('class')}
+                >
+                  Class code
+                </button>
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={joinTab === 'test'}
+                  className="seg-btn"
+                  aria-pressed={joinTab === 'test'}
+                  onClick={() => setJoinTab('test')}
+                >
+                  Live test code
+                </button>
+              </div>
+              {joinTab === 'class' ? (
+                <form onSubmit={handleJoin} className="home-join-form" style={{ display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'flex-end' }}>
+                  <input
+                    aria-label="Class code"
+                    className="field mono"
+                    required
+                    value={classCode}
+                    onChange={(e) => setClassCode(e.target.value)}
+                    placeholder="e.g. CS7Q4K"
+                    style={{ width: 150 }}
+                  />
+                  <button type="submit" className="btn btn-primary" disabled={busyJoin}>
+                    {busyJoin ? 'Sending…' : 'Request join'}
+                  </button>
+                </form>
+              ) : (
+                <form onSubmit={handleJoinLiveTest} className="home-join-form" style={{ display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'flex-end' }}>
+                  <input
+                    aria-label="Live test code"
+                    className="field mono"
+                    required
+                    value={liveTestCode}
+                    onChange={(e) => setLiveTestCode(e.target.value.toUpperCase())}
+                    placeholder="e.g. K7P9M2"
+                    style={{ width: 150 }}
+                  />
+                  <button type="submit" className="btn btn-teal" disabled={busyLiveTestJoin}>
+                    {busyLiveTestJoin ? 'Sending…' : 'Request test'}
+                  </button>
+                </form>
+              )}
+            </div>
           </div>
         </div>
 
@@ -399,7 +425,8 @@ export function StudentHomePage() {
           const liveInstantTests = data.instantTests.filter(
             (t) => (t.status === 'active' && t.active) || t.status === 'scheduled' || t.approval_status === 'pending',
           );
-          if (liveInstantTests.length === 0 && activeSessions.length === 0 && data.classTasks.length === 0) return null;
+          const liveActiveSessions = activeSessions.filter((s) => s.status === 'active');
+          if (liveInstantTests.length === 0 && liveActiveSessions.length === 0 && data.classTasks.length === 0) return null;
           return (
           <Card title="Assessment & submission notifications">
             <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
@@ -981,6 +1008,14 @@ export function StudentHomePage() {
             )}
           </div>
         </Modal>
+
+        {todaySession && todaySession.status === 'active' ? (
+          <div className="mobile-sticky-lab-cta">
+            <Link className="btn btn-teal" to={`/student/lab/${todaySession.id}`} style={{ width: '100%', justifyContent: 'center' }}>
+              Open today&apos;s lab · S{todaySession.n}
+            </Link>
+          </div>
+        ) : null}
       </div>
     </StudentShell>
   );

@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import type { JSX, ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { FeedbackGateModal } from '../../components/FeedbackGateModal';
 import { NotificationBell } from '../../../components/NotificationBell';
@@ -7,6 +7,48 @@ import { useSession } from '../../../lib/session';
 import { STUDENT_ASSESSMENT_ONLY } from '../../../lib/studentMode';
 
 export type StudentTabId = 'home' | 'classroom' | 'lab' | 'file' | 'endsem';
+
+/** Minimal inline SVG icons for the bottom nav */
+const NAV_ICONS: Record<StudentTabId, JSX.Element> = {
+  home: (
+    <svg viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
+      <path d="M10 2.5L2 9.5h2v8h5v-5h2v5h5v-8h2L10 2.5z" />
+    </svg>
+  ),
+  classroom: (
+    <svg viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
+      <path d="M2 5a2 2 0 012-2h12a2 2 0 012 2v8a2 2 0 01-2 2H4a2 2 0 01-2-2V5zm2 0v8h12V5H4zm2 2h8v2H6V7zm0 3h5v2H6v-2z" />
+    </svg>
+  ),
+  lab: (
+    <svg viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
+      <path d="M7 2v7L3.5 15A1.5 1.5 0 005 17h10a1.5 1.5 0 001.5-2L13 9V2H7zm2 0h2v6.17l3.17 5.83H5.83L9 8.17V2z" />
+    </svg>
+  ),
+  file: (
+    <svg viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
+      <path d="M4 2h8l4 4v12H4V2zm8 1.5V7h3.5L12 3.5zM6 10h8v1.5H6V10zm0 3h5v1.5H6V13z" />
+    </svg>
+  ),
+  endsem: (
+    <svg viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
+      <path d="M10 1a9 9 0 110 18A9 9 0 0110 1zm0 1.5a7.5 7.5 0 100 15 7.5 7.5 0 000-15zm.75 3v5.19l3.28 3.27-1.06 1.06-3.72-3.72V5.5h1.5z" />
+    </svg>
+  ),
+};
+
+/** Derive initials from a full name (up to 2 chars) */
+function initials(name: string | undefined): string {
+  if (!name) return '?';
+  const parts = name.trim().split(/\s+/);
+  return (parts[0]?.[0] ?? '').toUpperCase() + (parts[1]?.[0] ?? '').toUpperCase();
+}
+
+/** First name only (before first space) */
+function firstName(name: string | undefined): string {
+  if (!name) return '';
+  return name.trim().split(/\s+/)[0] ?? name;
+}
 
 export function StudentShell({
   activeTab,
@@ -89,6 +131,7 @@ export function StudentShell({
                     padding: '0 12px',
                     borderRadius: 5,
                     display: 'inline-flex',
+                    flexDirection: 'row',
                     alignItems: 'center',
                     whiteSpace: 'nowrap',
                     flexShrink: 0,
@@ -97,9 +140,13 @@ export function StudentShell({
                     background: active ? '#2C2B28' : 'transparent',
                     color: active ? '#FFFFFF' : '#CFCDC5',
                     fontWeight: active ? 600 : 400,
+                    gap: 5,
                   }}
                 >
-                  {item.label}
+                  <span className="nav-icon" style={{ width: 18, height: 18, flexShrink: 0, display: 'inline-flex', alignItems: 'center' }}>
+                    {NAV_ICONS[item.id] ?? null}
+                  </span>
+                  <span className="nav-label">{item.label}</span>
                 </Link>
               );
             })}
@@ -107,8 +154,31 @@ export function StudentShell({
 
         {/* Row 2 (mobile: Name + Sign out below row1 | desktop: right side) */}
         <div className="student-header-row2" style={{ display: 'flex', alignItems: 'center', gap: 10, fontSize: 12 }}>
+          {/* Avatar initials circle (#12) */}
+          <span
+            aria-hidden="true"
+            style={{
+              display: 'inline-flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              width: 28,
+              height: 28,
+              borderRadius: '50%',
+              background: '#3E3D39',
+              color: '#E8E6DF',
+              fontSize: 11,
+              fontWeight: 700,
+              flexShrink: 0,
+              letterSpacing: 0.5,
+            }}
+          >
+            {initials(profile?.full_name)}
+          </span>
+          {/* #10 – first name + roll on mobile, full name on desktop */}
           <span className="mono student-user-label" style={{ color: '#CFCDC5' }}>
-            {profile?.full_name} · {profile?.roll_no ?? profile?.email}
+            <span className="mobile-first-name">{firstName(profile?.full_name)}</span>
+            <span className="desktop-full-name">{profile?.full_name}</span>
+            {profile?.roll_no ? ` · ${profile.roll_no}` : profile?.email ? ` · ${profile.email}` : ''}
           </span>
           <button
             type="button"

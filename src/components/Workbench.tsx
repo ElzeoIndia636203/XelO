@@ -312,7 +312,7 @@ export function Workbench({
   return (
     <section
       aria-label="Live lab workspace"
-      className="dark-surface"
+      className="dark-surface workbench-root"
       style={{
         height: '100vh',
         minHeight: 620,
@@ -415,6 +415,7 @@ export function Workbench({
 
         <span style={{ flex: 1 }} />
 
+        <div className="lab-status-row" style={{ display: 'flex', flexWrap: 'wrap', gap: 6, alignItems: 'center' }}>
         {!isPreview && preAttempt ? (
           <span
             className="mono"
@@ -494,7 +495,9 @@ export function Workbench({
             {sessionEndsLabel}
           </span>
         ) : null}
+        </div>
 
+        <div className="workbench-actions" style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
         <button
           type="button"
           disabled={isPreview || isQuestionLocked || busyMode !== null || !activeQ}
@@ -566,6 +569,7 @@ export function Workbench({
         >
           Exit
         </button>
+        </div>
       </header>
 
       {isPreview ? (
