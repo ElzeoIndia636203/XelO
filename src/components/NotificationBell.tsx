@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { AlertsAndOtpModal, type InAppOtpRow } from './AlertsAndOtpModal';
 import { formatTimeIst } from '../lib/format';
 import { useSession } from '../lib/session';
-import { fetchAll, supabase } from '../lib/supabase';
+import { fetchAll, rpc, supabase } from '../lib/supabase';
 import type { NotificationRow } from '../lib/types';
 
 function normalizeAppRoute(link: string): string | null {
@@ -17,7 +18,9 @@ export function NotificationBell({ variant = 'light' }: { variant?: 'dark' | 'li
   const { profile } = useSession();
   const navigate = useNavigate();
   const [notifications, setNotifications] = useState<NotificationRow[]>([]);
+  const [pendingOtps, setPendingOtps] = useState<InAppOtpRow[]>([]);
   const [open, setOpen] = useState(false);
+  const [alertsModalOpen, setAlertsModalOpen] = useState(false);
   const wrapRef = useRef<HTMLDivElement>(null);
   const profileId = profile?.id;
 
@@ -47,15 +50,55 @@ export function NotificationBell({ variant = 'light' }: { variant?: 'dark' | 'li
       })
       .catch(() => {});
 
+    const pullOtps = () =>
+      rpc<InAppOtpRow[]>('list_my_pending_otps', {})
+        .then((rows) => {
+          if (alive) setPendingOtps(rows ?? []);
+        })
+        .catch(() => {});
+
+    void pullOtps();
+
     const channel = supabase
       .channel(`bell-notif-${profileId}`)
       .on(
         'postgres_changes',
         { event: '*', schema: 'public', table: 'notifications', filter: `user_id=eq.${profileId}` },
-        () => {
+        (payload) => {
           void pullNotifications(profileId).then((rows) => {
             if (alive) setNotifications(rows);
           });
+          if (
+            payload.eventType === 'INSERT' &&
+            typeof window !== 'undefined' &&
+            'Notification' in window &&
+            window.Notification.permission === 'granted'
+          ) {
+            const rec = payload.new as Partial<NotificationRow>;
+            if (rec.title) {
+              new window.Notification(rec.title, { body: rec.body ?? '' });
+            }
+          }
+        },
+      )
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'in_app_otps', filter: `user_id=eq.${profileId}` },
+        (payload) => {
+          void pullOtps();
+          if (
+            payload.eventType === 'INSERT' &&
+            typeof window !== 'undefined' &&
+            'Notification' in window &&
+            window.Notification.permission === 'granted'
+          ) {
+            const rec = payload.new as Partial<InAppOtpRow>;
+            if (rec.display_code) {
+              new window.Notification(`XeIO OTP: ${rec.display_code}`, {
+                body: rec.context_label || 'Open XeIO to approve or enter this code.',
+              });
+            }
+          }
         },
       )
       .subscribe();
@@ -137,7 +180,7 @@ export function NotificationBell({ variant = 'light' }: { variant?: 'dark' | 'li
     }
   }
 
-  const unreadCount = notifications.filter((n) => !n.read_at).length;
+  const unreadCount = notifications.filter((n) => !n.read_at).length + pendingOtps.length;
 
   return (
     <div ref={wrapRef} className="bell-wrap" style={{ position: 'relative', display: 'inline-flex' }}>
@@ -224,6 +267,26 @@ export function NotificationBell({ variant = 'light' }: { variant?: 'dark' | 'li
             <div style={{ display: 'flex', gap: 4 }}>
               <button
                 type="button"
+                onClick={() => {
+                  setOpen(false);
+                  setAlertsModalOpen(true);
+                }}
+                style={{
+                  minHeight: 28,
+                  padding: '0 8px',
+                  borderRadius: 4,
+                  border: '1px solid #D6D3C9',
+                  background: '#FBFAF7',
+                  color: '#0E5E52',
+                  fontSize: 11.5,
+                  fontWeight: 600,
+                  cursor: 'pointer',
+                }}
+              >
+                Alerts &amp; OTP
+              </button>
+              <button
+                type="button"
                 onClick={() => void markAllRead()}
                 disabled={unreadCount === 0}
                 style={{
@@ -258,6 +321,47 @@ export function NotificationBell({ variant = 'light' }: { variant?: 'dark' | 'li
               </button>
             </div>
           </div>
+
+          {pendingOtps.length > 0 ? (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 6, padding: 8, borderRadius: 6, border: '1px solid #0E5E52', background: '#E6F0EC' }}>
+              <div style={{ fontSize: 11.5, fontWeight: 700, color: '#0E5E52' }}>
+                XeIO Authenticator Request
+              </div>
+              {pendingOtps.map((otp) => (
+                <div key={otp.id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+                  <div>
+                    <div className="mono" style={{ fontSize: 16, fontWeight: 700, letterSpacing: 2 }}>
+                      {otp.display_code}
+                    </div>
+                    <div style={{ fontSize: 11, color: '#55544F' }}>
+                      {otp.context_label || otp.purpose}
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      void rpc('approve_in_app_otp', { p_otp_id: otp.id }).then(() =>
+                        setPendingOtps((prev) => prev.filter((x) => x.id !== otp.id)),
+                      );
+                    }}
+                    style={{
+                      minHeight: 28,
+                      padding: '0 10px',
+                      borderRadius: 4,
+                      border: 0,
+                      background: '#0E5E52',
+                      color: '#FFFFFF',
+                      fontSize: 11.5,
+                      fontWeight: 600,
+                      cursor: 'pointer',
+                    }}
+                  >
+                    Approve
+                  </button>
+                </div>
+              ))}
+            </div>
+          ) : null}
 
           {notifications.length === 0 ? (
             <div style={{ fontSize: 12, color: '#6B6A63', padding: '8px 0' }}>No notifications yet.</div>
@@ -325,6 +429,8 @@ export function NotificationBell({ variant = 'light' }: { variant?: 'dark' | 'li
           )}
         </div>
       ) : null}
+
+      <AlertsAndOtpModal open={alertsModalOpen} onClose={() => setAlertsModalOpen(false)} />
     </div>
   );
 }

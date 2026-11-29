@@ -48,6 +48,8 @@ export interface Profile {
   hod_department_id?: string | null;
   dean_school_id?: string | null;
   roll_no: string | null;
+  phone?: string | null;
+  whatsapp_opt_in?: boolean;
   active: boolean;
   plan_override: PlanTier | null;
   calendar_token: string;

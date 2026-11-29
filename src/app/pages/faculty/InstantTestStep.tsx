@@ -888,6 +888,18 @@ export function InstantTestStep({
           : `Instant coding test scheduled! Code ${res.test_code ?? ''} · Confirm attendance on exam day to activate.`,
         true,
       );
+      const targetUserIds =
+        scopeType === 'class'
+          ? enrollments.map((en) => en.student_id)
+          : scopeType === 'batch'
+            ? enrollments.filter((en) => targetBatchIds.includes(en.batch_id)).map((en) => en.student_id)
+            : targetStudentIds;
+      dispatchCriticalAlert(
+        targetUserIds,
+        `Instant coding test: ${topic.trim()}`,
+        `Code ${res.test_code ?? ''} · ${activateNow ? 'Live now' : 'Scheduled'}`,
+        `/app/student/instant/${res.id}`,
+      );
       setTopic('');
       setQuestions([]);
       setScheduledAt('');
@@ -902,6 +914,25 @@ export function InstantTestStep({
     }
   }
 
+  function dispatchCriticalAlert(userIds: string[], title: string, body: string, url: string) {
+    const uniqueIds = Array.from(new Set(userIds.filter(Boolean)));
+    if (uniqueIds.length === 0) return;
+    void fn('send-whatsapp', {
+      kind: 'critical_notification',
+      userIds: uniqueIds,
+      title,
+      body,
+      link: url,
+    }).catch(() => null);
+    void fn('send-push', {
+      action: 'notify',
+      userIds: uniqueIds,
+      title,
+      body,
+      url,
+    }).catch(() => null);
+  }
+
   async function confirmAttendanceAndActivate() {
     if (!attendanceTest) return;
     setBusy(true);
@@ -910,6 +941,12 @@ export function InstantTestStep({
         p_test_id: attendanceTest.id,
         p_present_student_ids: presentIds,
       });
+      dispatchCriticalAlert(
+        presentIds,
+        `Instant coding test live: ${attendanceTest.topic}`,
+        `Code ${attendanceTest.test_code} · Open XeIO to start.`,
+        `/app/student/instant/${attendanceTest.id}`,
+      );
       onNotify(`Confirmed attendance (${presentIds.length} present) and activated ${attendanceTest.topic}.`, true);
       setAttendanceTest(null);
       await reloadAll();
@@ -1107,6 +1144,18 @@ export function InstantTestStep({
       setSelectedTestId(res.id);
       setDetailTab('monitor');
       setViewMode('detail');
+      const targetUserIds =
+        reopenScope === 'class'
+          ? enrollments.map((en) => en.student_id)
+          : reopenScope === 'batch'
+            ? enrollments.filter((en) => reopenBatchIds.includes(en.batch_id)).map((en) => en.student_id)
+            : reopenStudentIds;
+      dispatchCriticalAlert(
+        targetUserIds,
+        `Instant coding test: ${reopenSourceTest.topic}`,
+        `Code ${res.test_code} · ${reopenActivateNow ? 'Live now' : 'Scheduled'}`,
+        `/app/student/instant/${res.id}`,
+      );
       onNotify(
         `Reopened as a new test (Code: ${res.test_code}). Original test & reports remain untouched.`,
         true,
