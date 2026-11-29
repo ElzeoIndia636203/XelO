@@ -1156,11 +1156,16 @@ export function InstantTestStep({
                     }}
                   >
                     <div>
-                      <span className="mono" style={{ fontSize: 13, fontWeight: 700, padding: '2px 8px', background: '#DCEBE6', color: '#0E5E52', borderRadius: 4, marginRight: 8 }}>
-                        {t.test_code}
-                      </span>
-                      <strong>{t.topic}</strong> · {t.question_count} Qs · {t.total_marks} marks · {tAtts.length} attempt(s)
-                      {t.scheduled_at ? ` · ${formatDateTimeIst(t.scheduled_at)}` : ''}
+                      <div>
+                        <span className="mono" style={{ fontSize: 13, fontWeight: 700, padding: '2px 8px', background: '#DCEBE6', color: '#0E5E52', borderRadius: 4, marginRight: 8 }}>
+                          {t.test_code}
+                        </span>
+                        <strong>{t.topic}</strong>
+                      </div>
+                      <div style={{ fontSize: 12.5, color: 'var(--muted)', marginTop: 4 }}>
+                        {t.question_count} Qs · {t.total_marks} marks · {tAtts.length} attempt(s)
+                        {t.scheduled_at ? ` · ${formatDateTimeIst(t.scheduled_at)}` : ''}
+                      </div>
                     </div>
                     <div style={{ display: 'inline-flex', gap: 6, alignItems: 'center', flexWrap: 'wrap' }}>
                       <Chip tone={t.status === 'active' ? 'good' : t.status === 'scheduled' ? 'warn' : 'neutral'}>
