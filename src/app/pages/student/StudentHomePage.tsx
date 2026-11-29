@@ -702,8 +702,18 @@ export function StudentHomePage() {
               {activeSessions.length === 0 ? (
                 <div style={{ fontSize: 12, color: 'var(--muted)' }}>No upcoming active sessions.</div>
               ) : (
-                <div style={{ display: 'flex', flexDirection: 'column', gap: 6, fontSize: 12 }}>
-                  {activeSessions.slice(0, 4).map((s) => (
+                <div
+                  style={{
+                    display: 'flex',
+                    flexDirection: 'column',
+                    gap: 6,
+                    fontSize: 12,
+                    maxHeight: activeSessions.length > 3 ? 110 : undefined,
+                    overflowY: activeSessions.length > 3 ? 'auto' : undefined,
+                    paddingRight: activeSessions.length > 3 ? 4 : undefined,
+                  }}
+                >
+                  {activeSessions.map((s) => (
                     <div
                       key={s.id}
                       style={{
@@ -740,9 +750,9 @@ export function StudentHomePage() {
                       display: 'flex',
                       flexDirection: 'column',
                       gap: 8,
-                      maxHeight: prevTests.length > 4 ? 228 : undefined,
-                      overflowY: prevTests.length > 4 ? 'auto' : undefined,
-                      paddingRight: prevTests.length > 4 ? 4 : undefined,
+                      maxHeight: prevTests.length > 3 ? 174 : undefined,
+                      overflowY: prevTests.length > 3 ? 'auto' : undefined,
+                      paddingRight: prevTests.length > 3 ? 4 : undefined,
                     }}
                   >
                     {prevTests.map((t) => (
@@ -785,7 +795,16 @@ export function StudentHomePage() {
                   );
                 }
                 return (
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+                  <div
+                    style={{
+                      display: 'flex',
+                      flexDirection: 'column',
+                      gap: 10,
+                      maxHeight: currentCourses.length > 3 ? 196 : undefined,
+                      overflowY: currentCourses.length > 3 ? 'auto' : undefined,
+                      paddingRight: currentCourses.length > 3 ? 4 : undefined,
+                    }}
+                  >
                     {currentCourses.map((c) => {
                       const allSess = (data?.sessions ?? []).filter((s) => s.course_id === c.id);
                       const doneSess = allSess.filter((s) => s.status === 'conducted').length;
@@ -847,11 +866,27 @@ export function StudentHomePage() {
             </Card>
 
             <Card title="Previous semesters">
-              {(data?.courses ?? []).some((c) => c.final_status === 'coe_accepted') ? (
-                <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-                  {(data?.courses ?? [])
-                    .filter((c) => c.final_status === 'coe_accepted')
-                    .map((c) => (
+              {(() => {
+                const prevSemCourses = (data?.courses ?? []).filter((c) => c.final_status === 'coe_accepted');
+                if (prevSemCourses.length === 0) {
+                  return (
+                    <div style={{ fontSize: 12, color: 'var(--muted)' }}>
+                      Completed courses accepted by the CoE appear here with verified lab files.
+                    </div>
+                  );
+                }
+                return (
+                  <div
+                    style={{
+                      display: 'flex',
+                      flexDirection: 'column',
+                      gap: 8,
+                      maxHeight: prevSemCourses.length > 3 ? 132 : undefined,
+                      overflowY: prevSemCourses.length > 3 ? 'auto' : undefined,
+                      paddingRight: prevSemCourses.length > 3 ? 4 : undefined,
+                    }}
+                  >
+                    {prevSemCourses.map((c) => (
                       <div
                         key={c.id}
                         style={{
@@ -872,12 +907,9 @@ export function StudentHomePage() {
                         </Link>
                       </div>
                     ))}
-                </div>
-              ) : (
-                <div style={{ fontSize: 12, color: 'var(--muted)' }}>
-                  Completed courses accepted by the CoE appear here with verified lab files.
-                </div>
-              )}
+                  </div>
+                );
+              })()}
             </Card>
           </div>
         </div>
