@@ -1,5 +1,6 @@
 ﻿import { z } from 'npm:zod@3.24.2';
 import {
+  tokenSimilarity,
   validateAnnouncementDraft,
   validateBankDraft,
   validateClassTaskDraft,
@@ -773,28 +774,50 @@ Deno.serve(async (req: Request) => {
       { task: 'bank', system: 'You are XeIO Assist. Return ONLY valid JSON {"items":[...]}. Generate 24 Post-test MCQs (part 2, edge cases and debugging): 8 easy, 8 medium, 8 hard. Zero overlap with pre-test. Each item: {"level":"easy|medium|hard","stem":"...","options":["A","B","C","D"],"answer":0}. Keep stems short.', user: `${userCtx}\nAvoid repeating: ${preSamplePost}`, maxTokens: 4096 },
       extractBankChunk,
     );
-    const postItems = validateSingleBank([...postChunkA, ...postChunkB]);
+    const rawPost = [...postChunkA, ...postChunkB];
 
-    // Fetch existing pre-bank to run overlap check
+    // Fetch existing pre-bank so we can drop any near-identical stems before slicing 15/level
     const { data: existingPre } = await admin.from('bank_items').select('stem, level, options, answer').eq('session_id', session.id).eq('bank', 'pre');
-    if (existingPre && existingPre.length >= 45) {
-      const bankPairPost = validateBankDraft({ pre: existingPre as typeof postItems, post: postItems });
-      await admin.from('bank_items').delete().eq('session_id', session.id).eq('bank', 'post');
-      const postRows = bankPairPost.post.map((item) => ({ institution_id: course.institution_id, session_id: session.id, bank: 'post' as const, level: item.level, stem: item.stem, options: item.options, answer: item.answer, approved: false }));
-      const { error: postErr } = await admin.from('bank_items').insert(postRows);
-      if (postErr) throw new Error('db_insert_failed');
-      await admin.rpc('refresh_session_status', { p_session_id: session.id });
-      await admin.from('ai_runs').update({ status: 'completed' }).eq('id', runId);
-      await admin.rpc('audit', { p_action: 'ai_generate_bank', p_object_type: 'session', p_object_id: session.id, p_detail: { run_id: runId, part: 'post', count: postRows.length }, p_institution_id: course.institution_id, p_actor_id: authData.user.id });
-      return json({ part: 'post', count: postRows.length, run_id: runId }, 200, origin);
+    const preStems = (existingPre ?? []).map((r) => String(r.stem ?? ''));
+    const dedupedPost = preStems.length > 0
+      ? rawPost.filter((entry) => {
+          const stem = entry && typeof entry === 'object' ? String((entry as Record<string, unknown>).stem ?? '') : '';
+          return !preStems.some((ps) => tokenSimilarity(stem, ps) >= 0.9);
+        })
+      : rawPost;
+
+    let postItems;
+    try {
+      postItems = validateSingleBank(dedupedPost);
+    } catch {
+      // If filtering left < 15 in a level, keep the unfiltered 45 so faculty can review/edit any overlap in the UI
+      postItems = validateSingleBank(rawPost);
     }
-    // No pre-bank yet — save post and let caller retry
+
     await admin.from('bank_items').delete().eq('session_id', session.id).eq('bank', 'post');
-    const postRowsRaw = postItems.map((item) => ({ institution_id: course.institution_id, session_id: session.id, bank: 'post' as const, level: item.level, stem: item.stem, options: item.options, answer: item.answer, approved: false }));
-    const { error: postRawErr } = await admin.from('bank_items').insert(postRowsRaw);
-    if (postRawErr) throw new Error('db_insert_failed');
+    const postRows = postItems.map((item) => ({
+      institution_id: course.institution_id,
+      session_id: session.id,
+      bank: 'post' as const,
+      level: item.level,
+      stem: item.stem,
+      options: item.options,
+      answer: item.answer,
+      approved: false,
+    }));
+    const { error: postErr } = await admin.from('bank_items').insert(postRows);
+    if (postErr) throw new Error('db_insert_failed');
+    await admin.rpc('refresh_session_status', { p_session_id: session.id });
     await admin.from('ai_runs').update({ status: 'completed' }).eq('id', runId);
-    return json({ part: 'post', count: postRowsRaw.length, run_id: runId }, 200, origin);
+    await admin.rpc('audit', {
+      p_action: 'ai_generate_bank',
+      p_object_type: 'session',
+      p_object_id: session.id,
+      p_detail: { run_id: runId, part: 'post', count: postRows.length },
+      p_institution_id: course.institution_id,
+      p_actor_id: authData.user.id,
+    });
+    return json({ part: 'post', count: postRows.length, run_id: runId }, 200, origin);
   } catch (err) {
     const reason = err instanceof Error ? err.message : 'validation_failed';
     await admin.rpc('refund_ai_credit', {
