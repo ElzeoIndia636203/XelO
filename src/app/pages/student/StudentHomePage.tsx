@@ -765,6 +765,78 @@ export function StudentHomePage() {
               })()}
             </Card>
 
+            <Card title="Current Sem Status">
+              {(() => {
+                const currentCourses = (data?.courses ?? []).filter((c) => c.final_status !== 'coe_accepted');
+                if (currentCourses.length === 0) {
+                  return (
+                    <div style={{ fontSize: 12, color: 'var(--muted)' }}>
+                      No active courses this semester yet.
+                    </div>
+                  );
+                }
+                return (
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+                    {currentCourses.map((c) => {
+                      const allSess = (data?.sessions ?? []).filter((s) => s.course_id === c.id);
+                      const doneSess = allSess.filter((s) => s.status === 'conducted').length;
+                      const pct = allSess.length > 0 ? Math.round((doneSess / allSess.length) * 100) : 0;
+                      return (
+                        <Link
+                          key={c.id}
+                          to={`/student/classroom?course=${c.id}`}
+                          style={{
+                            display: 'flex',
+                            flexDirection: 'column',
+                            gap: 6,
+                            padding: '8px 10px',
+                            borderRadius: 6,
+                            border: '1px solid var(--border-soft)',
+                            background: 'var(--surface-alt)',
+                            textDecoration: 'none',
+                            color: 'inherit',
+                          }}
+                        >
+                          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, fontSize: 12.5 }}>
+                            <span style={{ fontWeight: 600 }}>
+                              <span className="mono">{c.code}</span> · {c.title}
+                            </span>
+                            <span className="mono" style={{ fontSize: 11.5, color: 'var(--muted)', whiteSpace: 'nowrap' }}>
+                              {doneSess}/{allSess.length} ({pct}%)
+                            </span>
+                          </div>
+                          <div
+                            role="progressbar"
+                            aria-valuenow={pct}
+                            aria-valuemin={0}
+                            aria-valuemax={100}
+                            aria-label={`${c.code} progress`}
+                            style={{
+                              width: '100%',
+                              height: 7,
+                              borderRadius: 999,
+                              background: 'var(--border-soft)',
+                              overflow: 'hidden',
+                            }}
+                          >
+                            <div
+                              style={{
+                                width: `${pct}%`,
+                                height: '100%',
+                                borderRadius: 999,
+                                background: 'var(--teal)',
+                                transition: 'width 200ms ease',
+                              }}
+                            />
+                          </div>
+                        </Link>
+                      );
+                    })}
+                  </div>
+                );
+              })()}
+            </Card>
+
             <Card title="Previous semesters">
               {(data?.courses ?? []).some((c) => c.final_status === 'coe_accepted') ? (
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
