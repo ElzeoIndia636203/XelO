@@ -285,15 +285,18 @@ export function validateLabCandidatesDraft(
 }
 
 export function validateSingleBank(raw: unknown): DraftBankItem[] {
-  if (!Array.isArray(raw) || raw.length !== 45) {
+  // Accept array with extra items; we'll pick 15 of each level.
+  const arr = Array.isArray(raw) ? raw : null;
+  if (!arr || arr.length < 15) {
     throw new Error('invalid_ai_shape');
   }
 
-  const counts = { easy: 0, medium: 0, hard: 0 };
-  const items: DraftBankItem[] = [];
+  const easy: DraftBankItem[] = [];
+  const medium: DraftBankItem[] = [];
+  const hard: DraftBankItem[] = [];
 
-  for (const entry of raw) {
-    if (!entry || typeof entry !== 'object') throw new Error('invalid_ai_shape');
+  for (const entry of arr) {
+    if (!entry || typeof entry !== 'object') continue;
     const row = entry as Record<string, unknown>;
     const level = typeof row.level === 'string' ? row.level.trim().toLowerCase() : '';
     const stem = typeof row.stem === 'string' ? row.stem.trim() : '';
@@ -305,7 +308,7 @@ export function validateSingleBank(raw: unknown): DraftBankItem[] {
     const answer = Number(row.answer);
 
     if (
-      !(LEVELS as readonly string[]).includes(level) ||
+      (level !== 'easy' && level !== 'medium' && level !== 'hard') ||
       stem.length < 5 ||
       options.length < 2 ||
       options.length > 6 ||
@@ -313,23 +316,26 @@ export function validateSingleBank(raw: unknown): DraftBankItem[] {
       answer < 0 ||
       answer >= options.length
     ) {
-      throw new Error('invalid_ai_shape');
+      continue; // skip malformed items rather than throwing
     }
 
-    counts[level as keyof typeof counts]++;
-    items.push({
-      level: level as 'easy' | 'medium' | 'hard',
-      stem,
-      options,
-      answer,
-    });
+    const item: DraftBankItem = { level, stem, options, answer };
+    if (level === 'easy') easy.push(item);
+    else if (level === 'medium') medium.push(item);
+    else hard.push(item);
   }
 
-  if (counts.easy !== 15 || counts.medium !== 15 || counts.hard !== 15) {
+  // Need at least 15 of each level
+  if (easy.length < 15 || medium.length < 15 || hard.length < 15) {
     throw new Error('bank_incomplete');
   }
 
-  return items;
+  // Slice exactly 15 of each level
+  return [
+    ...easy.slice(0, 15),
+    ...medium.slice(0, 15),
+    ...hard.slice(0, 15),
+  ];
 }
 
 export function validateBankDraft(raw: unknown): BankPairDraft {

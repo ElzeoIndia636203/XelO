@@ -677,9 +677,9 @@ Deno.serve(async (req: Request) => {
       {
         task: 'bank',
         system:
-          'You are XeIO Assist. Return ONLY valid JSON {"items":[...]}. Generate exactly 45 distinct Pre-test MCQs: 15 easy, 15 medium, 15 hard. Focus on conceptual readiness before the lab. Each item: {"level":"easy|medium|hard","stem":"...","options":["A","B","C","D"],"answer":0}. Keep stems and options concise.',
+          'You are XeIO Assist. Return ONLY valid JSON {"items":[...]}. Generate 48 distinct Pre-test MCQs: 16 easy, 16 medium, 16 hard (so at least 15 per level). Focus on conceptual readiness before the lab. Each item: {"level":"easy|medium|hard","stem":"...","options":["A","B","C","D"],"answer":0}. Keep stems and options very concise.',
         user: `Course: ${course.code} ${course.title}\nSession S${session.n}: ${session.topic}\nCO: ${coRow?.code ?? 'CO1'}, BTL L${session.btl}`,
-        maxTokens: 4096,
+        maxTokens: 8192,
       },
       extractBankItems,
     );
@@ -688,9 +688,9 @@ Deno.serve(async (req: Request) => {
       {
         task: 'bank',
         system:
-          'You are XeIO Assist. Return ONLY valid JSON {"items":[...]}. Generate exactly 45 distinct Post-test MCQs: 15 easy, 15 medium, 15 hard. Focus on code tracing, edge cases, and complexity after solving the lab. Zero overlap with the pre-test stems. Each item: {"level":"easy|medium|hard","stem":"...","options":["A","B","C","D"],"answer":0}. Keep stems and options concise.',
+          'You are XeIO Assist. Return ONLY valid JSON {"items":[...]}. Generate 48 distinct Post-test MCQs: 16 easy, 16 medium, 16 hard (so at least 15 per level). Focus on code tracing, edge cases, and complexity after solving the lab. Zero overlap with the pre-test stems. Each item: {"level":"easy|medium|hard","stem":"...","options":["A","B","C","D"],"answer":0}. Keep stems and options very concise.',
         user: `Course: ${course.code} ${course.title}\nSession S${session.n}: ${session.topic}\nCO: ${coRow?.code ?? 'CO1'}, BTL L${session.btl}\nAvoid repeating these pre-test topics: ${preItems.slice(0, 15).map((i) => i.stem).join(' | ')}`,
-        maxTokens: 4096,
+        maxTokens: 8192,
       },
       extractBankItems,
     );
