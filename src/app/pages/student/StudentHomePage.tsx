@@ -574,7 +574,16 @@ export function StudentHomePage() {
         ) : null}
 
         {data && data.courses.length > 0 ? (
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))', gap: 14 }}>
+          <div
+            style={{
+              display: 'flex',
+              flexDirection: 'row',
+              gap: 14,
+              overflowX: 'auto',
+              paddingBottom: 6,
+              scrollSnapType: 'x proximity',
+            }}
+          >
             {data.courses.map((c) => {
               const cSessions = data.sessions.filter(
                 (s) => s.course_id === c.id && (s.status === 'active' || s.status === 'conducted'),
@@ -617,24 +626,33 @@ export function StudentHomePage() {
               const nextSess = cSessions.find((s) => s.scheduled_date === today) ?? cSessions[0] ?? null;
 
               return (
-                <Card
+                <div
                   key={c.id}
-                  title={`${c.code} · ${c.title}`}
-                  actions={<Chip tone="good">{internalScore}/100</Chip>}
+                  style={{
+                    flex: '1 0 320px',
+                    minWidth: 300,
+                    maxWidth: data.courses.length <= 2 ? undefined : 380,
+                    scrollSnapAlign: 'start',
+                  }}
                 >
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-                    <div className="mono" style={{ fontSize: 12, color: 'var(--muted)' }}>
-                      Attendance {attScore}% · {cSessions.length} active sessions
-                    </div>
-                    {nextSess ? (
-                      <div>
-                        <Link className="btn btn-teal field-sm" to={`/student/lab/${nextSess.id}`}>
-                          Open today&apos;s lab
-                        </Link>
+                  <Card
+                    title={`${c.code} · ${c.title}`}
+                    actions={<Chip tone="good">{internalScore}/100</Chip>}
+                  >
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+                      <div className="mono" style={{ fontSize: 12, color: 'var(--muted)' }}>
+                        Attendance {attScore}% · {cSessions.length} active sessions
                       </div>
-                    ) : null}
-                  </div>
-                </Card>
+                      {nextSess ? (
+                        <div>
+                          <Link className="btn btn-teal field-sm" to={`/student/lab/${nextSess.id}`}>
+                            Open today&apos;s lab
+                          </Link>
+                        </div>
+                      ) : null}
+                    </div>
+                  </Card>
+                </div>
               );
             })}
           </div>
