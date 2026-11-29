@@ -1,11 +1,11 @@
-import { useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import { Navigate, useLocation } from 'react-router-dom';
 import { Elzeo, Loading, Wordmark } from '../../components/ui';
 import { errorMessage } from '../../lib/errors';
 import { isDomainAllowed } from '../../lib/logic/domain';
 import { resolvePostLoginRoute } from '../../lib/logic/routing';
 import { useSession } from '../../lib/session';
-import { rpc, supabase } from '../../lib/supabase';
+import { fn, rpc, supabase } from '../../lib/supabase';
 
 const POST_LOGIN_FROM_KEY = 'xeio_post_login_from';
 
@@ -15,11 +15,44 @@ export function LoginPage() {
   const stateFrom = (location.state as { from?: string } | null)?.from ?? null;
 
   const [email, setEmail] = useState('');
-  const [busy, setBusy] = useState<null | 'google' | 'azure' | 'otp' | 'verify'>(null);
+  const [busy, setBusy] = useState<null | 'google' | 'azure' | 'otp' | 'app_otp' | 'whatsapp_otp' | 'verify'>(null);
   const [localError, setLocalError] = useState<string | null>(null);
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
   const [otpSentEmail, setOtpSentEmail] = useState<string | null>(null);
+  const [inAppOtpCtx, setInAppOtpCtx] = useState<{ otpId: string; email: string; channel: 'app' | 'whatsapp' } | null>(null);
   const [otpCode, setOtpCode] = useState('');
+
+  useEffect(() => {
+    if (!inAppOtpCtx) return;
+    let alive = true;
+    const timer = window.setInterval(() => {
+      void fn<{ status: string; tokenHash?: string; email?: string }>('login-otp', {
+        action: 'poll',
+        otpId: inAppOtpCtx.otpId,
+        email: inAppOtpCtx.email,
+      })
+        .then(async (res) => {
+          if (!alive) return;
+          if (res.status === 'approved' && res.tokenHash && res.email) {
+            setInAppOtpCtx(null);
+            const { error } = await supabase.auth.verifyOtp({
+              token_hash: res.tokenHash,
+              type: 'magiclink',
+            });
+            if (error) {
+              setLocalError(errorMessage(error));
+            } else {
+              await reloadSession();
+            }
+          }
+        })
+        .catch(() => {});
+    }, 3000);
+    return () => {
+      alive = false;
+      window.clearInterval(timer);
+    };
+  }, [inAppOtpCtx, reloadSession]);
 
   if (!restored) {
     return (
@@ -127,13 +160,67 @@ export function LoginPage() {
     }
   }
 
-  async function handleVerifyOtp(e: FormEvent) {
+  async function handleInAppLoginOtp(channel: 'app' | 'whatsapp') {
+    const validEmail = await validateAndPreflight();
+    if (!validEmail) return;
+    setBusy(channel === 'app' ? 'app_otp' : 'whatsapp_otp');
+    try {
+      const res = await fn<{ otpId: string; expiresAt: string; whatsappSent: boolean }>('login-otp', {
+        action: 'request',
+        email: validEmail,
+        channel,
+      });
+      setOtpSentEmail(null);
+      setInAppOtpCtx({ otpId: res.otpId, email: validEmail, channel });
+      setOtpCode('');
+      if (channel === 'whatsapp') {
+        setStatusMsg(
+          res.whatsappSent
+            ? '6-digit OTP sent to your WhatsApp (and XeIO App). Enter it below.'
+            : 'WhatsApp is not configured or no phone saved; 6-digit OTP sent to your signed-in XeIO App.',
+        );
+      } else {
+        setStatusMsg('6-digit OTP sent to your signed-in XeIO App. Enter the code below or tap Approve on your phone.');
+      }
+    } catch (err) {
+      setLocalError(errorMessage(err));
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  async function handleVerifyAnyOtp(e: FormEvent) {
     e.preventDefault();
-    if (!otpSentEmail || !otpCode.trim()) return;
+    if (!otpCode.trim()) return;
     setBusy('verify');
     setLocalError(null);
     setAuthError(null);
     try {
+      if (inAppOtpCtx) {
+        const res = await fn<{ status: string; tokenHash?: string; email?: string }>('login-otp', {
+          action: 'verify',
+          otpId: inAppOtpCtx.otpId,
+          email: inAppOtpCtx.email,
+          code: otpCode.trim(),
+        });
+        if (!res.tokenHash) {
+          setLocalError('Verification failed. Please try again.');
+          return;
+        }
+        const { error } = await supabase.auth.verifyOtp({
+          token_hash: res.tokenHash,
+          type: 'magiclink',
+        });
+        if (error) {
+          setLocalError(errorMessage(error));
+        } else {
+          setInAppOtpCtx(null);
+          await reloadSession();
+        }
+        return;
+      }
+
+      if (!otpSentEmail) return;
       let { error } = await supabase.auth.verifyOtp({
         email: otpSentEmail,
         token: otpCode.trim(),
@@ -152,6 +239,8 @@ export function LoginPage() {
       } else {
         await reloadSession();
       }
+    } catch (err) {
+      setLocalError(errorMessage(err));
     } finally {
       setBusy(null);
     }
@@ -311,8 +400,41 @@ export function LoginPage() {
               background: 'var(--surface-alt)',
             }}
           >
-            {busy === 'otp' ? 'Sending link…' : 'Email me a sign-in link'}
+            {busy === 'otp' ? 'Sending link…' : 'Email me a sign-in link / OTP'}
           </button>
+
+          <div style={{ display: 'flex', gap: 8 }}>
+            <button
+              type="button"
+              className="btn btn-ghost"
+              disabled={busy !== null}
+              onClick={() => void handleInAppLoginOtp('app')}
+              style={{
+                flex: 1,
+                height: 38,
+                fontSize: 12.5,
+                border: '1px solid var(--border)',
+                background: 'var(--surface-alt)',
+              }}
+            >
+              {busy === 'app_otp' ? 'Sending…' : 'XeIO App OTP'}
+            </button>
+            <button
+              type="button"
+              className="btn btn-ghost"
+              disabled={busy !== null}
+              onClick={() => void handleInAppLoginOtp('whatsapp')}
+              style={{
+                flex: 1,
+                height: 38,
+                fontSize: 12.5,
+                border: '1px solid var(--border)',
+                background: 'var(--surface-alt)',
+              }}
+            >
+              {busy === 'whatsapp_otp' ? 'Sending…' : 'WhatsApp OTP'}
+            </button>
+          </div>
         </form>
 
         {statusMsg ? (
@@ -321,8 +443,8 @@ export function LoginPage() {
           </div>
         ) : null}
 
-        {otpSentEmail ? (
-          <form onSubmit={handleVerifyOtp} style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+        {otpSentEmail || inAppOtpCtx ? (
+          <form onSubmit={(e) => void handleVerifyAnyOtp(e)} style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
             <input
               type="text"
               inputMode="numeric"
@@ -330,7 +452,7 @@ export function LoginPage() {
               className="field mono"
               value={otpCode}
               onChange={(e) => setOtpCode(e.target.value)}
-              placeholder="Verification code from email"
+              placeholder={inAppOtpCtx ? 'Enter 6-digit OTP from XeIO App / WhatsApp' : 'Verification code from email'}
               style={{ flex: 1, height: 40 }}
             />
             <button
