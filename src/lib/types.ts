@@ -144,6 +144,7 @@ export interface Course {
   semester: string;
   section: string;
   academic_year: string;
+  course_category?: 'regular' | 'backpaper' | 'value_added';
   plan_status: PlanApprovalStatus;
   plan_remark: string | null;
   rubric: RubricWeights;

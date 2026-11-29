@@ -24,6 +24,12 @@ import { RolePortalToggle } from '../../components/RolePortalToggle';
 import type { Course, Department, School } from '../../../lib/types';
 
 const CLASS_YEARS = ['I Yr', 'II Yr', 'III Yr', 'IV Yr', 'V Yr'] as const;
+const COURSE_CATEGORIES = [
+  { value: 'regular', label: 'Regular' },
+  { value: 'backpaper', label: 'Backpaper' },
+  { value: 'value_added', label: 'Value-added' },
+] as const;
+type CourseCategory = (typeof COURSE_CATEGORIES)[number]['value'];
 
 export function CoursesListPage() {
   const { profile, institution, signOut } = useSession();
@@ -40,6 +46,7 @@ export function CoursesListPage() {
   const [title, setTitle] = useState('');
   const [ltpc, setLtpc] = useState('0-0-2-1');
   const [labHours, setLabHours] = useState<number>(1);
+  const [courseCategory, setCourseCategory] = useState<CourseCategory>('regular');
   const [busy, setBusy] = useState(false);
   const [formErr, setFormErr] = useState<string | null>(null);
 
@@ -89,6 +96,7 @@ export function CoursesListPage() {
     setClassYear('II Yr');
     setYear('2026-27');
     setLabHours(1);
+    setCourseCategory('regular');
     setModalOpen(true);
   }
 
@@ -106,6 +114,7 @@ export function CoursesListPage() {
     setTitle(c.title);
     setLtpc(c.ltpc);
     setLabHours(1);
+    setCourseCategory(c.course_category ?? 'regular');
     setModalOpen(true);
   }
 
@@ -141,6 +150,7 @@ export function CoursesListPage() {
             section: classYear,
             academic_year: year.trim(),
             department_id: targetDept,
+            course_category: courseCategory,
           })
           .eq('id', editingCourseId);
         if (updErr) throw new Error(updErr.message);
@@ -159,6 +169,7 @@ export function CoursesListPage() {
         p_section: classYear,
         p_academic_year: year,
         p_department_id: targetDept,
+        p_course_category: courseCategory,
       });
       setModalOpen(false);
       setCode('');
@@ -302,6 +313,30 @@ export function CoursesListPage() {
       >
         <form onSubmit={handleCreate} style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
           {formErr ? <Banner tone="err">{formErr}</Banner> : null}
+          <div className="field-label">
+            <span>Course type</span>
+            <div style={{ display: 'flex', gap: 8, marginTop: 4 }} role="radiogroup" aria-label="Course type">
+              {COURSE_CATEGORIES.map((cat) => {
+                const selected = courseCategory === cat.value;
+                return (
+                  <button
+                    key={cat.value}
+                    type="button"
+                    role="radio"
+                    aria-checked={selected}
+                    onClick={() => setCourseCategory(cat.value)}
+                    className={selected ? 'btn btn-primary field-sm' : 'btn btn-ghost field-sm'}
+                    style={{
+                      flex: 1,
+                      border: selected ? '1px solid var(--ink)' : '1px solid var(--border)',
+                    }}
+                  >
+                    {cat.label}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
           <div className="grid-2">
             <label className="field-label">
               School

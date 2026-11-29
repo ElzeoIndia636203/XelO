@@ -29,6 +29,9 @@ const KIND_GLYPH: Record<ClassItemKind, { glyph: string; bg: string; fg: string 
 type CourseCategory = 'regular' | 'backpaper' | 'value_added';
 
 function classifyCourseCategory(course: Course): CourseCategory {
+  if (course.course_category === 'backpaper' || course.course_category === 'value_added' || course.course_category === 'regular') {
+    return course.course_category;
+  }
   const haystack = `${course.programme} ${course.section} ${course.code} ${course.title}`.toLowerCase();
   if (haystack.includes('backpaper') || haystack.includes('backlog')) {
     return 'backpaper';
