@@ -41,7 +41,7 @@ export function StudentShell({
   return (
     <div style={{ minHeight: '100vh', display: 'flex', flexDirection: 'column', background: 'var(--paper)' }}>
       <header
-        className="dark-surface no-print"
+        className="dark-surface no-print student-header"
         style={{
           minHeight: 54,
           display: 'flex',
@@ -63,6 +63,7 @@ export function StudentShell({
 
         <nav
           aria-label="Student navigation"
+          className="no-print student-nav"
           style={{
             display: 'flex',
             flexWrap: 'nowrap',
@@ -102,9 +103,9 @@ export function StudentShell({
             })}
         </nav>
 
-        <div style={{ display: 'flex', alignItems: 'center', gap: 12, fontSize: 12 }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 10, fontSize: 12 }}>
           <NotificationBell variant="dark" />
-          <span className="mono" style={{ color: '#CFCDC5' }}>
+          <span className="mono student-user-label" style={{ color: '#CFCDC5' }}>
             {profile?.full_name} · {profile?.roll_no ?? profile?.email}
           </span>
           <button
@@ -118,13 +119,13 @@ export function StudentShell({
         </div>
       </header>
 
-      <main style={{ flex: 1, width: '100%', maxWidth: 1240, margin: '0 auto', padding: '24px 20px' }}>
+      <main className="student-main" style={{ flex: 1, width: '100%', maxWidth: 1240, margin: '0 auto', padding: '24px 20px' }}>
         {children}
       </main>
       <FeedbackGateModal />
 
       <footer
-        className="no-print"
+        className="no-print student-footer"
         style={{
           borderTop: '1px solid var(--border)',
           padding: '14px 20px',

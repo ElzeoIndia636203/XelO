@@ -908,3 +908,48 @@ th {
     break-after: auto;
   }
 }
+
+@media (max-width: 640px) {
+  .student-header {
+    padding: 8px 12px !important;
+    gap: 8px !important;
+  }
+
+  .student-user-label {
+    max-width: 110px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: 11px;
+  }
+
+  .student-nav {
+    position: fixed;
+    bottom: 0;
+    left: 0;
+    right: 0;
+    z-index: 40;
+    background: var(--rail);
+    border-top: 1px solid #2c2b28;
+    padding: 6px 8px calc(6px + env(safe-area-inset-bottom));
+    justify-content: space-around !important;
+    gap: 4px !important;
+  }
+
+  .student-nav a {
+    flex: 1 1 0;
+    justify-content: center;
+    min-height: 40px !important;
+    padding: 6px 4px !important;
+    font-size: 12px !important;
+    text-align: center;
+  }
+
+  .student-main {
+    padding: 16px 12px 76px !important;
+  }
+
+  .student-footer {
+    padding: 14px 12px 74px !important;
+  }
+}
