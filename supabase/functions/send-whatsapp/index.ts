@@ -1,6 +1,7 @@
 import { z } from 'npm:zod@3.24.2';
 import { adminClient, userClient } from '../_shared/clients.ts';
 import { json, readPostJson } from '../_shared/http.ts';
+import { isWhatsAppConfigured, sendWhatsAppMessage } from '../_shared/whatsapp.ts';
 
 const OtpSchema = z.object({
   kind: z.literal('otp'),
@@ -17,66 +18,6 @@ const AlertSchema = z.object({
 
 const RequestSchema = z.discriminatedUnion('kind', [OtpSchema, AlertSchema]);
 
-function normalizeWhatsappNumber(raw: string): string {
-  const digits = raw.replace(/[^0-9]/g, '');
-  if (digits.length === 10) return `91${digits}`;
-  return digits;
-}
-
-async function sendMetaWhatsAppMessage({
-  token,
-  phoneId,
-  to,
-  templateName,
-  templateParams,
-  fallbackText,
-}: {
-  token: string;
-  phoneId: string;
-  to: string;
-  templateName?: string;
-  templateParams?: string[];
-  fallbackText: string;
-}): Promise<{ ok: boolean; status: number }> {
-  const payload = templateName
-    ? {
-        messaging_product: 'whatsapp',
-        to,
-        type: 'template',
-        template: {
-          name: templateName,
-          language: { code: 'en' },
-          ...(templateParams && templateParams.length > 0
-            ? {
-                components: [
-                  {
-                    type: 'body',
-                    parameters: templateParams.map((text) => ({ type: 'text', text })),
-                  },
-                ],
-              }
-            : {}),
-        },
-      }
-    : {
-        messaging_product: 'whatsapp',
-        to,
-        type: 'text',
-        text: { body: fallbackText },
-      };
-
-  const res = await fetch(`https://graph.facebook.com/v21.0/${encodeURIComponent(phoneId)}/messages`, {
-    method: 'POST',
-    headers: {
-      authorization: `Bearer ${token}`,
-      'content-type': 'application/json',
-    },
-    body: JSON.stringify(payload),
-    signal: AbortSignal.timeout(15_000),
-  });
-  return { ok: res.ok, status: res.status };
-}
-
 Deno.serve(async (req: Request) => {
   const origin = req.headers.get('origin');
   const parsedBody = await readPostJson<unknown>(req);
@@ -92,9 +33,7 @@ Deno.serve(async (req: Request) => {
   const { data: authData, error: authErr } = await uClient.auth.getUser();
   if (authErr || !authData.user) return json({ error: 'forbidden' }, 401, origin);
 
-  const token = Deno.env.get('WHATSAPP_TOKEN')?.trim() ?? '';
-  const phoneId = Deno.env.get('WHATSAPP_PHONE_ID')?.trim() ?? '';
-  if (!token || !phoneId) {
+  if (!isWhatsAppConfigured()) {
     return json({ ok: true, skipped: true, reason: 'whatsapp_not_configured' }, 200, origin);
   }
 
@@ -122,26 +61,23 @@ Deno.serve(async (req: Request) => {
 
     const { data: prof } = await admin
       .from('profiles')
-      .select('phone, whatsapp_opt_in')
+      .select('phone')
       .eq('id', authData.user.id)
-      .maybeSingle<{ phone: string | null; whatsapp_opt_in: boolean }>();
+      .maybeSingle<{ phone: string | null }>();
 
     if (!prof?.phone) {
       return json({ ok: true, skipped: true, reason: 'no_phone_number' }, 200, origin);
     }
 
     const otpTemplate = Deno.env.get('WHATSAPP_OTP_TEMPLATE')?.trim() || undefined;
-    const to = normalizeWhatsappNumber(prof.phone);
-    const out = await sendMetaWhatsAppMessage({
-      token,
-      phoneId,
-      to,
+    const out = await sendWhatsAppMessage({
+      phone: prof.phone,
+      text: `XeIO Verification OTP: ${otpRow.display_code}${otpRow.context_label ? ` (${otpRow.context_label})` : ''}. Valid for 2 minutes.`,
       templateName: otpTemplate,
       templateParams: otpTemplate ? [otpRow.display_code] : undefined,
-      fallbackText: `XeIO Verification OTP: ${otpRow.display_code}${otpRow.context_label ? ` (${otpRow.context_label})` : ''}. Valid for 2 minutes.`,
     });
 
-    return json({ ok: out.ok, sent: out.ok ? 1 : 0 }, out.ok ? 200 : 502, origin);
+    return json({ ok: out.ok, sent: out.ok ? 1 : 0, provider: out.provider }, out.ok ? 200 : 502, origin);
   }
 
   // Critical notification dispatch: staff only
@@ -174,13 +110,11 @@ Deno.serve(async (req: Request) => {
   let sent = 0;
   for (const t of list) {
     if (!t.phone) continue;
-    const out = await sendMetaWhatsAppMessage({
-      token,
-      phoneId,
-      to: normalizeWhatsappNumber(t.phone),
+    const out = await sendWhatsAppMessage({
+      phone: t.phone,
+      text: msgText,
       templateName: alertTemplate,
       templateParams: alertTemplate ? [payload.title, payload.body] : undefined,
-      fallbackText: msgText,
     });
     if (out.ok) sent += 1;
   }

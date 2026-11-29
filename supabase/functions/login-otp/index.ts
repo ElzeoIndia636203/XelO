@@ -1,6 +1,7 @@
 import { z } from 'npm:zod@3.24.2';
 import { adminClient } from '../_shared/clients.ts';
 import { json, readPostJson } from '../_shared/http.ts';
+import { sendWhatsAppMessage } from '../_shared/whatsapp.ts';
 
 const RequestOtpSchema = z.object({
   action: z.literal('request'),
@@ -22,44 +23,6 @@ const PollOtpSchema = z.object({
 });
 
 const BodySchema = z.discriminatedUnion('action', [RequestOtpSchema, VerifyOtpSchema, PollOtpSchema]);
-
-function normalizeWhatsappNumber(raw: string): string {
-  const digits = raw.replace(/[^0-9]/g, '');
-  if (digits.length === 10) return `91${digits}`;
-  return digits;
-}
-
-async function sendMetaWhatsAppOtp(to: string, code: string): Promise<boolean> {
-  const token = Deno.env.get('WHATSAPP_TOKEN')?.trim() ?? '';
-  const phoneId = Deno.env.get('WHATSAPP_PHONE_ID')?.trim() ?? '';
-  if (!token || !phoneId) return false;
-  const tpl = Deno.env.get('WHATSAPP_OTP_TEMPLATE')?.trim();
-  const payload = tpl
-    ? {
-        messaging_product: 'whatsapp',
-        to,
-        type: 'template',
-        template: {
-          name: tpl,
-          language: { code: 'en' },
-          components: [{ type: 'body', parameters: [{ type: 'text', text: code }] }],
-        },
-      }
-    : {
-        messaging_product: 'whatsapp',
-        to,
-        type: 'text',
-        text: { body: `XeIO Sign-in OTP: ${code}. Valid for 2 minutes.` },
-      };
-
-  const res = await fetch(`https://graph.facebook.com/v21.0/${encodeURIComponent(phoneId)}/messages`, {
-    method: 'POST',
-    headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' },
-    body: JSON.stringify(payload),
-    signal: AbortSignal.timeout(12_000),
-  });
-  return res.ok;
-}
 
 function generateSixDigitCode(): string {
   const arr = new Uint32Array(1);
@@ -139,7 +102,14 @@ Deno.serve(async (req: Request) => {
 
     let whatsappSent = false;
     if (payload.channel === 'whatsapp' && prof.phone) {
-      whatsappSent = await sendMetaWhatsAppOtp(normalizeWhatsappNumber(prof.phone), code);
+      const otpTemplate = Deno.env.get('WHATSAPP_OTP_TEMPLATE')?.trim() || undefined;
+      const waOut = await sendWhatsAppMessage({
+        phone: prof.phone,
+        text: `XeIO Sign-in OTP: ${code}. Valid for 2 minutes.`,
+        templateName: otpTemplate,
+        templateParams: otpTemplate ? [code] : undefined,
+      });
+      whatsappSent = waOut.ok;
     }
 
     return json(
