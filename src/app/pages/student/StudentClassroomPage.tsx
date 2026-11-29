@@ -26,6 +26,19 @@ const KIND_GLYPH: Record<ClassItemKind, { glyph: string; bg: string; fg: string 
   task: { glyph: 'T', bg: '#FFF4EC', fg: '#9A3412' },
 };
 
+type CourseCategory = 'regular' | 'backpaper' | 'value_added';
+
+function classifyCourseCategory(course: Course): CourseCategory {
+  const haystack = `${course.programme} ${course.section} ${course.code} ${course.title}`.toLowerCase();
+  if (haystack.includes('backpaper') || haystack.includes('backlog')) {
+    return 'backpaper';
+  }
+  if (haystack.includes('value-added') || haystack.includes('value added') || /\bvac\b/.test(haystack)) {
+    return 'value_added';
+  }
+  return 'regular';
+}
+
 export function StudentClassroomPage() {
   const { profile } = useSession();
   const [searchParams, setSearchParams] = useSearchParams();
@@ -221,23 +234,30 @@ export function StudentClassroomPage() {
         ) : null}
 
         {data && data.courses.length > 0 && !activeCourse ? (
-          <>
+          <div
+            style={{
+              display: 'flex',
+              flexDirection: 'column',
+              gap: 18,
+              minHeight: 'calc(100vh - 140px)',
+            }}
+          >
             <div>
               <div className="page-kicker">ENROLLED COURSES</div>
               <h1 className="page-title">Courses</h1>
               <p style={{ margin: '4px 0 0', fontSize: 13, color: 'var(--ink-2)' }}>
-                Each course has its own classroom timeline, scheduled labs, tasks, and resources.
+                Select a course to open its classroom timeline, scheduled labs, tasks, and resources.
               </p>
             </div>
 
-            <div
-              style={{
-                display: 'grid',
-                gridTemplateColumns: 'repeat(auto-fill, minmax(300px, 1fr))',
-                gap: 14,
-              }}
-            >
-              {data.courses.map((course) => {
+            {(() => {
+              const currentCourses = data.courses.filter((c) => c.final_status !== 'coe_accepted');
+              const previousCourses = data.courses.filter((c) => c.final_status === 'coe_accepted');
+              const regularCourses = currentCourses.filter((c) => classifyCourseCategory(c) === 'regular');
+              const backpaperCourses = currentCourses.filter((c) => classifyCourseCategory(c) === 'backpaper');
+              const valueAddedCourses = currentCourses.filter((c) => classifyCourseCategory(c) === 'value_added');
+
+              const renderCourseCard = (course: Course, isPrevious = false) => {
                 const enrollment = data.enrollments.find((e) => e.course_id === course.id);
                 const batch = enrollment ? data.batches.find((b) => b.id === enrollment.batch_id) ?? null : null;
                 const faculty = data.facultyProfiles.find((p) => p.id === course.faculty_id) ?? null;
@@ -249,14 +269,14 @@ export function StudentClassroomPage() {
                   <Card key={course.id}>
                     <div style={{ display: 'flex', flexDirection: 'column', gap: 10, height: '100%' }}>
                       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
-                        <Chip tone={cActiveLab ? 'good' : 'neutral'}>{course.code}</Chip>
+                        <Chip tone={isPrevious ? 'neutral' : cActiveLab ? 'good' : 'neutral'}>{course.code}</Chip>
                         <Chip tone="neutral">{batch?.name ?? 'Enrolled'}</Chip>
                       </div>
 
                       <div>
-                        <h2 style={{ margin: 0, fontSize: 16, fontWeight: 700, color: 'var(--ink)' }}>
+                        <h3 style={{ margin: 0, fontSize: 15.5, fontWeight: 700, color: 'var(--ink)' }}>
                           {course.title}
-                        </h2>
+                        </h3>
                         <div style={{ marginTop: 4, fontSize: 12.5, color: 'var(--ink-2)' }}>
                           {faculty?.full_name ?? 'Faculty'} · <span className="mono">{batch?.slot || 'Lab slot'}</span> ·{' '}
                           {batch?.room || 'Lab'}
@@ -264,6 +284,7 @@ export function StudentClassroomPage() {
                       </div>
 
                       <div style={{ fontSize: 12, color: 'var(--ink-3)', marginTop: 'auto' }}>
+                        {course.semester ? `${course.semester} · ` : ''}
                         {cSessions.length} lab session{cSessions.length === 1 ? '' : 's'} · {cItemsCount} classroom post
                         {cItemsCount === 1 ? '' : 's'}
                       </div>
@@ -276,18 +297,132 @@ export function StudentClassroomPage() {
                         >
                           Open classroom
                         </button>
-                        {cActiveLab ? (
+                        {!isPrevious && cActiveLab ? (
                           <Link className="btn btn-teal field-sm" to={`/student/lab/${cActiveLab.id}`}>
                             Open today&apos;s lab
+                          </Link>
+                        ) : null}
+                        {isPrevious ? (
+                          <Link className="btn btn-ghost field-sm" to="/student/lab-file">
+                            Lab file
                           </Link>
                         ) : null}
                       </div>
                     </div>
                   </Card>
                 );
-              })}
-            </div>
-          </>
+              };
+
+              const currentSections: Array<{ key: string; label: string; items: Course[]; emptyText: string }> = [
+                {
+                  key: 'regular',
+                  label: 'Regular',
+                  items: regularCourses,
+                  emptyText: 'No regular courses in the current semester.',
+                },
+                {
+                  key: 'backpaper',
+                  label: 'Backpaper',
+                  items: backpaperCourses,
+                  emptyText: 'No backpaper courses in the current semester.',
+                },
+                {
+                  key: 'value_added',
+                  label: 'Value-added',
+                  items: valueAddedCourses,
+                  emptyText: 'No value-added courses in the current semester.',
+                },
+              ];
+
+              return (
+                <>
+                  <section
+                    aria-label="Current semester courses"
+                    style={{
+                      flex: '7 1 0',
+                      display: 'flex',
+                      flexDirection: 'column',
+                      gap: 16,
+                      padding: 16,
+                      borderRadius: 10,
+                      border: '1px solid var(--border)',
+                      background: 'var(--surface)',
+                    }}
+                  >
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+                      <h2 style={{ margin: 0, fontSize: 15, fontWeight: 700, color: 'var(--ink)' }}>
+                        Current semester
+                      </h2>
+                      <Chip tone="good">{currentCourses.length} course{currentCourses.length === 1 ? '' : 's'}</Chip>
+                    </div>
+
+                    {currentSections.map((sec) => (
+                      <div key={sec.key} style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                          <span style={{ fontSize: 12.5, fontWeight: 700, color: 'var(--ink-2)', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
+                            {sec.label}
+                          </span>
+                          <span style={{ fontSize: 12, color: 'var(--ink-3)' }}>({sec.items.length})</span>
+                        </div>
+                        {sec.items.length > 0 ? (
+                          <div
+                            style={{
+                              display: 'grid',
+                              gridTemplateColumns: 'repeat(auto-fill, minmax(280px, 1fr))',
+                              gap: 12,
+                            }}
+                          >
+                            {sec.items.map((course) => renderCourseCard(course, false))}
+                          </div>
+                        ) : (
+                          <div style={{ fontSize: 12.5, color: 'var(--ink-3)', padding: '6px 0' }}>
+                            {sec.emptyText}
+                          </div>
+                        )}
+                      </div>
+                    ))}
+                  </section>
+
+                  <section
+                    aria-label="Previous courses"
+                    style={{
+                      flex: '3 1 0',
+                      display: 'flex',
+                      flexDirection: 'column',
+                      gap: 12,
+                      padding: 16,
+                      borderRadius: 10,
+                      border: '1px solid var(--border)',
+                      background: 'var(--surface-alt)',
+                    }}
+                  >
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+                      <h2 style={{ margin: 0, fontSize: 15, fontWeight: 700, color: 'var(--ink)' }}>
+                        Previous courses
+                      </h2>
+                      <Chip tone="neutral">{previousCourses.length} course{previousCourses.length === 1 ? '' : 's'}</Chip>
+                    </div>
+
+                    {previousCourses.length > 0 ? (
+                      <div
+                        style={{
+                          display: 'grid',
+                          gridTemplateColumns: 'repeat(auto-fill, minmax(280px, 1fr))',
+                          gap: 12,
+                        }}
+                      >
+                        {previousCourses.map((course) => renderCourseCard(course, true))}
+                      </div>
+                    ) : (
+                      <div style={{ fontSize: 12.5, color: 'var(--ink-3)' }}>
+                        No previous semester courses yet.
+                      </div>
+                    )}
+                  </section>
+                </>
+              );
+            })()}
+          </div>
         ) : null}
 
         {activeCourse ? (
