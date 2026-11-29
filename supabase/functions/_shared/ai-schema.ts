@@ -346,9 +346,11 @@ export function validateBankDraft(raw: unknown): BankPairDraft {
   const pre = validateSingleBank(obj.pre);
   const post = validateSingleBank(obj.post);
 
+  // Only flag near-identical stems (copy-paste), not topic-similar ones.
+  // tokenSimilarity is Jaccard on word tokens; 0.95+ means almost identical text.
   for (const p of pre) {
     for (const q of post) {
-      if (tokenSimilarity(p.stem, q.stem) >= 0.8) {
+      if (tokenSimilarity(p.stem, q.stem) >= 0.95) {
         throw new Error('bank_overlap');
       }
     }
