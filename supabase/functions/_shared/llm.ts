@@ -212,7 +212,7 @@ export async function callLlmJson<T>(
 
       if (!out.ok) {
         lastErr = new Error(`ai_http_${out.status}`);
-        if ((out.status === 404 || out.status === 400) && modelIdx < models.length - 1) {
+        if ((out.status === 404 || out.status === 400 || out.status === 429 || out.status === 503) && modelIdx < models.length - 1) {
           modelIdx += 1;
           continue;
         }

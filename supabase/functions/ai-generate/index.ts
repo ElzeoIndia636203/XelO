@@ -9,6 +9,7 @@ import {
   validateLabCandidatesDraft,
   validateOutcomesDraft,
   validateReportNarrativeDraft,
+  validateSingleBank,
 } from '../_shared/ai-schema.ts';
 import { adminClient, userClient } from '../_shared/clients.ts';
 import { json, readPostJson } from '../_shared/http.ts';
@@ -667,16 +668,34 @@ Deno.serve(async (req: Request) => {
     }
 
     // kind === 'bank'
-    const bankPair = await callLlmJson(
+    const extractBankItems = (raw: unknown) => {
+      const obj = raw && typeof raw === 'object' ? (raw as Record<string, unknown>) : null;
+      return validateSingleBank(obj?.items ?? obj?.questions ?? obj?.pre ?? obj?.post ?? raw);
+    };
+
+    const preItems = await callLlmJson(
       {
         task: 'bank',
         system:
-          'You are XeIO Assist. Return ONLY valid JSON {"pre":[...],"post":[...]}. Both arrays must contain 45 distinct MCQs: 15 easy, 15 medium, 15 hard. Zero overlap or paraphrased duplicates between pre and post. Each item: {"level":"easy|medium|hard","stem":"...","options":["A","B","C","D"],"answer":0}.',
-        user: `Course: ${course.code} ${course.title}\nSession S${session.n}: ${session.topic}\nCO: ${coRow?.code ?? 'CO1'}, BTL L${session.btl}\nPre-test checks conceptual readiness before lab; post-test checks code behaviour, edge cases, and complexity after solving the lab.`,
+          'You are XeIO Assist. Return ONLY valid JSON {"items":[...]}. Generate exactly 45 distinct Pre-test MCQs: 15 easy, 15 medium, 15 hard. Focus on conceptual readiness before the lab. Each item: {"level":"easy|medium|hard","stem":"...","options":["A","B","C","D"],"answer":0}. Keep stems and options concise.',
+        user: `Course: ${course.code} ${course.title}\nSession S${session.n}: ${session.topic}\nCO: ${coRow?.code ?? 'CO1'}, BTL L${session.btl}`,
         maxTokens: 4096,
       },
-      validateBankDraft,
+      extractBankItems,
     );
+
+    const postItems = await callLlmJson(
+      {
+        task: 'bank',
+        system:
+          'You are XeIO Assist. Return ONLY valid JSON {"items":[...]}. Generate exactly 45 distinct Post-test MCQs: 15 easy, 15 medium, 15 hard. Focus on code tracing, edge cases, and complexity after solving the lab. Zero overlap with the pre-test stems. Each item: {"level":"easy|medium|hard","stem":"...","options":["A","B","C","D"],"answer":0}. Keep stems and options concise.',
+        user: `Course: ${course.code} ${course.title}\nSession S${session.n}: ${session.topic}\nCO: ${coRow?.code ?? 'CO1'}, BTL L${session.btl}\nAvoid repeating these pre-test topics: ${preItems.slice(0, 15).map((i) => i.stem).join(' | ')}`,
+        maxTokens: 4096,
+      },
+      extractBankItems,
+    );
+
+    const bankPair = validateBankDraft({ pre: preItems, post: postItems });
 
     await admin.from('bank_items').delete().eq('session_id', session.id);
 

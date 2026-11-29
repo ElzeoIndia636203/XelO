@@ -284,7 +284,7 @@ export function validateLabCandidatesDraft(
   return out;
 }
 
-function validateSingleBank(raw: unknown): DraftBankItem[] {
+export function validateSingleBank(raw: unknown): DraftBankItem[] {
   if (!Array.isArray(raw) || raw.length !== 45) {
     throw new Error('invalid_ai_shape');
   }
