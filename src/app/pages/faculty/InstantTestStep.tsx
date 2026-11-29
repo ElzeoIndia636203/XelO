@@ -62,6 +62,9 @@ interface InstantTestRow {
   posttest_marks?: number;
   viva_marks: number;
   scope_type: 'class' | 'batch' | 'students';
+  target_batch_ids?: string[];
+  target_student_ids?: string[];
+  reopened_from_test_id?: string | null;
   status: 'scheduled' | 'active' | 'closed' | 'finalized';
   scheduled_at: string | null;
   conducted_at: string | null;
@@ -233,6 +236,13 @@ export function InstantTestStep({
   const [gradeReason, setGradeReason] = useState('');
   const [gradeViva, setGradeViva] = useState('0');
   const [reportTest, setReportTest] = useState<InstantTestRow | null>(null);
+  const [reopenSourceTest, setReopenSourceTest] = useState<InstantTestRow | null>(null);
+  const [reopenScope, setReopenScope] = useState<'class' | 'batch' | 'students'>('batch');
+  const [reopenBatchIds, setReopenBatchIds] = useState<string[]>([]);
+  const [reopenStudentIds, setReopenStudentIds] = useState<string[]>([]);
+  const [reopenStudentSearch, setReopenStudentSearch] = useState('');
+  const [reopenActivateNow, setReopenActivateNow] = useState(true);
+  const [reopenScheduledAt, setReopenScheduledAt] = useState('');
   const [departmentName, setDepartmentName] = useState('Computer Science and Engineering');
 
   useEffect(() => {
@@ -1050,6 +1060,64 @@ export function InstantTestStep({
     }
   }
 
+  function openReopenModal(test: InstantTestRow) {
+    setReopenSourceTest(test);
+    const defaultScope: 'class' | 'batch' | 'students' =
+      test.scope_type === 'students' ? 'students' : test.scope_type === 'class' ? 'class' : 'batch';
+    setReopenScope(defaultScope);
+    const srcBatches = (test.target_batch_ids ?? []).filter((id) => batches.some((b) => b.id === id));
+    setReopenBatchIds(srcBatches.length > 0 ? srcBatches : batches[0] ? [batches[0].id] : []);
+    setReopenStudentIds([]);
+    setReopenStudentSearch('');
+    setReopenActivateNow(true);
+    setReopenScheduledAt('');
+  }
+
+  async function submitReopenAsNew(e: FormEvent) {
+    e.preventDefault();
+    if (!reopenSourceTest) return;
+    if (reopenScope === 'batch' && reopenBatchIds.length === 0) {
+      onNotify('Select at least one batch.', false);
+      return;
+    }
+    if (reopenScope === 'students' && reopenStudentIds.length === 0) {
+      onNotify('Select at least one student.', false);
+      return;
+    }
+    if (!reopenActivateNow && !reopenScheduledAt) {
+      onNotify('Pick a scheduled date and time, or check Activate immediately.', false);
+      return;
+    }
+
+    setBusy(true);
+    try {
+      const res = await rpc<{ id: string; test_code: string; status: string }>(
+        'faculty_reopen_instant_test_as_new',
+        {
+          p_source_test_id: reopenSourceTest.id,
+          p_scope_type: reopenScope,
+          p_target_batch_ids: reopenScope === 'batch' ? reopenBatchIds : [],
+          p_target_student_ids: reopenScope === 'students' ? reopenStudentIds : [],
+          p_scheduled_at: !reopenActivateNow && reopenScheduledAt ? new Date(reopenScheduledAt).toISOString() : null,
+          p_activate_now: reopenActivateNow,
+        },
+      );
+      setReopenSourceTest(null);
+      await reloadAll();
+      setSelectedTestId(res.id);
+      setDetailTab('monitor');
+      setViewMode('detail');
+      onNotify(
+        `Reopened as a new test (Code: ${res.test_code}). Original test & reports remain untouched.`,
+        true,
+      );
+    } catch (err) {
+      onNotify(errorMessage(err), false);
+    } finally {
+      setBusy(false);
+    }
+  }
+
   const selectedTest = tests.find((t) => t.id === selectedTestId) ?? null;
 
   useEffect(() => {
@@ -1196,6 +1264,16 @@ export function InstantTestStep({
                       <button type="button" className="btn field-sm" onClick={() => setReportTest(t)}>
                         Report
                       </button>
+                      {(t.status === 'finalized' || !t.active) && (
+                        <button
+                          type="button"
+                          className="btn field-sm"
+                          disabled={busy}
+                          onClick={() => openReopenModal(t)}
+                        >
+                          Reopen
+                        </button>
+                      )}
                     </div>
                   </div>
                 );
@@ -1259,6 +1337,11 @@ export function InstantTestStep({
                 {dAtts.length > 0 && selectedTest.status !== 'finalized' && (
                   <button type="button" className="btn field-sm" disabled={busy} onClick={() => void finalizeMarks(selectedTest)}>
                     Submit & approve marks
+                  </button>
+                )}
+                {selectedTest.status === 'finalized' && (
+                  <button type="button" className="btn btn-primary field-sm" disabled={busy} onClick={() => openReopenModal(selectedTest)}>
+                    Reopen as new test
                   </button>
                 )}
                 <button type="button" className="btn field-sm" onClick={() => setViewMode('dashboard')}>
@@ -2823,6 +2906,194 @@ export function InstantTestStep({
                 </button>
               </div>
             </div>
+          );
+        })() : null}
+      </Modal>
+
+      <Modal
+        open={reopenSourceTest !== null}
+        title={reopenSourceTest ? `Reopen as new test · ${reopenSourceTest.topic}` : 'Reopen test'}
+        onClose={() => setReopenSourceTest(null)}
+      >
+        {reopenSourceTest ? (() => {
+          const origAttempts = attemptsByTest[reopenSourceTest.id] ?? [];
+          const origAttemptedIds = new Set(origAttempts.map((a) => a.student_id));
+          const rq = reopenStudentSearch.trim().toLowerCase();
+          const enrolledList = enrollments
+            .map((enr) => {
+              const sp = studentMap.get(enr.student_id);
+              const batchObj = batches.find((b) => b.id === enr.batch_id);
+              return {
+                studentId: enr.student_id,
+                roll: sp?.roll_no ?? '—',
+                name: sp?.full_name ?? enr.student_id,
+                batchName: batchObj?.name ?? '',
+                tookOriginal: origAttemptedIds.has(enr.student_id),
+              };
+            })
+            .sort((a, b) => a.roll.localeCompare(b.roll));
+          const filteredStudents = rq
+            ? enrolledList.filter(
+                (s) =>
+                  s.roll.toLowerCase().includes(rq) ||
+                  s.name.toLowerCase().includes(rq) ||
+                  s.batchName.toLowerCase().includes(rq),
+              )
+            : enrolledList;
+
+          return (
+            <form onSubmit={(e) => void submitReopenAsNew(e)} style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+              <div style={{ fontSize: 12.5, color: 'var(--muted)' }}>
+                Creates a <strong>brand new test</strong> (new join code, fresh attendance defaulting to absent, and separate reports).
+                The completed test (<span className="mono">{reopenSourceTest.test_code}</span>) will remain unchanged.
+              </div>
+
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+                <div style={{ fontSize: 12, fontWeight: 600 }}>Reactivate for</div>
+                <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap', fontSize: 13 }}>
+                  <label style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+                    <input
+                      type="radio"
+                      name="reopenScope"
+                      checked={reopenScope === 'batch'}
+                      onChange={() => setReopenScope('batch')}
+                    />
+                    Current batch(es)
+                  </label>
+                  <label style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+                    <input
+                      type="radio"
+                      name="reopenScope"
+                      checked={reopenScope === 'class'}
+                      onChange={() => setReopenScope('class')}
+                    />
+                    Whole class ({enrollments.length})
+                  </label>
+                  <label style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+                    <input
+                      type="radio"
+                      name="reopenScope"
+                      checked={reopenScope === 'students'}
+                      onChange={() => setReopenScope('students')}
+                    />
+                    Selected students
+                  </label>
+                </div>
+              </div>
+
+              {reopenScope === 'batch' && (
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 6, padding: 10, border: '1px solid var(--border)', borderRadius: 6 }}>
+                  <div style={{ fontSize: 12, color: 'var(--muted)' }}>
+                    Includes all students currently enrolled in the selected batch(es) (both previous takers and newly added students).
+                  </div>
+                  <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap', fontSize: 13 }}>
+                    {batches.map((b) => {
+                      const count = enrollments.filter((e) => e.batch_id === b.id).length;
+                      const checked = reopenBatchIds.includes(b.id);
+                      return (
+                        <label key={b.id} style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+                          <input
+                            type="checkbox"
+                            checked={checked}
+                            onChange={() =>
+                              setReopenBatchIds((prev) =>
+                                prev.includes(b.id) ? prev.filter((id) => id !== b.id) : [...prev, b.id],
+                              )
+                            }
+                          />
+                          {b.name} ({count})
+                        </label>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+
+              {reopenScope === 'students' && (
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 8, padding: 10, border: '1px solid var(--border)', borderRadius: 6 }}>
+                  <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+                    <input
+                      type="search"
+                      className="field field-sm"
+                      placeholder="Search roll no, name, or batch…"
+                      value={reopenStudentSearch}
+                      onChange={(e) => setReopenStudentSearch(e.target.value)}
+                      style={{ flex: 1, minWidth: 180 }}
+                    />
+                    <button
+                      type="button"
+                      className="btn field-sm"
+                      onClick={() => setReopenStudentIds(filteredStudents.map((s) => s.studentId))}
+                    >
+                      Select all
+                    </button>
+                    <button
+                      type="button"
+                      className="btn field-sm"
+                      onClick={() => setReopenStudentIds([])}
+                    >
+                      Clear
+                    </button>
+                  </div>
+                  <div style={{ maxHeight: '32vh', overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: 5 }}>
+                    {filteredStudents.map((s) => {
+                      const checked = reopenStudentIds.includes(s.studentId);
+                      return (
+                        <label key={s.studentId} style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 12.5 }}>
+                          <input
+                            type="checkbox"
+                            checked={checked}
+                            onChange={() =>
+                              setReopenStudentIds((prev) =>
+                                prev.includes(s.studentId)
+                                  ? prev.filter((id) => id !== s.studentId)
+                                  : [...prev, s.studentId],
+                              )
+                            }
+                          />
+                          <span className="mono">{s.roll}</span>
+                          <span>{s.name}</span>
+                          {s.batchName ? <span style={{ color: 'var(--muted)' }}>({s.batchName})</span> : null}
+                          {s.tookOriginal ? <Chip tone="neutral">Took original</Chip> : null}
+                        </label>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 8, paddingTop: 4 }}>
+                <label style={{ display: 'inline-flex', alignItems: 'center', gap: 8, fontSize: 13 }}>
+                  <input
+                    type="checkbox"
+                    checked={reopenActivateNow}
+                    onChange={(e) => setReopenActivateNow(e.target.checked)}
+                  />
+                  Activate immediately (unchecked = schedule for later)
+                </label>
+                {!reopenActivateNow && (
+                  <label className="field-label">
+                    Schedule date &amp; time
+                    <input
+                      type="datetime-local"
+                      className="field field-sm"
+                      value={reopenScheduledAt}
+                      onChange={(e) => setReopenScheduledAt(e.target.value)}
+                      required
+                    />
+                  </label>
+                )}
+              </div>
+
+              <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
+                <button type="button" className="btn" onClick={() => setReopenSourceTest(null)}>
+                  Cancel
+                </button>
+                <button type="submit" className="btn btn-primary" disabled={busy}>
+                  {busy ? 'Creating…' : reopenActivateNow ? 'Reopen & activate now' : 'Schedule reopened test'}
+                </button>
+              </div>
+            </form>
           );
         })() : null}
       </Modal>
