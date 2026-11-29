@@ -765,7 +765,7 @@ export function StudentHomePage() {
               })()}
             </Card>
 
-            <Card title="Current Sem Status">
+            <Card title="Current Semester Status">
               {(() => {
                 const currentCourses = (data?.courses ?? []).filter((c) => c.final_status !== 'coe_accepted');
                 if (currentCourses.length === 0) {
