@@ -27,7 +27,7 @@ export function StudentShell({
     ? [{ id: 'endsem', label: 'Assessment', to: '/student/endsem', visible: true }]
     : [
         { id: 'home', label: 'Home', to: '/student', visible: true },
-        { id: 'classroom', label: 'Classroom', to: '/student/classroom', visible: true },
+        { id: 'classroom', label: 'Courses', to: '/student/classroom', visible: true },
         {
           id: 'lab',
           label: "Today's lab",

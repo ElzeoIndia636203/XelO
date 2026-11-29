@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { Banner, Card, Chip, Empty, ErrorNote, Loading } from '../../../components/ui';
 import { errorMessage } from '../../../lib/errors';
 import { formatDateIst, formatTimeIst } from '../../../lib/format';
@@ -28,7 +28,15 @@ const KIND_GLYPH: Record<ClassItemKind, { glyph: string; bg: string; fg: string 
 
 export function StudentClassroomPage() {
   const { profile } = useSession();
-  const [selectedCourseId, setSelectedCourseId] = useState<string>('');
+  const [searchParams, setSearchParams] = useSearchParams();
+  const selectedCourseId = searchParams.get('course') ?? '';
+  const setSelectedCourseId = (courseId: string) => {
+    if (courseId) {
+      setSearchParams({ course: courseId });
+    } else {
+      setSearchParams({});
+    }
+  };
   const [draftAnswers, setDraftAnswers] = useState<Map<string, string>>(() => new Map());
   const [busyId, setBusyId] = useState<string | null>(null);
   const [notice, setNotice] = useState<{ text: string; ok: boolean } | null>(null);
@@ -102,7 +110,7 @@ export function StudentClassroomPage() {
   }, [profile?.id]);
 
   const activeCourse =
-    (data?.courses ?? []).find((c) => c.id === selectedCourseId) ?? data?.courses[0] ?? null;
+    selectedCourseId ? (data?.courses ?? []).find((c) => c.id === selectedCourseId) ?? null : null;
 
   const activeEnrollment = activeCourse
     ? (data?.enrollments ?? []).find((e) => e.course_id === activeCourse.id)
@@ -208,8 +216,78 @@ export function StudentClassroomPage() {
         {error ? <ErrorNote message={error} /> : null}
         {notice ? <Banner tone={notice.ok ? 'ok' : 'err'}>{notice.text}</Banner> : null}
 
-        {data && !activeCourse ? (
+        {data && data.courses.length === 0 ? (
           <Empty title="No courses joined yet" body="Join a course using your batch class code on Home." />
+        ) : null}
+
+        {data && data.courses.length > 0 && !activeCourse ? (
+          <>
+            <div>
+              <div className="page-kicker">ENROLLED COURSES</div>
+              <h1 className="page-title">Courses</h1>
+              <p style={{ margin: '4px 0 0', fontSize: 13, color: 'var(--ink-2)' }}>
+                Each course has its own classroom timeline, scheduled labs, tasks, and resources.
+              </p>
+            </div>
+
+            <div
+              style={{
+                display: 'grid',
+                gridTemplateColumns: 'repeat(auto-fill, minmax(300px, 1fr))',
+                gap: 14,
+              }}
+            >
+              {data.courses.map((course) => {
+                const enrollment = data.enrollments.find((e) => e.course_id === course.id);
+                const batch = enrollment ? data.batches.find((b) => b.id === enrollment.batch_id) ?? null : null;
+                const faculty = data.facultyProfiles.find((p) => p.id === course.faculty_id) ?? null;
+                const cSessions = data.sessions.filter((s) => s.course_id === course.id);
+                const cActiveLab = cSessions.find((s) => s.status === 'active' || s.status === 'conducted') ?? null;
+                const cItemsCount = data.classItems.filter((item) => item.course_id === course.id).length;
+
+                return (
+                  <Card key={course.id}>
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: 10, height: '100%' }}>
+                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+                        <Chip tone={cActiveLab ? 'good' : 'neutral'}>{course.code}</Chip>
+                        <Chip tone="neutral">{batch?.name ?? 'Enrolled'}</Chip>
+                      </div>
+
+                      <div>
+                        <h2 style={{ margin: 0, fontSize: 16, fontWeight: 700, color: 'var(--ink)' }}>
+                          {course.title}
+                        </h2>
+                        <div style={{ marginTop: 4, fontSize: 12.5, color: 'var(--ink-2)' }}>
+                          {faculty?.full_name ?? 'Faculty'} · <span className="mono">{batch?.slot || 'Lab slot'}</span> ·{' '}
+                          {batch?.room || 'Lab'}
+                        </div>
+                      </div>
+
+                      <div style={{ fontSize: 12, color: 'var(--ink-3)', marginTop: 'auto' }}>
+                        {cSessions.length} lab session{cSessions.length === 1 ? '' : 's'} · {cItemsCount} classroom post
+                        {cItemsCount === 1 ? '' : 's'}
+                      </div>
+
+                      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, paddingTop: 4 }}>
+                        <button
+                          type="button"
+                          className="btn btn-primary field-sm"
+                          onClick={() => setSelectedCourseId(course.id)}
+                        >
+                          Open classroom
+                        </button>
+                        {cActiveLab ? (
+                          <Link className="btn btn-teal field-sm" to={`/student/lab/${cActiveLab.id}`}>
+                            Open today&apos;s lab
+                          </Link>
+                        ) : null}
+                      </div>
+                    </div>
+                  </Card>
+                );
+              })}
+            </div>
+          </>
         ) : null}
 
         {activeCourse ? (
@@ -224,6 +302,16 @@ export function StudentClassroomPage() {
               }}
             >
               <div>
+                <div style={{ marginBottom: 8 }}>
+                  <button
+                    type="button"
+                    className="btn btn-ghost field-sm"
+                    onClick={() => setSelectedCourseId('')}
+                    style={{ paddingLeft: 8, paddingRight: 10 }}
+                  >
+                    ← All courses
+                  </button>
+                </div>
                 <div className="page-kicker">CLASSROOM TIMELINE</div>
                 <h1 className="page-title">
                   {activeCourse.code} · {activeCourse.title}

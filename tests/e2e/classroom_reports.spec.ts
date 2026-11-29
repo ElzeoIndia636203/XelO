@@ -121,8 +121,10 @@ test('S2 student classroom hides answer keys, S5 printable lab file, and S6 unau
   await expect(page.getByRole('heading', { name: 'Previous semesters' })).toBeVisible();
   await expect(page.getByRole('main').getByRole('link', { name: 'Lab file' })).toBeVisible();
 
-  // S2: Student Classroom timeline
+  // S2: Student Courses -> open course Classroom timeline
   await page.goto('/app/student/classroom', { waitUntil: 'networkidle' });
+  await expect(page.getByRole('heading', { level: 1, name: 'Courses' })).toBeVisible();
+  await page.getByRole('button', { name: 'Open classroom' }).first().click();
   await expect(page.getByRole('heading', { level: 1 })).toContainText('CSL-101 · Programming in C Lab');
   await expect(page.getByText('Lab S2 pre-test window closes at 10:00')).toBeVisible();
   await expect(page.getByRole('link', { name: 'Open link' })).toHaveAttribute(
