@@ -912,11 +912,27 @@ th {
 @media (max-width: 640px) {
   .student-header {
     padding: 8px 12px !important;
+    gap: 6px !important;
+    flex-direction: column !important;
+    align-items: flex-start !important;
+  }
+
+  /* Row 1: Bell + XeIO + Elzeo – full width */
+  .student-header-row1 {
+    width: 100%;
+    justify-content: flex-start;
+  }
+
+  /* Row 2: Name + Sign out – full width, smaller text */
+  .student-header-row2 {
+    width: 100%;
+    font-size: 11px !important;
     gap: 8px !important;
+    justify-content: flex-start;
   }
 
   .student-user-label {
-    max-width: 110px;
+    max-width: 150px;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;

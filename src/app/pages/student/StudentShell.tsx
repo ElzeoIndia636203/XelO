@@ -54,7 +54,9 @@ export function StudentShell({
           color: '#E8E6DF',
         }}
       >
-        <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+        {/* Row 1 (mobile: Bell + XeIO + Elzeo | desktop: same, left side) */}
+        <div className="student-header-row1" style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+          <NotificationBell variant="dark" />
           <Link to={STUDENT_ASSESSMENT_ONLY ? '/student/endsem' : '/student'} style={{ textDecoration: 'none' }}>
             <Wordmark dark />
           </Link>
@@ -103,8 +105,8 @@ export function StudentShell({
             })}
         </nav>
 
-        <div style={{ display: 'flex', alignItems: 'center', gap: 10, fontSize: 12 }}>
-          <NotificationBell variant="dark" />
+        {/* Row 2 (mobile: Name + Sign out below row1 | desktop: right side) */}
+        <div className="student-header-row2" style={{ display: 'flex', alignItems: 'center', gap: 10, fontSize: 12 }}>
           <span className="mono student-user-label" style={{ color: '#CFCDC5' }}>
             {profile?.full_name} · {profile?.roll_no ?? profile?.email}
           </span>
