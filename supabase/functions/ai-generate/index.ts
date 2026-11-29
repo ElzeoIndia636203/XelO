@@ -383,6 +383,9 @@ Deno.serve(async (req: Request) => {
       const judgeHeader = Deno.env.get('JUDGE0_AUTH_HEADER') ?? 'X-Auth-Token';
 
       const insertedIds: string[] = [];
+      const pendingValidations: Array<Promise<void>> = [];
+      const shouldInlineValidate = Boolean(judgeUrl) && allowedLangs.length <= 2;
+
       for (const cand of candidates) {
         const { data: qRow, error: insErr } = await admin
           .from('questions')
@@ -440,31 +443,42 @@ Deno.serve(async (req: Request) => {
         }));
         await admin.from('reference_solutions').insert(refRows);
 
-        if (judgeUrl) {
-          try {
-            const refLangs = Object.keys(cand.references) as AllowedLang[];
-            const valRes = await validateQuestionWithRunner({
-              allowedLangs: refLangs.length > 0 ? refLangs : allowedLangs,
-              tests: tcRows,
-              references: cand.references,
-              runTest: (lang, code, tc) =>
-                runOnJudge0(
-                  { baseUrl: judgeUrl, apiKey: judgeKey, authHeader: judgeHeader, langIds },
-                  lang,
-                  code,
-                  tc,
-                ),
-            });
-            await admin
-              .from('questions')
-              .update({ valid: valRes.valid, validation_note: valRes.validation_note })
-              .eq('id', qRow.id);
-          } catch {
-            // Keep candidate in needs-validation state if runner times out.
-          }
+        if (shouldInlineValidate && judgeUrl) {
+          const refLangs = Object.keys(cand.references) as AllowedLang[];
+          pendingValidations.push(
+            (async () => {
+              try {
+                const valRes = await validateQuestionWithRunner({
+                  allowedLangs: refLangs.length > 0 ? refLangs : allowedLangs,
+                  tests: tcRows,
+                  references: cand.references,
+                  runTest: (lang, code, tc) =>
+                    runOnJudge0(
+                      { baseUrl: judgeUrl, apiKey: judgeKey, authHeader: judgeHeader, langIds },
+                      lang,
+                      code,
+                      tc,
+                    ),
+                });
+                await admin
+                  .from('questions')
+                  .update({ valid: valRes.valid, validation_note: valRes.validation_note })
+                  .eq('id', qRow.id);
+              } catch {
+                // Keep candidate in needs-validation state if runner times out.
+              }
+            })(),
+          );
         }
 
         insertedIds.push(qRow.id as string);
+      }
+
+      if (pendingValidations.length > 0) {
+        await Promise.race([
+          Promise.allSettled(pendingValidations),
+          new Promise((resolve) => setTimeout(resolve, 20_000)),
+        ]);
       }
 
       await admin.rpc('refresh_session_status', { p_session_id: session.id });
