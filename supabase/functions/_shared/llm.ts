@@ -174,7 +174,7 @@ function resolveModelsForProvider(provider: ProviderKind, task?: LlmTaskGroup): 
     return [taskOverride ?? globalOverride ?? 'claude-sonnet-4-20250514'];
   }
 
-  return [taskOverride, globalOverride, 'gemini-3.8-flash', 'gemini-2.5-flash', 'gemini-2.0-flash'].filter(
+  return [taskOverride, globalOverride, 'gemini-3-flash-preview', 'gemini-flash-latest', 'gemini-2.5-flash'].filter(
     (m, idx, arr): m is string => Boolean(m) && arr.indexOf(m) === idx,
   );
 }
@@ -212,7 +212,7 @@ export async function callLlmJson<T>(
 
       if (!out.ok) {
         lastErr = new Error(`ai_http_${out.status}`);
-        if ((out.status === 404 || out.status === 400 || out.status === 429 || out.status === 503) && modelIdx < models.length - 1) {
+        if ((out.status === 404 || out.status === 400 || out.status === 429 || out.status === 503 || out.status === 504) && modelIdx < models.length - 1) {
           modelIdx += 1;
           continue;
         }

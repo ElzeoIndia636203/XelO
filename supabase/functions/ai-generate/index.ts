@@ -668,32 +668,67 @@ Deno.serve(async (req: Request) => {
     }
 
     // kind === 'bank'
-    const extractBankItems = (raw: unknown) => {
+    const extractBankChunk = (raw: unknown) => {
       const obj = raw && typeof raw === 'object' ? (raw as Record<string, unknown>) : null;
-      return validateSingleBank(obj?.items ?? obj?.questions ?? obj?.pre ?? obj?.post ?? raw);
+      const arr = obj?.items ?? obj?.questions ?? obj?.pre ?? obj?.post ?? raw;
+      if (!Array.isArray(arr) || arr.length < 18) {
+        throw new Error('invalid_ai_shape');
+      }
+      return arr;
     };
 
-    const preItems = await callLlmJson(
-      {
-        task: 'bank',
-        system:
-          'You are XeIO Assist. Return ONLY valid JSON {"items":[...]}. Generate 48 distinct Pre-test MCQs: 16 easy, 16 medium, 16 hard (so at least 15 per level). Focus on conceptual readiness before the lab. Each item: {"level":"easy|medium|hard","stem":"...","options":["A","B","C","D"],"answer":0}. Keep stems and options very concise.',
-        user: `Course: ${course.code} ${course.title}\nSession S${session.n}: ${session.topic}\nCO: ${coRow?.code ?? 'CO1'}, BTL L${session.btl}`,
-        maxTokens: 8192,
-      },
-      extractBankItems,
-    );
+    const [preChunkA, preChunkB] = await Promise.all([
+      callLlmJson(
+        {
+          task: 'bank',
+          system:
+            'You are XeIO Assist. Return ONLY valid JSON {"items":[...]}. Generate 24 distinct Pre-test MCQs (part 1 — syntax & definitions): 8 easy, 8 medium, 8 hard. Each item: {"level":"easy|medium|hard","stem":"...","options":["A","B","C","D"],"answer":0}. Keep stems and options very concise.',
+          user: `Course: ${course.code} ${course.title}\nSession S${session.n}: ${session.topic}\nCO: ${coRow?.code ?? 'CO1'}, BTL L${session.btl}`,
+          maxTokens: 4096,
+        },
+        extractBankChunk,
+      ),
+      callLlmJson(
+        {
+          task: 'bank',
+          system:
+            'You are XeIO Assist. Return ONLY valid JSON {"items":[...]}. Generate 24 distinct Pre-test MCQs (part 2 — conceptual & rules): 8 easy, 8 medium, 8 hard. Each item: {"level":"easy|medium|hard","stem":"...","options":["A","B","C","D"],"answer":0}. Keep stems and options very concise.',
+          user: `Course: ${course.code} ${course.title}\nSession S${session.n}: ${session.topic}\nCO: ${coRow?.code ?? 'CO1'}, BTL L${session.btl}`,
+          maxTokens: 4096,
+        },
+        extractBankChunk,
+      ),
+    ]);
+    const preItems = validateSingleBank([...preChunkA, ...preChunkB]);
 
-    const postItems = await callLlmJson(
-      {
-        task: 'bank',
-        system:
-          'You are XeIO Assist. Return ONLY valid JSON {"items":[...]}. Generate 48 distinct Post-test MCQs: 16 easy, 16 medium, 16 hard (so at least 15 per level). Focus on code tracing, edge cases, and complexity after solving the lab. Zero overlap with the pre-test stems. Each item: {"level":"easy|medium|hard","stem":"...","options":["A","B","C","D"],"answer":0}. Keep stems and options very concise.',
-        user: `Course: ${course.code} ${course.title}\nSession S${session.n}: ${session.topic}\nCO: ${coRow?.code ?? 'CO1'}, BTL L${session.btl}\nAvoid repeating these pre-test topics: ${preItems.slice(0, 15).map((i) => i.stem).join(' | ')}`,
-        maxTokens: 8192,
-      },
-      extractBankItems,
-    );
+    const preSample = preItems
+      .slice(0, 12)
+      .map((i) => i.stem)
+      .join(' | ');
+
+    const [postChunkA, postChunkB] = await Promise.all([
+      callLlmJson(
+        {
+          task: 'bank',
+          system:
+            'You are XeIO Assist. Return ONLY valid JSON {"items":[...]}. Generate 24 distinct Post-test MCQs (part 1 — code output & tracing): 8 easy, 8 medium, 8 hard. Zero overlap with pre-test stems. Each item: {"level":"easy|medium|hard","stem":"...","options":["A","B","C","D"],"answer":0}. Keep stems and options very concise.',
+          user: `Course: ${course.code} ${course.title}\nSession S${session.n}: ${session.topic}\nCO: ${coRow?.code ?? 'CO1'}, BTL L${session.btl}\nAvoid repeating: ${preSample}`,
+          maxTokens: 4096,
+        },
+        extractBankChunk,
+      ),
+      callLlmJson(
+        {
+          task: 'bank',
+          system:
+            'You are XeIO Assist. Return ONLY valid JSON {"items":[...]}. Generate 24 distinct Post-test MCQs (part 2 — edge cases, debugging & complexity): 8 easy, 8 medium, 8 hard. Zero overlap with pre-test stems. Each item: {"level":"easy|medium|hard","stem":"...","options":["A","B","C","D"],"answer":0}. Keep stems and options very concise.',
+          user: `Course: ${course.code} ${course.title}\nSession S${session.n}: ${session.topic}\nCO: ${coRow?.code ?? 'CO1'}, BTL L${session.btl}\nAvoid repeating: ${preSample}`,
+          maxTokens: 4096,
+        },
+        extractBankChunk,
+      ),
+    ]);
+    const postItems = validateSingleBank([...postChunkA, ...postChunkB]);
 
     const bankPair = validateBankDraft({ pre: preItems, post: postItems });
 
