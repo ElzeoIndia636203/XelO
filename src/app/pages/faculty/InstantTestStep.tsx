@@ -1339,11 +1339,6 @@ export function InstantTestStep({
                     Submit & approve marks
                   </button>
                 )}
-                {selectedTest.status === 'finalized' && (
-                  <button type="button" className="btn btn-primary field-sm" disabled={busy} onClick={() => openReopenModal(selectedTest)}>
-                    Reopen as new test
-                  </button>
-                )}
                 <button type="button" className="btn field-sm" onClick={() => setViewMode('dashboard')}>
                   ← Back to dashboard
                 </button>
