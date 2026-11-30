@@ -9,10 +9,12 @@ import { fn, rpc, supabase } from '../../lib/supabase';
 
 const POST_LOGIN_FROM_KEY = 'xeio_post_login_from';
 const WA_OTP_COOLDOWN_UNTIL_KEY = 'xeio_wa_otp_cooldown_until';
+const EMAIL_OTP_COOLDOWN_UNTIL_KEY = 'xeio_email_otp_cooldown_until';
 const WA_OTP_COOLDOWN_SEC = 120;
+const EMAIL_OTP_COOLDOWN_SEC = 120;
 
-function readRemainingWaCooldown(): number {
-  const raw = window.sessionStorage.getItem(WA_OTP_COOLDOWN_UNTIL_KEY);
+function readRemainingCooldown(key: string): number {
+  const raw = window.sessionStorage.getItem(key);
   const until = raw ? Number(raw) : 0;
   if (!Number.isFinite(until) || until <= Date.now()) return 0;
   return Math.ceil((until - Date.now()) / 1000);
@@ -30,19 +32,24 @@ export function LoginPage() {
   const [otpSentEmail, setOtpSentEmail] = useState<string | null>(null);
   const [inAppOtpCtx, setInAppOtpCtx] = useState<{ otpId: string; email: string; channel: 'app' | 'whatsapp' } | null>(null);
   const [otpCode, setOtpCode] = useState('');
-  const [waCooldownSec, setWaCooldownSec] = useState<number>(() => readRemainingWaCooldown());
+  const [waCooldownSec, setWaCooldownSec] = useState<number>(() => readRemainingCooldown(WA_OTP_COOLDOWN_UNTIL_KEY));
+  const [emailCooldownSec, setEmailCooldownSec] = useState<number>(() =>
+    readRemainingCooldown(EMAIL_OTP_COOLDOWN_UNTIL_KEY),
+  );
 
   useEffect(() => {
-    if (waCooldownSec <= 0) return;
+    if (waCooldownSec <= 0 && emailCooldownSec <= 0) return;
     const timer = window.setInterval(() => {
-      const remaining = readRemainingWaCooldown();
-      setWaCooldownSec(remaining);
-      if (remaining <= 0) {
-        window.sessionStorage.removeItem(WA_OTP_COOLDOWN_UNTIL_KEY);
-      }
+      const waRem = readRemainingCooldown(WA_OTP_COOLDOWN_UNTIL_KEY);
+      setWaCooldownSec(waRem);
+      if (waRem <= 0) window.sessionStorage.removeItem(WA_OTP_COOLDOWN_UNTIL_KEY);
+
+      const emailRem = readRemainingCooldown(EMAIL_OTP_COOLDOWN_UNTIL_KEY);
+      setEmailCooldownSec(emailRem);
+      if (emailRem <= 0) window.sessionStorage.removeItem(EMAIL_OTP_COOLDOWN_UNTIL_KEY);
     }, 1000);
     return () => window.clearInterval(timer);
-  }, [waCooldownSec]);
+  }, [waCooldownSec, emailCooldownSec]);
 
   useEffect(() => {
     if (!inAppOtpCtx) return;
@@ -151,6 +158,10 @@ export function LoginPage() {
 
   async function handleOtp(e: FormEvent) {
     e.preventDefault();
+    if (emailCooldownSec > 0) {
+      setLocalError(`Please wait ${emailCooldownSec}s before requesting another email link / OTP.`);
+      return;
+    }
     setBusy('otp');
     try {
       const validEmail = await validateAndPreflight();
@@ -173,6 +184,11 @@ export function LoginPage() {
       if (error) {
         setLocalError(errorMessage(error.message));
       } else {
+        window.sessionStorage.setItem(
+          EMAIL_OTP_COOLDOWN_UNTIL_KEY,
+          String(Date.now() + EMAIL_OTP_COOLDOWN_SEC * 1000),
+        );
+        setEmailCooldownSec(EMAIL_OTP_COOLDOWN_SEC);
         setOtpSentEmail(validEmail);
         setOtpCode('');
         setStatusMsg(`Sign-in link and code sent to ${validEmail}. Check your inbox.`);
@@ -424,7 +440,7 @@ export function LoginPage() {
           <button
             type="submit"
             className="btn btn-ghost"
-            disabled={busy !== null}
+            disabled={busy !== null || emailCooldownSec > 0}
             style={{
               height: 40,
               fontSize: 13,
@@ -432,7 +448,11 @@ export function LoginPage() {
               background: 'var(--surface-alt)',
             }}
           >
-            {busy === 'otp' ? 'Sending link…' : 'Email me a sign-in link / OTP'}
+            {busy === 'otp'
+              ? 'Sending link…'
+              : emailCooldownSec > 0
+                ? `Email me a sign-in link / OTP (${emailCooldownSec}s)`
+                : 'Email me a sign-in link / OTP'}
           </button>
 
           <div style={{ display: 'flex', gap: 8 }}>
