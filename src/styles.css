@@ -1183,6 +1183,17 @@ th {
   .page-title {
     font-size: 19px !important;
   }
+
+  /* NotificationBell popover: always fit cleanly inside mobile viewport */
+  .bell-popover {
+    position: fixed !important;
+    left: 10px !important;
+    right: 10px !important;
+    top: 56px !important;
+    width: auto !important;
+    max-width: calc(100vw - 20px) !important;
+    max-height: 75dvh !important;
+  }
 }
 
 /* Desktop: show full name, hide mobile-only first name & sticky CTA */

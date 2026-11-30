@@ -98,7 +98,7 @@ export function StudentShell({
       >
         {/* Row 1 (mobile: Bell + XeIO + Elzeo | desktop: same, left side) */}
         <div className="student-header-row1" style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-          <NotificationBell variant="dark" />
+          <NotificationBell variant="dark" align="left" />
           <Link to={STUDENT_ASSESSMENT_ONLY ? '/student/endsem' : '/student'} style={{ textDecoration: 'none' }}>
             <Wordmark dark />
           </Link>

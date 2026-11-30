@@ -14,7 +14,13 @@ function normalizeAppRoute(link: string): string | null {
   return trimmed;
 }
 
-export function NotificationBell({ variant = 'light' }: { variant?: 'dark' | 'light' }) {
+export function NotificationBell({
+  variant = 'light',
+  align = 'right',
+}: {
+  variant?: 'dark' | 'light';
+  align?: 'left' | 'right';
+}) {
   const { profile } = useSession();
   const navigate = useNavigate();
   const [notifications, setNotifications] = useState<NotificationRow[]>([]);
@@ -240,7 +246,7 @@ export function NotificationBell({ variant = 'light' }: { variant?: 'dark' | 'li
           className="bell-popover"
           style={{
             position: 'absolute',
-            right: 0,
+            ...(align === 'left' ? { left: 0 } : { right: 0 }),
             top: 40,
             width: 360,
             maxHeight: 480,
