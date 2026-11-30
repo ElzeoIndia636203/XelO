@@ -6,6 +6,7 @@ import { InteractiveAcademicCalendar, type CalendarOverlayEvent } from '../../co
 import { Banner, Card, Chip, Empty, ErrorNote, Loading, Modal } from '../../../components/ui';
 import { errorMessage } from '../../../lib/errors';
 import { formatDateIst, formatDateTimeIst, todayIso } from '../../../lib/format';
+import { enterFullscreen } from '../../../lib/fullscreen';
 import { useLoad } from '../../../lib/hooks';
 import { attendancePct, internalOutOf100, sessionMarks } from '../../../lib/logic/rubric';
 import { useSession } from '../../../lib/session';
@@ -529,6 +530,7 @@ export function StudentHomePage() {
                     <Link
                       key={s.id}
                       to={`/student/lab/${s.id}`}
+                      onClick={enterFullscreen}
                       style={{
                         display: 'flex',
                         flexWrap: 'wrap',
@@ -672,7 +674,7 @@ export function StudentHomePage() {
                       </div>
                       {nextSess ? (
                         <div>
-                          <Link className="btn btn-teal field-sm" to={`/student/lab/${nextSess.id}`}>
+                          <Link className="btn btn-teal field-sm" to={`/student/lab/${nextSess.id}`} onClick={enterFullscreen}>
                             Open today&apos;s lab
                           </Link>
                         </div>
@@ -732,7 +734,7 @@ export function StudentHomePage() {
                     )}
                   </div>
 
-                  <Link className="btn btn-teal" to={`/student/lab/${todaySession.id}`}>
+                  <Link className="btn btn-teal" to={`/student/lab/${todaySession.id}`} onClick={enterFullscreen}>
                     Open today&apos;s lab
                   </Link>
                 </div>
@@ -1011,7 +1013,7 @@ export function StudentHomePage() {
 
         {todaySession && todaySession.status === 'active' ? (
           <div className="mobile-sticky-lab-cta">
-            <Link className="btn btn-teal" to={`/student/lab/${todaySession.id}`} style={{ width: '100%', justifyContent: 'center' }}>
+            <Link className="btn btn-teal" to={`/student/lab/${todaySession.id}`} onClick={enterFullscreen} style={{ width: '100%', justifyContent: 'center' }}>
               Open today&apos;s lab · S{todaySession.n}
             </Link>
           </div>

@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { FeedbackGateModal } from '../../components/FeedbackGateModal';
 import { NotificationBell } from '../../../components/NotificationBell';
 import { Elzeo, Wordmark } from '../../../components/ui';
+import { enterFullscreen } from '../../../lib/fullscreen';
 import { useSession } from '../../../lib/session';
 import { STUDENT_ASSESSMENT_ONLY } from '../../../lib/studentMode';
 
@@ -126,6 +127,7 @@ export function StudentShell({
                   key={item.id}
                   to={item.to}
                   aria-current={active ? 'page' : undefined}
+                  onClick={item.id === 'lab' ? enterFullscreen : undefined}
                   style={{
                     minHeight: 34,
                     padding: '0 12px',

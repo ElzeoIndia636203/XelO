@@ -3,6 +3,7 @@ import { useNavigate, useParams } from 'react-router-dom';
 import { ErrorNote, Loading } from '../../../components/ui';
 import { Workbench, type WorkbenchQuestion } from '../../../components/Workbench';
 import { todayIso } from '../../../lib/format';
+import { enterFullscreen, exitFullscreen } from '../../../lib/fullscreen';
 import { useLoad } from '../../../lib/hooks';
 import type { SupportedLang } from '../../../lib/logic/starters';
 import { useSession } from '../../../lib/session';
@@ -44,7 +45,17 @@ export function StudentLabPage() {
   const { profile } = useSession();
   const [liveHints, setLiveHints] = useState<NotificationRow[]>([]);
   const [secLeft, setSecLeft] = useState<number>(secondsUntilIstMidnight);
+  const [isFullscreen, setIsFullscreen] = useState<boolean>(() =>
+    typeof document !== 'undefined' ? Boolean(document.fullscreenElement) : false,
+  );
   const { duplicateTabOpen, takeOverTab } = useTabLock(`lab:${paramSessionId || 'active'}`);
+
+  useEffect(() => {
+    enterFullscreen();
+    const onFsChange = () => setIsFullscreen(Boolean(document.fullscreenElement));
+    document.addEventListener('fullscreenchange', onFsChange);
+    return () => document.removeEventListener('fullscreenchange', onFsChange);
+  }, []);
 
   useEffect(() => {
     const id = setInterval(() => {
@@ -211,6 +222,31 @@ export function StudentLabPage() {
 
   return (
     <>
+      {!isFullscreen && typeof document !== 'undefined' && Boolean(document.documentElement.requestFullscreen) ? (
+        <div
+          style={{
+            background: '#1F1F1D',
+            color: '#E8E6DF',
+            padding: '6px 14px',
+            fontSize: 12,
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            gap: 10,
+            borderBottom: '1px solid #2C2B28',
+          }}
+        >
+          <span>Lab workspace works best in fullscreen mode.</span>
+          <button
+            type="button"
+            className="btn field-sm"
+            onClick={enterFullscreen}
+            style={{ background: '#0E5E52', color: '#FFFFFF', borderColor: '#0E5E52' }}
+          >
+            Enter fullscreen
+          </button>
+        </div>
+      ) : null}
       {duplicateTabOpen ? (
         <div
           role="alert"
@@ -255,7 +291,10 @@ export function StudentLabPage() {
         }}
         onRunCompleted={reload}
         onOpenPostTest={() => navigate(`/student/test/${data.session.id}/post`)}
-        onExit={() => navigate('/student')}
+        onExit={() => {
+          exitFullscreen();
+          navigate('/student');
+        }}
       />
     </>
   );
