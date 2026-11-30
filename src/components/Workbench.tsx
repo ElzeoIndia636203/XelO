@@ -588,9 +588,10 @@ export function Workbench({
         </div>
       ) : null}
 
-      <div style={{ flex: 1, minHeight: 0, display: 'flex', flexWrap: 'nowrap' }}>
+      <div className="workbench-split" style={{ flex: 1, minHeight: 0, display: 'flex', flexWrap: 'nowrap' }}>
         <aside
           aria-label="Problem statement"
+          className="workbench-problem"
           style={{
             flex: '0 0 25%',
             minWidth: 260,
@@ -763,8 +764,9 @@ export function Workbench({
           )}
         </aside>
 
-        <div style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column' }}>
+        <div className="workbench-editor-pane" style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column' }}>
           <div
+            className="workbench-code-box"
             style={{
               flex: '3 1 0',
               minHeight: 0,
@@ -792,7 +794,7 @@ export function Workbench({
                 {fileForLang(activeLang)}
               </span>
               <span className="mono">{saveLabel}</span>
-              <span style={{ marginLeft: 'auto', fontSize: 11, color: '#8F8D85' }}>
+              <span className="workbench-esc-hint" style={{ marginLeft: 'auto', fontSize: 11, color: '#8F8D85' }}>
                 Esc then Tab leaves editor
               </span>
             </div>
@@ -813,6 +815,7 @@ export function Workbench({
 
           <div
             aria-label="Execution console"
+            className="workbench-console-pane"
             style={{
               flex: '1 1 0',
               minHeight: 120,

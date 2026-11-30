@@ -62,7 +62,7 @@ export function TestAttemptPage() {
   return (
     <StudentShell activeTab="home" todaySessionId={sessionId}>
       <div style={{ maxWidth: 760, margin: '0 auto', display: 'flex', flexDirection: 'column', gap: 16 }}>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+        <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', gap: 10 }}>
           <div>
             <div className="page-kicker">{targetBank === 'pre' ? 'PRE-TEST · 2E 2M 1H' : 'POST-TEST · 1E 2M 2H'}</div>
             <h1 className="page-title">
@@ -118,6 +118,7 @@ export function TestAttemptPage() {
                           display: 'flex',
                           alignItems: 'center',
                           gap: 10,
+                          minHeight: 44,
                           padding: 10,
                           borderRadius: 5,
                           border: `1px solid ${checked ? 'var(--ink)' : 'var(--border-soft)'}`,
@@ -145,7 +146,7 @@ export function TestAttemptPage() {
               </Card>
             ))}
 
-            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10 }}>
+            <div className="test-submit-row" style={{ display: 'flex', justifyContent: 'flex-end', gap: 10 }}>
               <button
                 type="submit"
                 className="btn btn-primary"

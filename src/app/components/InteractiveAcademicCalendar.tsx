@@ -452,7 +452,7 @@ export function InteractiveAcademicCalendar({
         ))}
       </div>
 
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(7, minmax(0, 1fr))', gap: 6 }}>
+      <div className="calendar-grid" style={{ display: 'grid', gridTemplateColumns: 'repeat(7, minmax(0, 1fr))', gap: 6 }}>
         {['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map((d) => (
           <div key={d} className="mono" style={{ fontSize: 11, color: 'var(--muted)', textAlign: 'center', padding: '4px 0' }}>
             {d}
@@ -460,7 +460,7 @@ export function InteractiveAcademicCalendar({
         ))}
         {buildMonthGrid(month).map((iso, idx) => {
           if (!iso) {
-            return <div key={`e-${idx}`} style={{ minHeight: 68, borderRadius: 6, background: 'rgba(0,0,0,0.02)' }} />;
+            return <div key={`e-${idx}`} className="calendar-empty-cell" style={{ minHeight: 68, borderRadius: 6, background: 'rgba(0,0,0,0.02)' }} />;
           }
           const cellMeetings = [
             ...meetings.filter((m) => m.scheduled_at.slice(0, 10) === iso),
@@ -541,6 +541,7 @@ export function InteractiveAcademicCalendar({
             <button
               key={iso}
               type="button"
+              className="calendar-cell"
               onClick={() => {
                 setSelectedDay(iso);
                 setMsg(null);
@@ -580,7 +581,7 @@ export function InteractiveAcademicCalendar({
                       ? '#0369A1'
                       : '#BE123C';
                 return (
-                  <span key={i} style={{ fontSize: 10, color: evColor, fontWeight: 700, overflowWrap: 'anywhere' }}>
+                  <span key={i} className="calendar-cell-event" style={{ fontSize: 10, color: evColor, fontWeight: 700, overflowWrap: 'anywhere' }}>
                     {ev.event_type ? `${ev.event_type}: ` : ''}
                     {ev.label}
                     {ev.no_attendance ? ' (No-att.)' : ''}

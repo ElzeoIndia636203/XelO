@@ -1066,6 +1066,49 @@ th {
     min-height: 100dvh !important;
   }
 
+  .workbench-root > header {
+    padding: 8px 10px !important;
+    gap: 8px !important;
+  }
+
+  .workbench-root > header > strong {
+    width: 100%;
+    font-size: 13.5px !important;
+  }
+
+  /* Critical: stack Problem Statement above CodeMirror + Console on mobile */
+  .workbench-split {
+    flex-direction: column !important;
+  }
+
+  .workbench-problem {
+    flex: none !important;
+    width: 100% !important;
+    min-width: 0 !important;
+    max-height: 40vh;
+    border-right: 0 !important;
+    border-bottom: 1px solid #2C2B28;
+    padding: 12px !important;
+  }
+
+  .workbench-editor-pane {
+    width: 100% !important;
+    min-width: 0 !important;
+  }
+
+  .workbench-code-box {
+    min-height: 260px !important;
+  }
+
+  .workbench-console-pane {
+    min-height: 150px !important;
+    max-height: 240px;
+  }
+
+  .workbench-esc-hint {
+    display: none !important;
+  }
+
   /* #8 – Run/Submit buttons: 2x2 comfortable tap targets on mobile */
   .workbench-actions {
     display: grid !important;
@@ -1079,6 +1122,66 @@ th {
     width: 100% !important;
     min-height: 40px !important;
     justify-content: center !important;
+  }
+
+  /* ── Calendar 7-column grid on 360px phones ──────────────── */
+  .calendar-grid {
+    gap: 3px !important;
+  }
+
+  .calendar-empty-cell {
+    min-height: 44px !important;
+  }
+
+  .calendar-cell {
+    min-height: 46px !important;
+    padding: 3px !important;
+    gap: 2px !important;
+  }
+
+  .calendar-cell-event {
+    font-size: 9px !important;
+    line-height: 1.15;
+    display: -webkit-box;
+    -webkit-line-clamp: 1;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+    word-break: break-all;
+  }
+
+  /* ── Pre/Post test submit row ────────────────────────────── */
+  .test-submit-row button {
+    width: 100%;
+    min-height: 44px;
+    justify-content: center;
+  }
+
+  /* ── Global mobile safety: tables, modals, page-head ─────── */
+  table:not(.print-page-table) {
+    display: block;
+    overflow-x: auto;
+    max-width: 100%;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .modal-backdrop {
+    padding: 8px !important;
+    align-items: flex-end !important;
+  }
+
+  .modal {
+    max-height: 92dvh !important;
+    border-radius: 12px 12px 0 0 !important;
+  }
+
+  .page-head {
+    flex-direction: column !important;
+    align-items: flex-start !important;
+    gap: 10px !important;
+  }
+
+  .page-title {
+    font-size: 19px !important;
   }
 }
 
