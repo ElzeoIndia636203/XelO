@@ -802,30 +802,35 @@ export function StudentHomePage() {
                       paddingRight: prevTests.length > 3 ? 4 : undefined,
                     }}
                   >
-                    {prevTests.map((t) => (
-                      <div
-                        key={t.test_id}
-                        style={{
-                          display: 'flex',
-                          justifyContent: 'space-between',
-                          alignItems: 'center',
-                          gap: 8,
-                          paddingTop: 6,
-                          borderTop: '1px solid var(--border-soft)',
-                          fontSize: 12,
-                        }}
-                      >
-                        <div>
-                          <div style={{ fontWeight: 600 }}>{t.course_code} · {t.topic}</div>
-                          <div className="mono" style={{ fontSize: 11, color: 'var(--muted)' }}>
-                            Code {t.test_code} · {t.marks_approved && t.final_score !== null ? `${t.final_score}/${t.total_marks}` : `${t.total_marks} marks`}
+                    {prevTests.map((t) => {
+                      const isAbsent =
+                        t.attendance_status === 'absent' ||
+                        (t.attendance_status !== 'present' && !t.attempt_id && t.approval_status !== 'rejected');
+                      return (
+                        <div
+                          key={t.test_id}
+                          style={{
+                            display: 'flex',
+                            justifyContent: 'space-between',
+                            alignItems: 'center',
+                            gap: 8,
+                            paddingTop: 6,
+                            borderTop: '1px solid var(--border-soft)',
+                            fontSize: 12,
+                          }}
+                        >
+                          <div>
+                            <div style={{ fontWeight: 600 }}>{t.course_code} · {t.topic}</div>
+                            <div className="mono" style={{ fontSize: 11, color: 'var(--muted)' }}>
+                              Code {t.test_code} · {t.marks_approved && t.final_score !== null ? `${t.final_score}/${t.total_marks}` : `${t.total_marks} marks`}
+                            </div>
                           </div>
+                          <Chip tone={t.approval_status === 'rejected' || isAbsent ? 'bad' : 'neutral'}>
+                            {t.approval_status === 'rejected' ? 'Declined' : isAbsent ? 'Absent' : t.status}
+                          </Chip>
                         </div>
-                        <Chip tone={t.approval_status === 'rejected' ? 'bad' : 'neutral'}>
-                          {t.approval_status === 'rejected' ? 'Declined' : t.status}
-                        </Chip>
-                      </div>
-                    ))}
+                      );
+                    })}
                   </div>
                 );
               })()}
