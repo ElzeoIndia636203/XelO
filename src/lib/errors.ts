@@ -12,7 +12,7 @@ const MESSAGES: Record<string, string> = {
     "This email isn't onboarded yet. Ask your faculty for an invite or your admin for an account.",
   account_deactivated: 'This account has been deactivated. Contact your institution administrator.',
   deactivated: 'This account has been deactivated. Contact your institution administrator.',
-  domain_mismatch: 'Use your institutional account email for this university.',
+  domain_mismatch: 'Staff accounts must use the institutional email. Students may use institutional, Gmail, or Outlook.',
   already_exists: 'This email already has an active login or pending invite.',
   cannot_deactivate_self: 'You cannot deactivate your own account.',
   institution_not_found: 'The selected institution was not found.',

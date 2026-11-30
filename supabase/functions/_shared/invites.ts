@@ -49,8 +49,18 @@ export function validateInviteBatch(
     if (!canRoleInviteTarget(actorRole, item.role)) {
       return { ok: false, code: 'forbidden', email };
     }
-    if (item.role !== 'super_admin') {
+    // Staff roles (hod, dean, coe, vc, faculty) must use the institutional domain.
+    // Students may use institutional, Gmail, or Outlook emails.
+    const isStaffRole = ['vc', 'coe', 'dean', 'hod', 'faculty'].includes(item.role);
+    if (isStaffRole) {
       if (!expectedDomain || domain !== expectedDomain) {
+        return { ok: false, code: 'domain_mismatch', email };
+      }
+    } else if (item.role === 'student') {
+      const ALLOWED_PUBLIC_DOMAINS = ['gmail.com', 'outlook.com', 'hotmail.com', 'yahoo.com'];
+      const isPublicDomain = ALLOWED_PUBLIC_DOMAINS.includes(domain);
+      const isInstitutionalDomain = expectedDomain ? domain === expectedDomain : false;
+      if (!isPublicDomain && !isInstitutionalDomain) {
         return { ok: false, code: 'domain_mismatch', email };
       }
     }
