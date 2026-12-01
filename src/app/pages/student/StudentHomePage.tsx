@@ -3,7 +3,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import { CalendarLinkCard } from '../../../components/CalendarLinkCard';
 import { HierarchyMeetingsCard } from '../../components/HierarchyMeetingsCard';
 import { InteractiveAcademicCalendar, type CalendarOverlayEvent } from '../../components/InteractiveAcademicCalendar';
-import { Banner, Card, Chip, Empty, ErrorNote, Loading, Modal } from '../../../components/ui';
+import { Banner, Card, Chip, Empty, ErrorNote, Loading } from '../../../components/ui';
 import { errorMessage } from '../../../lib/errors';
 import { formatDateIst, formatDateTimeIst, todayIso } from '../../../lib/format';
 import { enterFullscreen } from '../../../lib/fullscreen';
@@ -35,38 +35,6 @@ export function StudentHomePage() {
   const [busyJoin, setBusyJoin] = useState(false);
   const [busyLiveTestJoin, setBusyLiveTestJoin] = useState(false);
   const [launchingTestId, setLaunchingTestId] = useState<string | null>(null);
-  const [requestMeetingOpen, setRequestMeetingOpen] = useState(false);
-  const [facultyContacts, setFacultyContacts] = useState<
-    Array<{ id: string; full_name: string; email: string; role: string; relation: string }>
-  >([]);
-  const [selectedFacultyId, setSelectedFacultyId] = useState('');
-
-  async function openRequestMeetingModal() {
-    setRequestMeetingOpen(true);
-    let list: Array<{ id: string; full_name: string; email: string; role: string; relation: string }>;
-    try {
-      const rows = await rpc<
-        Array<{ id: string; full_name: string; email: string; role: string; relation: string }>
-      >('list_hierarchy_contacts', {});
-      list = (rows ?? []).filter((c) => c.relation === 'superior' || c.role === 'faculty');
-    } catch {
-      list = [];
-    }
-    if (list.length === 0) {
-      try {
-        const fallback = await rpc<
-          Array<{ id: string; full_name: string; email: string; role: string; relation: string }>
-        >('student_list_course_faculty', {});
-        list = fallback ?? [];
-      } catch {
-        list = [];
-      }
-    }
-    setFacultyContacts(list);
-    if (list.length > 0 && !list.some((c) => c.id === selectedFacultyId)) {
-      setSelectedFacultyId(list[0]!.id);
-    }
-  }
 
   const { data, loading, error, reload } = useLoad(async () => {
     const uid = profile?.id ?? '';
@@ -335,15 +303,6 @@ export function StudentHomePage() {
           </div>
 
           <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10, alignItems: 'flex-end' }} className="home-top-actions">
-            <button
-              type="button"
-              className="btn"
-              onClick={() => void openRequestMeetingModal()}
-              style={{ alignSelf: 'flex-start' }}
-            >
-              Request meeting with faculty
-            </button>
-
             <div className="home-join-box" style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
               <div className="seg" role="tablist" aria-label="Join with code">
                 <button
@@ -983,49 +942,6 @@ export function StudentHomePage() {
           allowNotify={false}
           allowRequest
         />
-
-        <Modal
-          open={requestMeetingOpen}
-          title="Request meeting with faculty"
-          onClose={() => setRequestMeetingOpen(false)}
-        >
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 12, maxHeight: '76vh', overflowY: 'auto' }}>
-            {facultyContacts.length === 0 ? (
-              <div style={{ fontSize: 13, color: 'var(--muted)' }}>
-                No course faculty found yet. Join a course with a class code first.
-              </div>
-            ) : (
-              <>
-                <label className="field-label">
-                  Select course faculty
-                  <select
-                    className="field"
-                    value={selectedFacultyId}
-                    onChange={(e) => setSelectedFacultyId(e.target.value)}
-                  >
-                    {facultyContacts.map((f) => (
-                      <option key={f.id} value={f.id}>
-                        {f.full_name} ({f.email})
-                      </option>
-                    ))}
-                  </select>
-                </label>
-                {(() => {
-                  const activeFac = facultyContacts.find((f) => f.id === selectedFacultyId) ?? facultyContacts[0]!;
-                  return (
-                    <InteractiveAcademicCalendar
-                      key={activeFac.id}
-                      title={`${activeFac.full_name}'s calendar (labs, busy days & meetings)`}
-                      viewUserId={activeFac.id}
-                      viewUserLabel={activeFac.full_name}
-                      defaultRecipientId={activeFac.id}
-                    />
-                  );
-                })()}
-              </>
-            )}
-          </div>
-        </Modal>
 
         {todaySession && todaySession.status === 'active' ? (
           <div className="mobile-sticky-lab-cta">
