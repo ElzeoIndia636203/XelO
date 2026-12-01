@@ -74,7 +74,7 @@ BEGIN
       PERFORM public.notify(
         v_stu.student_id,
         'lab_started',
-        v_course.code || ' · Lab started: ' || v_sess.title,
+        v_course.code || ' · Lab started: ' || v_sess.topic,
         'Your lab session has started. Check in now and begin the pre-test.',
         '/student/lab/' || p_session_id::text,
         v_sess.institution_id

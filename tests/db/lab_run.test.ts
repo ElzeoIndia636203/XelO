@@ -235,10 +235,12 @@ describe('Phase 4 Lab Run DB & RLS', () => {
     await as(db, FAC_1, () =>
       db.query(`SELECT send_hint($1, ARRAY[$2::uuid], 'Check your loop bound i < n')`, [run1, STU_A1]),
     );
-    const a1Notifs = await as(db, STU_A1, () => db.query<{ kind: string; body: string }>(`SELECT kind, body FROM notifications`));
+    const a1Notifs = await as(db, STU_A1, () =>
+      db.query<{ kind: string; body: string }>(`SELECT kind, body FROM notifications WHERE kind = 'hint'`),
+    );
     expect(a1Notifs.rows).toEqual([{ kind: 'hint', body: 'Check your loop bound i < n' }]);
 
-    const a2Notifs = await as(db, STU_A2, () => db.query(`SELECT id FROM notifications`));
+    const a2Notifs = await as(db, STU_A2, () => db.query(`SELECT id FROM notifications WHERE kind = 'hint'`));
     expect(a2Notifs.rows).toHaveLength(0);
   });
 

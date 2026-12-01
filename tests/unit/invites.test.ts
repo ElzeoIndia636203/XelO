@@ -20,14 +20,30 @@ describe('send-invites validation', () => {
     ).toEqual({ ok: true });
   });
 
-  it('rejects domain mismatch and non-student invites from faculty', () => {
+  it('allows public personal emails for students and rejects unsupported domains or staff personal emails', () => {
     expect(
       validateInviteBatch(
         [{ email: 'stu@gmail.com', fullName: 'Stu', role: 'student' }],
         'sanjivani.edu.in',
         'faculty',
       ),
-    ).toEqual({ ok: false, code: 'domain_mismatch', email: 'stu@gmail.com' });
+    ).toEqual({ ok: true });
+
+    expect(
+      validateInviteBatch(
+        [{ email: 'stu@other.edu', fullName: 'Stu', role: 'student' }],
+        'sanjivani.edu.in',
+        'faculty',
+      ),
+    ).toEqual({ ok: false, code: 'domain_mismatch', email: 'stu@other.edu' });
+
+    expect(
+      validateInviteBatch(
+        [{ email: 'fac@gmail.com', fullName: 'Fac', role: 'faculty' }],
+        'sanjivani.edu.in',
+        'super_admin',
+      ),
+    ).toEqual({ ok: false, code: 'domain_mismatch', email: 'fac@gmail.com' });
 
     expect(
       validateInviteBatch(

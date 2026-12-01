@@ -120,14 +120,14 @@ export async function runOnJudge0(
 ): Promise<ExecutedTestOutcome> {
   const fetcher = cfg.fetchFn ?? fetch;
   const endpoint = `${cfg.baseUrl.replace(/\/+$/, '')}/submissions?base64_encoded=true&wait=true`;
-  const headers: Record<string, string> = {
+  const headers = new Headers({
     'content-type': 'application/json',
-  };
+  });
   if (cfg.apiKey) {
     const authHeader = cfg.authHeader ?? 'X-Auth-Token';
-    headers[authHeader] = cfg.apiKey;
+    headers.set(authHeader, cfg.apiKey);
     if (authHeader.toLowerCase() === 'x-rapidapi-key') {
-      headers['X-RapidAPI-Host'] = new URL(cfg.baseUrl).host;
+      headers.set('X-RapidAPI-Host', new URL(cfg.baseUrl).host);
     }
   }
 

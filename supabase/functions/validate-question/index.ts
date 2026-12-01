@@ -75,15 +75,17 @@ Deno.serve(async (req: Request) => {
       ...draft.visible_tests.map((tc, idx) => ({ ord: idx + 1, input: tc.input, expected: tc.expected, hidden: false })),
       ...draft.hidden_tests.map((tc, idx) => ({ ord: idx + 1, input: tc.input, expected: tc.expected, hidden: true })),
     ];
-    const references: Partial<Record<AllowedLang, string>> = {};
+    const refMap = new Map<AllowedLang, string>();
     for (const [k, v] of Object.entries(draft.references)) {
       if (typeof v === 'string' && v.trim()) {
-        references[k.trim().toLowerCase() as AllowedLang] = v;
+        const lang = k.trim().toLowerCase() as AllowedLang;
+        refMap.set(lang, v);
       }
     }
+    const references = Object.fromEntries(refMap) as Partial<Record<AllowedLang, string>>;
 
     const draftLangs = draft.allowed_langs as AllowedLang[];
-    const draftRefLangs = draftLangs.filter((l) => Boolean(references[l]?.trim()));
+    const draftRefLangs = draftLangs.filter((l) => Boolean(refMap.get(l)?.trim()));
 
     const result = await validateQuestionWithRunner({
       allowedLangs: draftRefLangs.length > 0 ? draftRefLangs : draftLangs,
@@ -138,17 +140,19 @@ Deno.serve(async (req: Request) => {
       .eq('question_id', question.id),
   ]);
 
-  const references: Partial<Record<AllowedLang, string>> = {};
+  const refMap = new Map<AllowedLang, string>();
   for (const r of refRows ?? []) {
-    references[r.lang as AllowedLang] = r.code;
+    const lang = r.lang as AllowedLang;
+    refMap.set(lang, r.code);
   }
+  const references = Object.fromEntries(refMap) as Partial<Record<AllowedLang, string>>;
 
   const langIds = resolveLanguageIds(Deno.env.get('JUDGE0_LANG_IDS'));
   const judgeKey = Deno.env.get('JUDGE0_API_KEY') ?? undefined;
   const judgeHeader = Deno.env.get('JUDGE0_AUTH_HEADER') ?? 'X-Auth-Token';
 
   const courseLangs = (course.allowed_langs ?? ['c']) as AllowedLang[];
-  const availableRefLangs = courseLangs.filter((l) => Boolean(references[l]?.trim()));
+  const availableRefLangs = courseLangs.filter((l) => Boolean(refMap.get(l)?.trim()));
 
   const result = await validateQuestionWithRunner({
     allowedLangs: availableRefLangs.length > 0 ? availableRefLangs : courseLangs,

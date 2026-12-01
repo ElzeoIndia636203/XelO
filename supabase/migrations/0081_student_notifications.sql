@@ -76,8 +76,8 @@ BEGIN
         WHEN v_state = 'present' THEN 'Marked present: '
         WHEN v_state = 'late' THEN 'Marked late: '
         ELSE 'Marked absent: '
-      END || v_sess.title,
-      'Your attendance for ' || v_sess.title || ' was recorded as ' || v_state || '.',
+      END || v_sess.topic,
+      'Your attendance for ' || v_sess.topic || ' was recorded as ' || v_state || '.',
       '/student/lab/' || v_sess.id::text,
       v_run.institution_id
     );
@@ -180,7 +180,7 @@ BEGIN
   PERFORM public.notify(
     NEW.student_id,
     'post_test_unlocked',
-    coalesce(v_course.code, 'Lab') || ' · Post-test unlocked: ' || v_sess.title,
+    coalesce(v_course.code, 'Lab') || ' · Post-test unlocked: ' || v_sess.topic,
     'All hidden tests passed. Complete your post-test before 23:59 IST today.',
     '/student/lab/' || NEW.session_id::text,
     NEW.institution_id
@@ -368,8 +368,8 @@ BEGIN
     PERFORM public.notify(
       p_student_id,
       'lab_marks_updated',
-      v_course.code || ' · Viva marks recorded: ' || v_sess.title,
-      'Your viva marks (' || p_marks || ' / ' || v_max_viva || ') for ' || v_sess.title || ' have been recorded.',
+      v_course.code || ' · Viva marks recorded: ' || v_sess.topic,
+      'Your viva marks (' || p_marks || ' / ' || v_max_viva || ') for ' || v_sess.topic || ' have been recorded.',
       '/student/lab/' || p_session_id::text,
       v_course.institution_id
     );
