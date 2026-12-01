@@ -107,6 +107,16 @@ export function BatchesStep({
   const [moveModalBatchId, setMoveModalBatchId] = useState<string | null>(null);
   const [moveModalSearch, setMoveModalSearch] = useState('');
   const [moveModalKeys, setMoveModalKeys] = useState<string[]>([]);
+  const [editStudentTarget, setEditStudentTarget] = useState<{
+    key: string;
+    enrollmentId?: string;
+    pendingId?: string;
+    email: string;
+    fullName: string;
+    rollNo: string;
+    phone: string;
+    joined: boolean;
+  } | null>(null);
   const [busy, setBusy] = useState(false);
 
   const suggestedBatchName = (() => {
@@ -352,6 +362,66 @@ export function BatchesStep({
       for (const k of batchMemberKeys) next.add(k);
       return Array.from(next);
     });
+  }
+
+  function openEditStudentModal(key: string) {
+    if (key.startsWith('enr:')) {
+      const enrId = key.slice(4);
+      const enr = enrollments.find((e) => e.id === enrId);
+      if (!enr) return;
+      const p = profileMap.get(enr.student_id);
+      setEditStudentTarget({
+        key,
+        enrollmentId: enr.id,
+        email: p?.email ?? '',
+        fullName: p?.full_name ?? '',
+        rollNo: p?.roll_no ?? '',
+        phone: p?.phone ?? '',
+        joined: true,
+      });
+    } else if (key.startsWith('pend:')) {
+      const pendId = key.slice(5);
+      const pe = pendingEnrollments.find((item) => item.id === pendId);
+      if (!pe) return;
+      setEditStudentTarget({
+        key,
+        pendingId: pe.id,
+        email: pe.email,
+        fullName: pe.full_name,
+        rollNo: pe.roll_no,
+        phone: '',
+        joined: false,
+      });
+    }
+  }
+
+  async function saveEditStudentDetails() {
+    if (!editStudentTarget) return;
+    const fullName = editStudentTarget.fullName.trim();
+    const rollNo = editStudentTarget.rollNo.trim();
+    if (!fullName || !rollNo) {
+      onNotify('Full name and roll number are required.', false);
+      return;
+    }
+    setBusy(true);
+    try {
+      await rpc('faculty_update_course_student', {
+        p_course_id: course.id,
+        p_enrollment_id: editStudentTarget.enrollmentId ?? null,
+        p_pending_id: editStudentTarget.pendingId ?? null,
+        p_full_name: fullName,
+        p_roll_no: rollNo,
+        p_phone: editStudentTarget.joined ? editStudentTarget.phone.trim() : null,
+      });
+      setEditStudentTarget(null);
+      setSelectedKeys([]);
+      onNotify('Student details updated.', true);
+      onRefresh();
+    } catch (err) {
+      onNotify(errorMessage(err), false);
+    } finally {
+      setBusy(false);
+    }
   }
 
   async function moveSelectedStudents() {
@@ -825,6 +895,19 @@ export function BatchesStep({
             {selectedKeys.length > 0 ? (
               <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center' }}>
                 <Chip tone="neutral">{selectedKeys.length} selected</Chip>
+                {selectedKeys.length === 1 && selectedKeys[0] ? (
+                  <button
+                    type="button"
+                    className="btn btn-primary field-sm"
+                    disabled={busy}
+                    onClick={() => {
+                      const key = selectedKeys[0];
+                      if (key) openEditStudentModal(key);
+                    }}
+                  >
+                    Edit details
+                  </button>
+                ) : null}
                 {batches.length > 1 ? (
                   <>
                     <select
@@ -1287,6 +1370,86 @@ export function BatchesStep({
           </Modal>
         );
       })() : null}
+
+      <Modal
+        open={Boolean(editStudentTarget)}
+        title="Edit student details"
+        onClose={() => {
+          if (!busy) setEditStudentTarget(null);
+        }}
+      >
+        {editStudentTarget ? (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+            <div style={{ fontSize: 12, color: 'var(--muted)' }}>
+              Email: <span className="mono">{editStudentTarget.email || '—'}</span> ·{' '}
+              {editStudentTarget.joined ? 'Joined' : 'Invited'}
+            </div>
+            <label style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+              <span style={{ fontSize: 12, fontWeight: 500 }}>Full name</span>
+              <input
+                type="text"
+                className="field field-sm"
+                value={editStudentTarget.fullName}
+                disabled={busy}
+                onChange={(e) =>
+                  setEditStudentTarget((prev) =>
+                    prev ? { ...prev, fullName: e.target.value } : prev,
+                  )
+                }
+              />
+            </label>
+            <label style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+              <span style={{ fontSize: 12, fontWeight: 500 }}>Roll no / PRN</span>
+              <input
+                type="text"
+                className="field field-sm mono"
+                value={editStudentTarget.rollNo}
+                disabled={busy}
+                onChange={(e) =>
+                  setEditStudentTarget((prev) =>
+                    prev ? { ...prev, rollNo: e.target.value } : prev,
+                  )
+                }
+              />
+            </label>
+            {editStudentTarget.joined ? (
+              <label style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+                <span style={{ fontSize: 12, fontWeight: 500 }}>Phone (WhatsApp, optional)</span>
+                <input
+                  type="text"
+                  className="field field-sm mono"
+                  placeholder="+919876543210"
+                  value={editStudentTarget.phone}
+                  disabled={busy}
+                  onChange={(e) =>
+                    setEditStudentTarget((prev) =>
+                      prev ? { ...prev, phone: e.target.value } : prev,
+                    )
+                  }
+                />
+              </label>
+            ) : null}
+            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, marginTop: 4 }}>
+              <button
+                type="button"
+                className="btn field-sm"
+                disabled={busy}
+                onClick={() => setEditStudentTarget(null)}
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                className="btn btn-primary field-sm"
+                disabled={busy}
+                onClick={() => void saveEditStudentDetails()}
+              >
+                {busy ? 'Saving…' : 'Save details'}
+              </button>
+            </div>
+          </div>
+        ) : null}
+      </Modal>
     </div>
   );
 }
