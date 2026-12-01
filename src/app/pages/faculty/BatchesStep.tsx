@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { Banner, Card, Chip, Empty, Modal } from '../../../components/ui';
 import { errorMessage } from '../../../lib/errors';
 import {
+  comparePrnLast4,
   orderRosterRows,
   parseRosterCsv,
   parseRosterGrid,
@@ -987,7 +988,7 @@ export function BatchesStep({
               joined: false,
             }));
           const allMembers = [...batchEnrolled, ...batchPending].sort((a, x) =>
-            a.roll.localeCompare(x.roll),
+            comparePrnLast4(a.roll, x.roll),
           );
           const q = studentSearch.trim().toLowerCase();
           const bq = (batchSearches[b.id] ?? '').trim().toLowerCase();
