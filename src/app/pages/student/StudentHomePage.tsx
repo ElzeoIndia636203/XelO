@@ -653,6 +653,11 @@ export function StudentHomePage() {
               const internalScore = internalOutOf100(totals);
               const attScore = attendancePct(attStates);
               const nextSess = cSessions.find((s) => s.scheduled_date === today) ?? cSessions[0] ?? null;
+              const cEnrollment = data.enrollments.find((e) => e.course_id === c.id);
+              const cBatch = cEnrollment
+                ? data.batches.find((b) => b.id === cEnrollment.batch_id) ?? null
+                : null;
+              const batchMeta = [cBatch?.slot, cBatch?.room].filter(Boolean).join(' · ');
 
               return (
                 <div
@@ -666,11 +671,17 @@ export function StudentHomePage() {
                 >
                   <Card
                     title={`${c.code} · ${c.title}`}
-                    actions={<Chip tone="good">{internalScore}/100</Chip>}
+                    actions={
+                      <div style={{ display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap' }}>
+                        {cBatch ? <Chip tone="neutral">{cBatch.name}</Chip> : null}
+                        <Chip tone="good">{internalScore}/100</Chip>
+                      </div>
+                    }
                   >
                     <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
                       <div className="mono" style={{ fontSize: 12, color: 'var(--muted)' }}>
                         Attendance {attScore}% · {cSessions.length} active sessions
+                        {batchMeta ? ` · ${batchMeta}` : ''}
                       </div>
                       {nextSess ? (
                         <div>
@@ -704,7 +715,7 @@ export function StudentHomePage() {
                   </div>
                   {todayBatch ? (
                     <div className="mono" style={{ fontSize: 12, color: 'var(--muted)' }}>
-                      {todayBatch.slot} · {todayBatch.room}
+                      {[todayBatch.name, todayBatch.slot, todayBatch.room].filter(Boolean).join(' · ')}
                     </div>
                   ) : null}
 
