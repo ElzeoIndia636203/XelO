@@ -112,6 +112,7 @@ export function BatchesStep({
     enrollmentId?: string;
     pendingId?: string;
     email: string;
+    originalEmail: string;
     fullName: string;
     rollNo: string;
     phone: string;
@@ -374,6 +375,7 @@ export function BatchesStep({
         key,
         enrollmentId: enr.id,
         email: p?.email ?? '',
+        originalEmail: p?.email ?? '',
         fullName: p?.full_name ?? '',
         rollNo: p?.roll_no ?? '',
         phone: p?.phone ?? '',
@@ -387,6 +389,7 @@ export function BatchesStep({
         key,
         pendingId: pe.id,
         email: pe.email,
+        originalEmail: pe.email,
         fullName: pe.full_name,
         rollNo: pe.roll_no,
         phone: '',
@@ -399,23 +402,31 @@ export function BatchesStep({
     if (!editStudentTarget) return;
     const fullName = editStudentTarget.fullName.trim();
     const rollNo = editStudentTarget.rollNo.trim();
-    if (!fullName || !rollNo) {
-      onNotify('Full name and roll number are required.', false);
+    const email = editStudentTarget.email.trim().toLowerCase();
+    if (!fullName || !rollNo || !email) {
+      onNotify('Full name, roll number, and email are required.', false);
       return;
     }
     setBusy(true);
     try {
-      await rpc('faculty_update_course_student', {
-        p_course_id: course.id,
-        p_enrollment_id: editStudentTarget.enrollmentId ?? null,
-        p_pending_id: editStudentTarget.pendingId ?? null,
-        p_full_name: fullName,
-        p_roll_no: rollNo,
-        p_phone: editStudentTarget.joined ? editStudentTarget.phone.trim() : null,
+      await fn('update-course-student', {
+        courseId: course.id,
+        enrollmentId: editStudentTarget.enrollmentId,
+        pendingId: editStudentTarget.pendingId,
+        fullName,
+        rollNo,
+        email,
+        phone: editStudentTarget.joined ? editStudentTarget.phone.trim() : undefined,
       });
+      const emailChanged = email !== editStudentTarget.originalEmail.trim().toLowerCase();
       setEditStudentTarget(null);
       setSelectedKeys([]);
-      onNotify('Student details updated.', true);
+      onNotify(
+        emailChanged
+          ? 'Student details and login email updated.'
+          : 'Student details updated.',
+        true,
+      );
       onRefresh();
     } catch (err) {
       onNotify(errorMessage(err), false);
@@ -1381,9 +1392,28 @@ export function BatchesStep({
         {editStudentTarget ? (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
             <div style={{ fontSize: 12, color: 'var(--muted)' }}>
-              Email: <span className="mono">{editStudentTarget.email || '—'}</span> ·{' '}
-              {editStudentTarget.joined ? 'Joined' : 'Invited'}
+              Status: {editStudentTarget.joined ? 'Joined' : 'Invited'}
             </div>
+            <label style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+              <span style={{ fontSize: 12, fontWeight: 500 }}>Email</span>
+              <input
+                type="email"
+                className="field field-sm mono"
+                value={editStudentTarget.email}
+                disabled={busy}
+                onChange={(e) =>
+                  setEditStudentTarget((prev) =>
+                    prev ? { ...prev, email: e.target.value } : prev,
+                  )
+                }
+              />
+              {editStudentTarget.email.trim().toLowerCase() !==
+              editStudentTarget.originalEmail.trim().toLowerCase() ? (
+                <span style={{ fontSize: 11, color: 'var(--assist)' }}>
+                  Student will log in with the new email; the old email will stop working.
+                </span>
+              ) : null}
+            </label>
             <label style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
               <span style={{ fontSize: 12, fontWeight: 500 }}>Full name</span>
               <input
