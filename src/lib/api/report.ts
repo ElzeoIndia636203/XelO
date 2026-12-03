@@ -9,7 +9,7 @@ import {
 } from '../logic/attainment';
 import { attendancePct, internalOutOf100, sessionMarks, type SessionMarksBreakdown } from '../logic/rubric';
 import { learners, mean, sd, type ClassifiedLearner } from '../logic/stats';
-import { fetchAll, supabase } from '../supabase';
+import { fetchAll, rpc, supabase } from '../supabase';
 import type {
   AttendanceRow,
   AttendanceState,
@@ -243,9 +243,7 @@ export async function loadCourseData(courseId: string): Promise<CourseReportData
 
   const [students, sessionRuns, attempts, sessionQuestions, vivas] = await Promise.all([
     studentIds.length > 0
-      ? fetchAll<Profile>((from, to) =>
-          supabase.from('profiles').select('*').in('id', studentIds).range(from, to),
-        )
+      ? rpc<Profile[]>('faculty_list_course_students', { p_course_id: courseId })
       : Promise.resolve<Profile[]>([]),
     sessionIds.length > 0
       ? fetchAll<SessionRunRow>((from, to) =>

@@ -31,3 +31,47 @@ if (toggle && nav) {
     });
   });
 }
+
+// Lightweight staggered fade-up reveal (<= 200ms, disabled under prefers-reduced-motion)
+const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+if (!reducedMotion && 'IntersectionObserver' in window) {
+  const staggerGroups = ['.path li', '.numbers p', '.facts li', '.quote-card', '.faq details'];
+  staggerGroups.forEach((selector) => {
+    document.querySelectorAll<HTMLElement>(selector).forEach((el, idx) => {
+      el.setAttribute('data-reveal', String(Math.min(idx, 5)));
+    });
+  });
+
+  const singleReveals = ['.split .copy', '.split .shot', '.dark .copy', '.dark .shot'];
+  singleReveals.forEach((selector) => {
+    document.querySelectorAll<HTMLElement>(selector).forEach((el) => {
+      if (!el.hasAttribute('data-reveal')) el.setAttribute('data-reveal', '0');
+    });
+  });
+
+  const targets = Array.from(document.querySelectorAll<HTMLElement>('[data-reveal]'));
+  const vh = window.innerHeight || 800;
+  targets.forEach((el) => {
+    if (el.getBoundingClientRect().top < vh * 0.95) {
+      el.classList.add('is-visible');
+    }
+  });
+
+  document.documentElement.classList.add('js-reveal');
+
+  const observer = new IntersectionObserver(
+    (entries) => {
+      for (const entry of entries) {
+        if (entry.isIntersecting) {
+          entry.target.classList.add('is-visible');
+          observer.unobserve(entry.target);
+        }
+      }
+    },
+    { threshold: 0.12 },
+  );
+
+  targets.forEach((el) => {
+    if (!el.classList.contains('is-visible')) observer.observe(el);
+  });
+}

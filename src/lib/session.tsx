@@ -25,6 +25,8 @@ interface SessionContextValue {
 
 const SessionContext = createContext<SessionContextValue | null>(null);
 
+// Client-side UX convenience timers; server-side session timebox (12h) and
+// inactivity timeout (8h) are enforced via Supabase Pro Auth settings (see DEPLOY.md).
 const STUDENT_MAX_MS = 12 * 60 * 60 * 1000;
 const STAFF_IDLE_MS = 8 * 60 * 60 * 1000;
 const LOGIN_AT_KEY = 'xeio_login_at';
@@ -67,7 +69,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     try {
       const { data: prof, error: profErr } = await supabase
         .from('profiles')
-        .select('*')
+        .select('id, institution_id, email, full_name, role, roles, school_id, department_id, hod_department_id, dean_school_id, roll_no, active, plan_override, calendar_token, created_at')
         .eq('id', nextSession.user.id)
         .maybeSingle<Profile>();
 

@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { Banner, ErrorNote, Loading, PageHead } from '../../../components/ui';
+import { Banner, Card, Chip, ErrorNote, Loading, PageHead } from '../../../components/ui';
+import { formatDateTimeIst } from '../../../lib/format';
 import { useLoad } from '../../../lib/hooks';
 import { useSession } from '../../../lib/session';
 import { fetchAll, rpc, supabase } from '../../../lib/supabase';
@@ -55,6 +56,15 @@ type CourseProgrammeRow = {
   programme: string;
 };
 
+type WhatsAppHealthRow = {
+  provider: string;
+  status: 'healthy' | 'degraded';
+  consecutive_failures: number;
+  last_ok_at: string | null;
+  last_error_at: string | null;
+  last_reason: string | null;
+};
+
 export function AdminConsole() {
   const { profile, signOut } = useSession();
   const [params, setParams] = useSearchParams();
@@ -63,7 +73,7 @@ export function AdminConsole() {
   const [notice, setNotice] = useState<{ text: string; ok: boolean } | null>(null);
 
   const { data, loading, error, reload } = useLoad(async () => {
-    const [institutions, schools, departments, profiles, invites, plans, requests, credits, audit, courses] =
+    const [institutions, schools, departments, profiles, invites, plans, requests, credits, audit, courses, whatsappHealth] =
       await Promise.all([
         fetchAll<Institution>((from, to) =>
           supabase.from('institutions').select('*').order('name').range(from, to),
@@ -75,7 +85,11 @@ export function AdminConsole() {
           supabase.from('departments').select('*').order('name').range(from, to),
         ),
         fetchAll<Profile>((from, to) =>
-          supabase.from('profiles').select('*').order('full_name').range(from, to),
+          supabase
+            .from('profiles')
+            .select('id, institution_id, email, full_name, role, roles, school_id, department_id, hod_department_id, dean_school_id, roll_no, active, plan_override, calendar_token, created_at')
+            .order('full_name')
+            .range(from, to),
         ),
         fetchAll<Invite>((from, to) =>
           supabase.from('invites').select('*').order('created_at', { ascending: false }).range(from, to),
@@ -100,6 +114,17 @@ export function AdminConsole() {
         fetchAll<CourseProgrammeRow>((from, to) =>
           supabase.from('courses').select('id, institution_id, department_id, programme').range(from, to),
         ).catch(() => [] as CourseProgrammeRow[]),
+        (async (): Promise<WhatsAppHealthRow[]> => {
+          try {
+            const r = await supabase
+              .from('whatsapp_health')
+              .select('provider, status, consecutive_failures, last_ok_at, last_error_at, last_reason')
+              .order('provider');
+            return r.error ? [] : ((r.data ?? []) as WhatsAppHealthRow[]);
+          } catch {
+            return [];
+          }
+        })(),
       ]);
 
     return {
@@ -113,6 +138,7 @@ export function AdminConsole() {
       credits: credits ?? [],
       audit: audit ?? [],
       courses,
+      whatsappHealth,
     };
   }, []);
 
@@ -152,6 +178,28 @@ export function AdminConsole() {
       {notice ? <Banner tone={notice.ok ? 'ok' : 'err'}>{notice.text}</Banner> : null}
       {error ? <ErrorNote message={error} /> : null}
       {loading && !data ? <Loading /> : null}
+
+      {data && data.whatsappHealth.length > 0 ? (
+        <Card title="WhatsApp gateway health">
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 16 }}>
+            {data.whatsappHealth.map((w) => (
+              <div
+                key={w.provider}
+                style={{ display: 'flex', alignItems: 'center', gap: 10, fontSize: 13 }}
+              >
+                <strong className="mono">{w.provider}</strong>
+                <Chip tone={w.status === 'healthy' ? 'good' : 'bad'}>{w.status}</Chip>
+                <span style={{ color: 'var(--muted)' }}>
+                  Last OK: {w.last_ok_at ? formatDateTimeIst(w.last_ok_at) : '—'}
+                </span>
+                {w.last_reason && w.last_reason !== 'ok' ? (
+                  <span style={{ color: 'var(--muted)' }}>Last failure: {w.last_reason}</span>
+                ) : null}
+              </div>
+            ))}
+          </div>
+        </Card>
+      ) : null}
 
       {data && profile ? (
         <>

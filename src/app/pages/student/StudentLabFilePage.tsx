@@ -1,14 +1,21 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+import { useQuery } from '@tanstack/react-query';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
-import { Card, Chip, Empty, ErrorNote, Loading } from '../../../components/ui';
+import { Card, Chip, Empty, ErrorNote, ErrorState, Loading, Skeleton } from '../../../components/ui';
 import { DigitalReportFooter } from '../../../components/DigitalReportFooter';
 import { loadCourseData, computeReport, type ComputedStudentReportRow } from '../../../lib/api/report';
 import { errorMessage } from '../../../lib/errors';
 import { formatDateIst, formatDateTimeIst, formatTimeIst } from '../../../lib/format';
 import { useLoad } from '../../../lib/hooks';
-import { qrSvgData, verificationCode } from '../../../lib/logic/qr';
+import {
+  generateVerificationToken,
+  qrSvgData,
+  sha256HexClient,
+  verificationCode,
+} from '../../../lib/logic/qr';
+import { studentQueryKeys } from '../../../lib/queryClient';
 import { useSession } from '../../../lib/session';
-import { fetchAll, supabase } from '../../../lib/supabase';
+import { fetchAll, rpc, supabase } from '../../../lib/supabase';
 import type { Course, Department, Enrollment, Profile, School } from '../../../lib/types';
 import { StudentShell } from './StudentShell';
 
@@ -31,12 +38,36 @@ function LabFileDocument({
   backLabel?: string;
 }) {
   const [openProgramKeys, setOpenProgramKeys] = useState<Set<string>>(() => new Set());
+  const [verifToken, setVerifToken] = useState<string>('');
+  const [revokeMsg, setRevokeMsg] = useState<string | null>(null);
   const { course, row } = meta;
   const generatedAt = formatDateTimeIst(new Date().toISOString());
   const roll = row.student.roll_no ?? '—';
   const verifyId = verificationCode(course.code, row.student.roll_no ?? '', row.student.id);
   const siteBase = (import.meta.env.VITE_SITE_URL || window.location.origin).replace(/\/+$/, '');
-  const verifyUrl = `${siteBase}/app/verify/${course.id}/${row.student.id}`;
+
+  useEffect(() => {
+    let cancelled = false;
+    const tok = generateVerificationToken();
+    void (async () => {
+      try {
+        const tokenHash = await sha256HexClient(tok);
+        await rpc('issue_lab_file_verification', {
+          p_course_id: course.id,
+          p_student_id: row.student.id,
+          p_token_hash: tokenHash,
+        });
+        if (!cancelled) setVerifToken(tok);
+      } catch {
+        if (!cancelled) setVerifToken('');
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [course.id, row.student.id]);
+
+  const verifyUrl = verifToken ? `${siteBase}/app/verify?t=${encodeURIComponent(verifToken)}` : `${siteBase}/app/verify`;
   const qr = qrSvgData(verifyUrl);
 
   const allProgramKeys = row.programs
@@ -72,43 +103,41 @@ function LabFileDocument({
     { name: `Viva (${r.viva} per session)`, earned: row.rubricTotals.viva, max: row.sessions.filter((s) => s.conducted).length * r.viva },
   ];
 
-  const pageBoxStyle = {
-    maxWidth: 780,
-    width: '100%',
-    margin: '0 auto',
-    background: '#FFFFFF',
-    border: '1px solid var(--border)',
-    borderRadius: 6,
-    padding: '44px 42px',
-  } as const;
-
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
-      <div
-        className="no-print"
-        style={{
-          maxWidth: 780,
-          width: '100%',
-          margin: '0 auto',
-          display: 'flex',
-          flexWrap: 'wrap',
-          justifyContent: 'space-between',
-          alignItems: 'center',
-          gap: 10,
-        }}
-      >
+    <div className="st-stack-lg">
+      <div className="no-print st-labfile-toolbar">
         <div>
-          <h1 style={{ fontSize: 22, fontWeight: 600 }}>Lab file · {course.code}</h1>
-          <div style={{ fontSize: 12, color: 'var(--muted)' }}>
+          <h1 className="st-labfile-h1">Lab file · {course.code}</h1>
+          <div className="st-muted-sm">
             As of today. The final file is issued after the last working day and is needed to appear for the final practical.
           </div>
         </div>
 
-        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+        <div className="st-row-wrap">
           {backLink ? (
             <Link className="btn field-sm" to={backLink}>
               {backLabel ?? 'Back'}
             </Link>
+          ) : null}
+          {backLink ? (
+            <button
+              type="button"
+              className="btn field-sm"
+              onClick={async () => {
+                setRevokeMsg(null);
+                try {
+                  await rpc('revoke_lab_file_verifications', {
+                    p_course_id: course.id,
+                    p_student_id: row.student.id,
+                  });
+                  setRevokeMsg('Previous verification QR links revoked.');
+                } catch (err) {
+                  setRevokeMsg(errorMessage(err));
+                }
+              }}
+            >
+              Revoke QR links
+            </button>
           ) : null}
           <button type="button" className="btn field-sm" onClick={toggleAll}>
             {allOpen ? 'Hide all code' : 'Show all code'}
@@ -118,81 +147,53 @@ function LabFileDocument({
           </button>
         </div>
       </div>
+      {revokeMsg ? (
+        <div className="no-print st-labfile-toolbar st-muted-sm" role="status">
+          {revokeMsg}
+        </div>
+      ) : null}
 
       {/* Page 1: Title page */}
-      <section
-        className="lab-file-page"
-        aria-label="Title page"
-        style={{
-          ...pageBoxStyle,
-          minHeight: 760,
-          display: 'flex',
-          flexDirection: 'column',
-          alignItems: 'center',
-          textAlign: 'center',
-          gap: 14,
-          fontFamily: "'IBM Plex Serif', Georgia, serif",
-        }}
-      >
-        <div
-          style={{
-            fontSize: 13,
-            letterSpacing: 2,
-            textTransform: 'uppercase',
-            color: 'var(--muted)',
-            fontFamily: 'var(--font-sans)',
-          }}
-        >
-          {meta.institutionName}
-        </div>
-        <div style={{ fontSize: 15 }}>
+      <section className="lab-file-page st-labfile-page st-labfile-titlepage" aria-label="Title page">
+        <div className="st-labfile-inst">{meta.institutionName}</div>
+        <div className="st-labfile-dept">
           {meta.schoolName}
           <br />
           Department of {meta.departmentName}
         </div>
 
-        <div style={{ marginTop: 48, fontSize: 32, fontWeight: 600 }}>Laboratory Record</div>
-        <div style={{ fontSize: 20 }}>
+        <div className="st-labfile-rec-title">Laboratory Record</div>
+        <div className="st-labfile-course">
           {course.code} · {course.title}
         </div>
-        <div style={{ fontSize: 14, color: 'var(--muted)' }}>
+        <div className="st-labfile-ltpc">
           L-T-P-C {course.ltpc} · Semester {course.semester} · Academic year {course.academic_year}
         </div>
 
-        <table
-          style={{
-            marginTop: 40,
-            borderCollapse: 'collapse',
-            fontSize: 15,
-            textAlign: 'left',
-            fontFamily: 'var(--font-sans)',
-            width: '100%',
-            maxWidth: 460,
-          }}
-        >
+        <table className="st-labfile-meta-table">
           <tbody>
             <tr>
-              <td style={{ padding: '8px 20px 8px 0', color: 'var(--muted)', borderBottom: 0 }}>Name</td>
-              <td style={{ padding: '8px 0', borderBottom: '1px solid #D6D3C9' }}>{row.student.full_name}</td>
+              <td className="st-labfile-meta-k">Name</td>
+              <td className="st-labfile-meta-v">{row.student.full_name}</td>
             </tr>
             <tr>
-              <td style={{ padding: '8px 20px 8px 0', color: 'var(--muted)', borderBottom: 0 }}>Roll number</td>
-              <td className="mono" style={{ padding: '8px 0', borderBottom: '1px solid #D6D3C9' }}>{roll}</td>
+              <td className="st-labfile-meta-k">Roll number</td>
+              <td className="mono st-labfile-meta-v">{roll}</td>
             </tr>
             <tr>
-              <td style={{ padding: '8px 20px 8px 0', color: 'var(--muted)', borderBottom: 0 }}>Class and batch</td>
-              <td style={{ padding: '8px 0', borderBottom: '1px solid #D6D3C9' }}>
+              <td className="st-labfile-meta-k">Class and batch</td>
+              <td className="st-labfile-meta-v">
                 {course.section} · {row.batch?.name ?? 'Batch'}
               </td>
             </tr>
             <tr>
-              <td style={{ padding: '8px 20px 8px 0', color: 'var(--muted)', borderBottom: 0 }}>Faculty in-charge</td>
-              <td style={{ padding: '8px 0', borderBottom: '1px solid #D6D3C9' }}>{meta.facultyName}</td>
+              <td className="st-labfile-meta-k">Faculty in-charge</td>
+              <td className="st-labfile-meta-v">{meta.facultyName}</td>
             </tr>
           </tbody>
         </table>
 
-        <div style={{ marginTop: 'auto', width: '100%', fontFamily: 'var(--font-sans)' }}>
+        <div className="st-mt-auto st-full-w" style={{ fontFamily: 'var(--font-sans)' }}>
           <DigitalReportFooter
             facultyName={meta.facultyName}
             timestamp={generatedAt}
@@ -203,44 +204,14 @@ function LabFileDocument({
       </section>
 
       {/* Page 2: Declaration */}
-      <section
-        className="lab-file-page"
-        aria-label="Declaration"
-        style={{
-          ...pageBoxStyle,
-          minHeight: 720,
-          display: 'flex',
-          flexDirection: 'column',
-          gap: 18,
-        }}
-      >
-        <div
-          style={{
-            fontFamily: "'IBM Plex Serif', Georgia, serif",
-            fontSize: 24,
-            fontWeight: 600,
-            textAlign: 'center',
-          }}
-        >
-          Declaration
-        </div>
-        <p style={{ fontFamily: "'IBM Plex Serif', Georgia, serif", fontSize: 15, lineHeight: 1.8 }}>
+      <section className="lab-file-page st-labfile-page st-labfile-decl-page" aria-label="Declaration">
+        <div className="st-labfile-decl-title">Declaration</div>
+        <p className="st-labfile-decl-body">
           I, {row.student.full_name} (roll number {roll}), declare that every program recorded in this laboratory record is my own original work, written by me during the scheduled lab sessions. I have not copied code from other students or other sources, have not used AI tools to generate the code, and have not been involved in any act of indiscipline during the course. I submit this record for my appearance in the final laboratory practical examination of {course.code} {course.title}.
         </p>
 
-        <div
-          style={{
-            display: 'flex',
-            flexWrap: 'wrap',
-            gap: 24,
-            alignItems: 'center',
-            justifyContent: 'space-between',
-            padding: 20,
-            border: '1px solid var(--ink)',
-            borderRadius: 4,
-          }}
-        >
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+        <div className="st-labfile-cert-box">
+          <div className="st-stack-sm">
             <div>
               <div style={{ fontSize: 11, color: 'var(--muted)', textTransform: 'uppercase' }}>Internal marks</div>
               <div className="mono" style={{ fontSize: 34, fontWeight: 600 }}>
@@ -251,11 +222,11 @@ function LabFileDocument({
               <div style={{ fontSize: 11, color: 'var(--muted)', textTransform: 'uppercase' }}>Attendance</div>
               <div className="mono" style={{ fontSize: 22 }}>{row.attendancePct}%</div>
             </div>
-            <div className="mono" style={{ fontSize: 11, color: 'var(--muted)' }}>
+            <div className="mono st-muted-sm" >
               Verification code {verifyId}
             </div>
             <div className="no-print">
-              <Link to={`/verify/${course.id}/${row.student.id}`} style={{ fontSize: 12 }}>
+              <Link to={`/verify/${course.id}/${row.student.id}`} className="st-text-12">
                 Open verification link
               </Link>
             </div>
@@ -273,7 +244,7 @@ function LabFileDocument({
               <rect width={qr.size} height={qr.size} fill="#FFFFFF" />
               <path d={qr.path} fill="#141413" />
             </svg>
-            <div style={{ fontSize: 11, color: 'var(--muted)' }}>Scan to verify on XeIO</div>
+            <div className="st-muted-sm">Scan to verify on XeIO</div>
           </div>
         </div>
 
@@ -288,52 +259,34 @@ function LabFileDocument({
       </section>
 
       {/* Page 3: Index */}
-      <section
-        className="lab-file-page"
-        aria-label="Index"
-        style={{
-          ...pageBoxStyle,
-          display: 'flex',
-          flexDirection: 'column',
-          gap: 14,
-        }}
-      >
-        <div
-          style={{
-            fontFamily: "'IBM Plex Serif', Georgia, serif",
-            fontSize: 22,
-            fontWeight: 600,
-            textAlign: 'center',
-          }}
-        >
-          Index
-        </div>
+      <section className="lab-file-page st-labfile-page st-stack-md" aria-label="Index">
+        <div className="st-labfile-section-title">Index</div>
 
-        <div style={{ overflowX: 'auto' }}>
-          <table style={{ fontSize: 12 }}>
+        <div className="st-overflow-x">
+          <table className="responsive-table st-text-12" >
             <thead>
               <tr>
                 <th>#</th>
                 <th>Title</th>
                 <th>Scheduled</th>
                 <th>Status</th>
-                <th style={{ textAlign: 'right' }}>Att</th>
-                <th style={{ textAlign: 'right' }}>Pre</th>
-                <th style={{ textAlign: 'right' }}>Post</th>
-                <th style={{ textAlign: 'right' }}>Vis</th>
-                <th style={{ textAlign: 'right' }}>Hid</th>
-                <th style={{ textAlign: 'right' }}>Viva</th>
+                <th className="st-num">Att</th>
+                <th className="st-num">Pre</th>
+                <th className="st-num">Post</th>
+                <th className="st-num">Vis</th>
+                <th className="st-num">Hid</th>
+                <th className="st-num">Viva</th>
               </tr>
             </thead>
             <tbody>
               {row.sessions.map((s) => (
                 <tr key={s.session.id}>
-                  <td className="mono">{s.session.n}</td>
-                  <td>{s.session.topic}</td>
-                  <td className="mono" style={{ fontSize: 11, whiteSpace: 'nowrap' }}>
+                  <td data-label="#" className="mono">{s.session.n}</td>
+                  <td data-label="Title">{s.session.topic}</td>
+                  <td data-label="Scheduled" className="mono st-text-12" >
                     {s.session.scheduled_date ? formatDateIst(s.session.scheduled_date) : '—'}
                   </td>
-                  <td>
+                  <td data-label="Status">
                     <Chip
                       tone={
                         !s.conducted
@@ -354,37 +307,37 @@ function LabFileDocument({
                             : 'Submitted'}
                     </Chip>
                   </td>
-                  <td className="mono" style={{ textAlign: 'right' }}>{s.conducted ? s.breakdown.att : '—'}</td>
-                  <td className="mono" style={{ textAlign: 'right' }}>{s.conducted ? s.breakdown.pre : '—'}</td>
-                  <td className="mono" style={{ textAlign: 'right' }}>{s.conducted ? s.breakdown.post : '—'}</td>
-                  <td className="mono" style={{ textAlign: 'right' }}>{s.conducted ? s.breakdown.vis : '—'}</td>
-                  <td className="mono" style={{ textAlign: 'right' }}>{s.conducted ? s.breakdown.hid : '—'}</td>
-                  <td className="mono" style={{ textAlign: 'right' }}>{s.conducted ? s.breakdown.viva : '—'}</td>
+                  <td data-label="Att" className="mono st-num" >{s.conducted ? s.breakdown.att : '—'}</td>
+                  <td data-label="Pre" className="mono st-num" >{s.conducted ? s.breakdown.pre : '—'}</td>
+                  <td data-label="Post" className="mono st-num" >{s.conducted ? s.breakdown.post : '—'}</td>
+                  <td data-label="Vis" className="mono st-num" >{s.conducted ? s.breakdown.vis : '—'}</td>
+                  <td data-label="Hid" className="mono st-num" >{s.conducted ? s.breakdown.hid : '—'}</td>
+                  <td data-label="Viva" className="mono st-num" >{s.conducted ? s.breakdown.viva : '—'}</td>
                 </tr>
               ))}
             </tbody>
           </table>
         </div>
 
-        <table style={{ fontSize: 13 }}>
+        <table className="responsive-table st-text-13" >
           <thead>
             <tr>
               <th>Rubric component</th>
-              <th style={{ textAlign: 'right' }}>Earned / Out of</th>
+              <th className="st-num">Earned / Out of</th>
             </tr>
           </thead>
           <tbody>
             {rubricComponents.map((rb) => (
               <tr key={rb.name}>
-                <td>{rb.name}</td>
-                <td className="mono" style={{ textAlign: 'right' }}>
+                <td data-label="Rubric component">{rb.name}</td>
+                <td data-label="Earned / Out of" className="mono st-num" >
                   {rb.earned} / {rb.max}
                 </td>
               </tr>
             ))}
-            <tr style={{ fontWeight: 600 }}>
-              <td>Total (scaled from {row.rubricTotals.total} / {row.rubricTotals.outOf})</td>
-              <td className="mono" style={{ textAlign: 'right' }}>
+            <tr className="st-bold">
+              <td data-label="Summary">Total (scaled from {row.rubricTotals.total} / {row.rubricTotals.outOf})</td>
+              <td data-label="Internal / 100" className="mono st-num" >
                 {row.internalPct} / 100
               </td>
             </tr>
@@ -402,39 +355,21 @@ function LabFileDocument({
       </section>
 
       {/* Page 4: Record of submitted programs */}
-      <section
-        className="lab-file-page"
-        aria-label="Record of submitted programs"
-        style={{
-          ...pageBoxStyle,
-          display: 'flex',
-          flexDirection: 'column',
-          gap: 12,
-        }}
-      >
-        <div
-          style={{
-            fontFamily: "'IBM Plex Serif', Georgia, serif",
-            fontSize: 22,
-            fontWeight: 600,
-            textAlign: 'center',
-          }}
-        >
-          Record of submitted programs
-        </div>
-        <div style={{ fontSize: 12, color: 'var(--muted)', textAlign: 'center' }}>
+      <section className="lab-file-page st-labfile-page st-stack-sm" aria-label="Record of submitted programs">
+        <div className="st-labfile-section-title">Record of submitted programs</div>
+        <div className="st-labfile-subnote">
           Final submission for each question. Hidden test cases are shown as passed or pending only.
         </div>
 
-        <div style={{ overflowX: 'auto' }}>
-          <table style={{ fontSize: 12 }}>
+        <div className="st-overflow-x">
+          <table className="st-text-12">
             <thead>
               <tr>
                 <th>Session</th>
                 <th>Program</th>
                 <th>Submitted</th>
-                <th style={{ textAlign: 'right' }}>Visible</th>
-                <th style={{ textAlign: 'right' }}>Hidden</th>
+                <th className="st-num">Visible</th>
+                <th className="st-num">Hidden</th>
                 <th>Status</th>
                 <th className="no-print" />
               </tr>
@@ -478,10 +413,10 @@ function LabFileDocument({
                       <td className="mono" style={{ fontSize: 11, whiteSpace: 'nowrap' }}>
                         {sub ? `${formatTimeIst(sub.created_at)} · ${sub.lang}` : '—'}
                       </td>
-                      <td className="mono" style={{ textAlign: 'right' }}>
+                      <td className="mono st-num" >
                         {sub ? `${sub.visible_passed}/${sub.visible_total}` : '—'}
                       </td>
-                      <td className="mono" style={{ textAlign: 'right' }}>
+                      <td className="mono st-num" >
                         {sub ? `${sub.hidden_passed}/${sub.hidden_total}` : '—'}
                       </td>
                       <td>
@@ -489,7 +424,7 @@ function LabFileDocument({
                           {passedAll ? 'Passed' : sub ? 'Pending' : 'None'}
                         </Chip>
                       </td>
-                      <td className="no-print" style={{ textAlign: 'right' }}>
+                      <td className="no-print st-num" >
                         {sub?.code ? (
                           <button type="button" className="btn field-sm" onClick={() => toggleOne(k)}>
                             {open ? 'Hide code' : 'Show code'}
@@ -542,30 +477,40 @@ export function StudentLabFilePage() {
   const { profile } = useSession();
   const [searchParams, setSearchParams] = useSearchParams();
   const requestedCourseId = searchParams.get('course') ?? '';
+  const uid = profile?.id ?? '';
 
-  const { data, loading, error } = useLoad(async () => {
-    const uid = profile?.id ?? '';
-    const enrollments = await fetchAll<Enrollment>((from, to) =>
-      supabase.from('enrollments').select('*').eq('student_id', uid).range(from, to),
-    );
-    const courseIds = Array.from(new Set(enrollments.map((e) => e.course_id)));
-    if (courseIds.length === 0) {
-      return { courses: [] as Course[], meta: null as LabFileMeta | null };
-    }
-    const courses = await fetchAll<Course>((from, to) =>
-      supabase.from('courses').select('*').in('id', courseIds).range(from, to),
-    );
-    const targetId =
-      courses.find((c) => c.id === requestedCourseId)?.id ?? courses[0]?.id ?? '';
-    if (!targetId) return { courses, meta: null as LabFileMeta | null };
-    const meta = await fetchMetaForStudent(targetId, uid);
-    return { courses, meta };
-  }, [profile?.id, requestedCourseId]);
+  const {
+    data,
+    isLoading: loading,
+    error: queryError,
+    refetch,
+  } = useQuery({
+    queryKey: studentQueryKeys.labFile(uid, requestedCourseId),
+    enabled: Boolean(uid),
+    queryFn: async () => {
+      const enrollments = await fetchAll<Enrollment>((from, to) =>
+        supabase.from('enrollments').select('*').eq('student_id', uid).range(from, to),
+      );
+      const courseIds = Array.from(new Set(enrollments.map((e) => e.course_id)));
+      if (courseIds.length === 0) {
+        return { courses: [] as Course[], meta: null as LabFileMeta | null };
+      }
+      const courses = await fetchAll<Course>((from, to) =>
+        supabase.from('courses').select('*').in('id', courseIds).range(from, to),
+      );
+      const targetId =
+        courses.find((c) => c.id === requestedCourseId)?.id ?? courses[0]?.id ?? '';
+      if (!targetId) return { courses, meta: null as LabFileMeta | null };
+      const meta = await fetchMetaForStudent(targetId, uid);
+      return { courses, meta };
+    },
+  });
+  const error = queryError ? errorMessage(queryError) : null;
 
   return (
     <StudentShell activeTab="file">
-      {loading && !data ? <Loading label="Building your lab file…" /> : null}
-      {error ? <ErrorNote message={error} /> : null}
+      {loading && !data ? <Skeleton variant="table" rows={5} label="Building your lab file…" /> : null}
+      {error ? <ErrorState message={error} onRetry={() => void refetch()} /> : null}
       {data && !data.meta ? (
         <Empty title="No courses enrolled yet" body="Join a course using your batch class code on Home." />
       ) : null}
@@ -603,7 +548,7 @@ export function FacultyStudentLabFilePage() {
   }, [courseId, studentId]);
 
   return (
-    <main style={{ minHeight: '100vh', padding: '24px 20px', background: 'var(--paper)' }}>
+    <main style={{ minHeight: '100dvh', padding: '24px 20px', background: 'var(--paper)' }}>
       {loading && !data ? <Loading label="Loading student lab file…" /> : null}
       {error ? <ErrorNote message={errorMessage(new Error(error))} /> : null}
       {data ? (

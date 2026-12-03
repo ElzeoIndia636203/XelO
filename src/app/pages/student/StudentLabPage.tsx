@@ -1,11 +1,12 @@
 import { useEffect, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
-import { ErrorNote, Loading } from '../../../components/ui';
+import { ErrorState, Skeleton } from '../../../components/ui';
 import { Workbench, type WorkbenchQuestion } from '../../../components/Workbench';
 import { todayIso } from '../../../lib/format';
 import { enterFullscreen, exitFullscreen } from '../../../lib/fullscreen';
 import { useLoad } from '../../../lib/hooks';
 import type { SupportedLang } from '../../../lib/logic/starters';
+import { queryClient, studentQueryKeys } from '../../../lib/queryClient';
 import { useSession } from '../../../lib/session';
 import { fetchAll, rpc, supabase } from '../../../lib/supabase';
 import { useTabLock } from '../../../lib/useTabLock';
@@ -202,16 +203,16 @@ export function StudentLabPage() {
 
   if (loading && !data) {
     return (
-      <main style={{ maxWidth: 640, margin: '64px auto', padding: '0 16px' }}>
-        <Loading label="Opening lab workspace…" />
+      <main className="st-main-narrow">
+        <Skeleton variant="card" rows={2} label="Opening lab workspace…" />
       </main>
     );
   }
 
   if (error || !data) {
     return (
-      <main style={{ maxWidth: 640, margin: '64px auto', padding: '0 16px' }}>
-        <ErrorNote message={error ?? 'No active lab session found.'} />
+      <main className="st-main-narrow">
+        <ErrorState message={error ?? 'No active lab session found.'} onRetry={reload} />
       </main>
     );
   }
@@ -289,7 +290,10 @@ export function StudentLabPage() {
             p_code: code,
           });
         }}
-        onRunCompleted={reload}
+        onRunCompleted={() => {
+          void queryClient.invalidateQueries({ queryKey: studentQueryKeys.all });
+          reload();
+        }}
         onOpenPostTest={() => navigate(`/student/test/${data.session.id}/post`)}
         onExit={() => {
           exitFullscreen();

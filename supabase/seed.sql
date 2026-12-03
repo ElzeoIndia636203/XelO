@@ -1,4 +1,5 @@
 -- Local development seed for Sanjivani University pilot
+-- DO NOT APPLY TO PRODUCTION: creates local demo accounts and the superadmin@elzeo.in invite.
 
 DO $$
 DECLARE

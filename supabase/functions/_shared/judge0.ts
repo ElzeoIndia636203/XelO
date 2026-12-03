@@ -5,6 +5,7 @@ import {
   type ExecutedTestOutcome,
   type TestCaseSpec,
 } from './judge.ts';
+import { fetchWithTimeout } from './http.ts';
 
 export const DEFAULT_LANG_IDS: Record<AllowedLang, number> = {
   c: 50,
@@ -17,8 +18,11 @@ export const DEFAULT_LANG_IDS: Record<AllowedLang, number> = {
 
 export const JUDGE0_LIMITS = {
   cpu_time_limit: 2,
+  wall_time_limit: 5,
   memory_limit: 262144, // 256 MB in KB
+  stack_limit: 65536, // 64 MB in KB
   max_file_size: 64, // 64 KB
+  max_processes_and_or_threads: 64,
   enable_network: false,
 } as const;
 
@@ -62,8 +66,11 @@ export interface Judge0SubmissionPayload {
   source_code: string;
   stdin: string;
   cpu_time_limit: number;
+  wall_time_limit: number;
   memory_limit: number;
+  stack_limit: number;
   max_file_size: number;
+  max_processes_and_or_threads: number;
   enable_network: boolean;
 }
 
@@ -81,8 +88,11 @@ export function buildSubmissionPayload(params: {
     source_code: toBase64(params.code),
     stdin: toBase64(params.stdin),
     cpu_time_limit: JUDGE0_LIMITS.cpu_time_limit,
+    wall_time_limit: JUDGE0_LIMITS.wall_time_limit,
     memory_limit: JUDGE0_LIMITS.memory_limit,
+    stack_limit: JUDGE0_LIMITS.stack_limit,
     max_file_size: JUDGE0_LIMITS.max_file_size,
+    max_processes_and_or_threads: JUDGE0_LIMITS.max_processes_and_or_threads,
     enable_network: JUDGE0_LIMITS.enable_network,
   };
 }
@@ -112,13 +122,51 @@ function mapStatus(statusId: number, matched: boolean): string {
   return matched ? 'accepted' : 'wrong_answer';
 }
 
+export interface Judge0CircuitState {
+  failures: number[];
+  openUntil: number;
+}
+
+const DEFAULT_CIRCUIT: Judge0CircuitState = {
+  failures: [],
+  openUntil: 0,
+};
+
+export function resetJudge0Circuit(circuit: Judge0CircuitState = DEFAULT_CIRCUIT) {
+  circuit.failures = [];
+  circuit.openUntil = 0;
+}
+
+function isCircuitOpen(circuit: Judge0CircuitState, nowMs: number): boolean {
+  return circuit.openUntil > nowMs;
+}
+
+function recordCircuitFailure(circuit: Judge0CircuitState, nowMs: number) {
+  circuit.failures = circuit.failures.filter((t) => nowMs - t <= 30_000);
+  circuit.failures.push(nowMs);
+  if (circuit.failures.length >= 5) {
+    circuit.openUntil = nowMs + 15_000;
+  }
+}
+
+function recordCircuitSuccess(circuit: Judge0CircuitState) {
+  circuit.failures = [];
+  circuit.openUntil = 0;
+}
+
 export async function runOnJudge0(
-  cfg: Judge0RunConfig,
+  cfg: Judge0RunConfig & { circuit?: Judge0CircuitState; maxRetries?: number; retryBaseMs?: number },
   lang: AllowedLang,
   code: string,
   testCase: TestCaseSpec,
 ): Promise<ExecutedTestOutcome> {
-  const fetcher = cfg.fetchFn ?? fetch;
+  const circuit = cfg.circuit ?? DEFAULT_CIRCUIT;
+  const nowMs = Date.now();
+  if (isCircuitOpen(circuit, nowMs)) {
+    throw new Error('judge_unavailable');
+  }
+
+  const fetcher = cfg.fetchFn ?? ((url: string | URL, init?: RequestInit) => fetchWithTimeout(url, init, 15_000));
   const endpoint = `${cfg.baseUrl.replace(/\/+$/, '')}/submissions?base64_encoded=true&wait=true`;
   const headers = new Headers({
     'content-type': 'application/json',
@@ -138,17 +186,47 @@ export async function runOnJudge0(
     langIds: cfg.langIds,
   });
 
-  const res = await fetcher(endpoint, {
-    method: 'POST',
-    headers,
-    body: JSON.stringify(payload),
-  });
+  const maxRetries = cfg.maxRetries ?? 2;
+  const retryBaseMs = cfg.retryBaseMs ?? 250;
+  let lastErr: unknown = null;
+  let data: Judge0ResponseJson | null = null;
 
-  if (!res.ok) {
-    throw new Error(`judge_http_${res.status}`);
+  for (let attempt = 0; attempt <= maxRetries; attempt += 1) {
+    try {
+      const res = await fetcher(endpoint, {
+        method: 'POST',
+        headers,
+        body: JSON.stringify(payload),
+      });
+
+      if (res.status === 429 || res.status >= 500) {
+        lastErr = new Error(`judge_http_${res.status}`);
+      } else if (!res.ok) {
+        throw new Error(`judge_http_${res.status}`);
+      } else {
+        data = (await res.json()) as Judge0ResponseJson;
+        recordCircuitSuccess(circuit);
+        break;
+      }
+    } catch (err) {
+      lastErr = err;
+      const msg = err instanceof Error ? err.message : '';
+      if (msg.startsWith('judge_http_4') && msg !== 'judge_http_429') {
+        throw err;
+      }
+    }
+
+    if (attempt < maxRetries) {
+      const jitter = Math.floor(Math.random() * 150);
+      const delayMs = retryBaseMs * Math.pow(2, attempt) + jitter;
+      await new Promise((r) => setTimeout(r, delayMs));
+    }
   }
 
-  const data = (await res.json()) as Judge0ResponseJson;
+  if (!data) {
+    recordCircuitFailure(circuit, Date.now());
+    throw lastErr instanceof Error ? lastErr : new Error('judge_unavailable');
+  }
   const stdout = fromBase64(data.stdout);
   const stderr = fromBase64(data.stderr);
   const compileOut = fromBase64(data.compile_output);
@@ -173,4 +251,32 @@ export async function runOnJudge0(
     memory_kb: memoryKb,
     compile_error: statusId === 6 ? compileOut || stderr || 'Compilation error' : undefined,
   };
+}
+
+export async function runCasesWithConcurrency(
+  cfg: Judge0RunConfig & { circuit?: Judge0CircuitState; maxRetries?: number; retryBaseMs?: number },
+  lang: AllowedLang,
+  code: string,
+  cases: TestCaseSpec[],
+  concurrency = 3,
+): Promise<ExecutedTestOutcome[]> {
+  if (cases.length === 0) return [];
+  const cap = Math.max(1, Math.min(concurrency, cases.length));
+  const results: ExecutedTestOutcome[] = new Array(cases.length);
+  let nextIdx = 0;
+
+  async function worker() {
+    while (true) {
+      const idx = nextIdx;
+      nextIdx += 1;
+      if (idx >= cases.length) break;
+      const tc = cases.at(idx);
+      if (!tc) break;
+      const outcome = await runOnJudge0(cfg, lang, code, tc);
+      results.splice(idx, 1, outcome);
+    }
+  }
+
+  await Promise.all(Array.from({ length: cap }, () => worker()));
+  return results;
 }

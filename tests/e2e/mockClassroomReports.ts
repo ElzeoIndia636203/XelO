@@ -637,6 +637,31 @@ export async function handlePhase5Rpc(
     return true;
   }
 
+  if (path.endsWith('/functions/v1/verify-lab-file')) {
+    const token = String(body.token ?? '');
+    const responses = new Map<string, Record<string, unknown>>([
+      [
+        'valid-token-uid-student-1',
+        {
+          found: true,
+          institution_name: ctx.instName,
+          course_code: 'CSL-101',
+          course_title: 'Programming in C Lab',
+          academic_year: '2026-27',
+          semester: 'IV',
+          student_name: 'Aarav P.',
+          internal_out_of_100: 98,
+          final_status: 'coe_accepted',
+          verification_code: 'XO-CSL101-2301001-ABCD',
+        },
+      ],
+      ['revoked-token', { found: false, reason: 'revoked' }],
+      ['expired-token', { found: false, reason: 'expired' }],
+    ]);
+    await fulfill(200, responses.get(token) ?? { found: false });
+    return true;
+  }
+
   if (path.endsWith('/rpc/verify_lab_file')) {
     const cid = String(body.p_course_id ?? '');
     const sid = String(body.p_student_id ?? '');

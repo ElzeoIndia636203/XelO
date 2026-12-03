@@ -1,8 +1,8 @@
-import { Link, useParams } from 'react-router-dom';
+import { Link, useParams, useSearchParams } from 'react-router-dom';
 import { Card, Chip, Elzeo, ErrorNote, Loading, PageHead, Wordmark } from '../../components/ui';
 import { errorMessage } from '../../lib/errors';
 import { useLoad } from '../../lib/hooks';
-import { rpc } from '../../lib/supabase';
+import { fn } from '../../lib/supabase';
 import type { VerifyLabFileResult } from '../../lib/types';
 
 const FINAL_STAGE_LABELS = new Map<string, string>([
@@ -15,14 +15,15 @@ const FINAL_STAGE_LABELS = new Map<string, string>([
 
 export function PublicVerifyPage() {
   const { courseId, studentId } = useParams<{ courseId: string; studentId: string }>();
+  const [searchParams] = useSearchParams();
+  const token = (searchParams.get('t') ?? '').trim();
+  const isLegacyUrl = !token && Boolean(courseId || studentId);
 
   const { data, loading, error } = useLoad(async () => {
-    if (!courseId || !studentId) throw new Error('not_found');
-    return rpc<VerifyLabFileResult>('verify_lab_file', {
-      p_course_id: courseId,
-      p_student_id: studentId,
-    });
-  }, [courseId, studentId]);
+    if (isLegacyUrl) return null;
+    if (!token) throw new Error('not_found');
+    return fn<VerifyLabFileResult>('verify-lab-file', { token });
+  }, [token, isLegacyUrl]);
 
   return (
     <div style={{ minHeight: '100vh', display: 'flex', flexDirection: 'column', background: 'var(--paper)' }}>
@@ -54,18 +55,38 @@ export function PublicVerifyPage() {
           lead="Official summary fetched directly from institutional database records."
         />
 
-        {loading && !data ? <Loading label="Verifying record…" /> : null}
-        {error ? <ErrorNote message={errorMessage(new Error(error))} /> : null}
-
-        {data && !data.found ? (
-          <Card title="Record not found">
-            <p style={{ fontSize: 13, color: 'var(--muted)', margin: 0 }}>
-              No active enrolment record matches this course and student link.
+        {isLegacyUrl ? (
+          <Card title="Outdated verification link">
+            <p style={{ fontSize: 13.5, color: 'var(--muted)', margin: 0 }}>
+              This link is outdated, ask the student to reprint the lab file.
             </p>
           </Card>
         ) : null}
 
-        {data && data.found ? (
+        {!isLegacyUrl && loading && !data ? <Loading label="Verifying record…" /> : null}
+        {!isLegacyUrl && error ? <ErrorNote message={errorMessage(new Error(error))} /> : null}
+
+        {!isLegacyUrl && data && !data.found ? (
+          <Card
+            title={
+              data.reason === 'revoked'
+                ? 'Verification link revoked'
+                : data.reason === 'expired'
+                  ? 'Verification link expired'
+                  : 'Record not found'
+            }
+          >
+            <p style={{ fontSize: 13, color: 'var(--muted)', margin: 0 }}>
+              {data.reason === 'revoked'
+                ? 'This verification link has been revoked by faculty or administration.'
+                : data.reason === 'expired'
+                  ? 'This verification link has expired. Ask the student to reprint the lab file.'
+                  : 'No active enrolment record matches this verification link.'}
+            </p>
+          </Card>
+        ) : null}
+
+        {!isLegacyUrl && data && data.found ? (
           <Card
             title={`${data.course_code} · ${data.course_title}`}
             actions={<Chip tone="good">Verified record</Chip>}
@@ -80,10 +101,6 @@ export function PublicVerifyPage() {
                 <div style={{ fontWeight: 600 }}>{data.student_name}</div>
               </div>
               <div>
-                <div style={{ fontSize: 11, color: 'var(--muted)' }}>Roll number</div>
-                <div className="mono" style={{ fontWeight: 600 }}>{data.roll_no || '—'}</div>
-              </div>
-              <div>
                 <div style={{ fontSize: 11, color: 'var(--muted)' }}>Semester · Year</div>
                 <div>{data.semester} · {data.academic_year}</div>
               </div>
@@ -91,12 +108,6 @@ export function PublicVerifyPage() {
                 <div style={{ fontSize: 11, color: 'var(--muted)' }}>Internal marks</div>
                 <div className="mono" style={{ fontSize: 20, fontWeight: 600 }}>
                   {data.internal_out_of_100 ?? 0} / 100
-                </div>
-              </div>
-              <div>
-                <div style={{ fontSize: 11, color: 'var(--muted)' }}>Attendance</div>
-                <div className="mono" style={{ fontSize: 20, fontWeight: 600 }}>
-                  {data.attendance_pct ?? 0}%
                 </div>
               </div>
               <div>

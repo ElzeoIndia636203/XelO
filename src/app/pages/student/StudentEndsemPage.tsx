@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { Banner, Card, Empty, ErrorNote, Loading, PageHead } from '../../../components/ui';
+import { ExamDeviceGate } from '../../../components/ExamDeviceGate';
+import { Banner, Card, Empty, ErrorNote, ErrorState, PageHead, Skeleton } from '../../../components/ui';
 import { errorMessage } from '../../../lib/errors';
 import { isEligibleForEndsem, paperMarksBreakdown, type AssessmentRules } from '../../../lib/logic/endsem';
 import {
@@ -96,33 +97,31 @@ export function StudentEndsemPage() {
 
   const instantJoinCard = (
     <Card title="Join live test using code">
-      <p style={{ fontSize: 13, color: 'var(--muted)', marginBottom: 12 }}>
+      <p className="st-muted-md st-mb-12">
         Enter the 6-character test code shared by your faculty along with your PRN and full name. Faculty must approve your request before you can enter and appear in the report.
       </p>
       {instantErr && <ErrorNote message={instantErr} />}
       {instantNotice && <Banner tone="ok">{instantNotice}</Banner>}
-      <form onSubmit={joinInstantTest} style={{ display: 'flex', flexWrap: 'wrap', gap: 10, alignItems: 'flex-end' }}>
+      <form onSubmit={joinInstantTest} className="st-row-end">
         <label className="field-label">
           Test code
           <input
-            className="field mono"
+            className="field mono st-input-code"
             value={instantCode}
             onChange={(e) => setInstantCode(e.target.value.toUpperCase())}
             placeholder="e.g. K7P9M2"
-            style={{ width: 130 }}
           />
         </label>
         <label className="field-label">
           PRN
           <input
-            className="field mono"
+            className="field mono st-input-code"
             value={instantPrn}
             onChange={(e) => setInstantPrn(e.target.value)}
             placeholder="e.g. 2301044"
-            style={{ width: 160 }}
           />
         </label>
-        <label className="field-label" style={{ flex: '1 1 220px' }}>
+        <label className="field-label st-flex-1" >
           Full name
           <input
             className="field"
@@ -321,7 +320,16 @@ export function StudentEndsemPage() {
   if (loading) {
     return (
       <StudentShell activeTab="endsem">
-        <Loading label="Loading end-sem practical…" />
+        <Skeleton variant="card" rows={3} label="Loading end-sem practical…" />
+      </StudentShell>
+    );
+  }
+
+  if (err && !assessment) {
+    return (
+      <StudentShell activeTab="endsem">
+        <PageHead kicker="ASSESSMENT" title="Assessments" />
+        <ErrorState message={err} onRetry={() => void loadData()} />
       </StudentShell>
     );
   }
@@ -331,7 +339,7 @@ export function StudentEndsemPage() {
       <StudentShell activeTab="endsem">
         <PageHead kicker="ASSESSMENT" title="Assessments" />
         {instantJoinCard}
-        <div style={{ marginTop: 14 }}>
+        <div className="st-mt-8">
           <Empty title="No end-sem practical scheduled" body="Your batch end-sem assessment will appear here once scheduled by faculty." />
         </div>
       </StudentShell>
@@ -356,34 +364,34 @@ export function StudentEndsemPage() {
         />
         {err && <ErrorNote message={err} />}
         <Card title={`Total: ${total} / ${breakdown.total}`}>
-          <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13, marginBottom: 12 }}>
+          <table className="responsive-table st-table" >
             <thead>
-              <tr style={{ borderBottom: '1px solid var(--border)' }}>
-                <th style={{ textAlign: 'left', padding: '6px 8px' }}>Question</th>
-                <th style={{ textAlign: 'left', padding: '6px 8px' }}>Visible tests</th>
-                <th style={{ textAlign: 'left', padding: '6px 8px' }}>Hidden tests</th>
-                <th style={{ textAlign: 'left', padding: '6px 8px' }}>Marks</th>
+              <tr >
+                <th >Question</th>
+                <th >Visible tests</th>
+                <th >Hidden tests</th>
+                <th >Marks</th>
               </tr>
             </thead>
             <tbody>
               {paper.q_ids.map((qid, i) => {
                 const sub = subs.find((s) => s.question_id === qid);
                 return (
-                  <tr key={qid} style={{ borderBottom: '1px solid var(--border)' }}>
-                    <td style={{ padding: '6px 8px' }}>Question {i + 1}</td>
-                    <td style={{ padding: '6px 8px' }}>
+                  <tr key={qid} >
+                    <td data-label="Question" >Question {i + 1}</td>
+                    <td data-label="Visible tests" >
                       {sub ? `${sub.visible_passed}/${sub.visible_total}` : '0/2'}
                     </td>
-                    <td style={{ padding: '6px 8px' }}>
+                    <td data-label="Hidden tests" >
                       {sub ? `${sub.hidden_passed}/${sub.hidden_total}` : '0/3'}
                     </td>
-                    <td style={{ padding: '6px 8px' }}>{sub?.marks ?? 0}</td>
+                    <td data-label="Marks" >{sub?.marks ?? 0}</td>
                   </tr>
                 );
               })}
               <tr>
-                <td colSpan={3} style={{ padding: '6px 8px', fontWeight: 600 }}>Viva</td>
-                <td style={{ padding: '6px 8px', fontWeight: 600 }}>{vivaMarks}</td>
+                <td data-label="Component" colSpan={3} className="st-bold">Viva</td>
+                <td data-label="Marks" className="st-bold">{vivaMarks}</td>
               </tr>
             </tbody>
           </table>
@@ -406,27 +414,28 @@ export function StudentEndsemPage() {
     ];
     return (
       <StudentShell activeTab="endsem">
-        <PageHead
-          kicker="SECURE CHECK & WAITING ROOM"
-          title={`${course.code} · ${course.title}`}
-          lead="Complete all checks and wait for faculty activation. Polling every 5 s."
-        />
+        <ExamDeviceGate required>
+          <PageHead
+            kicker="SECURE CHECK & WAITING ROOM"
+            title={`${course.code} · ${course.title}`}
+            lead="Complete all checks and wait for faculty activation. Polling every 5 s."
+          />
         {err && <ErrorNote message={err} />}
         {checkMsg && <ErrorNote message={checkMsg} />}
-        <div style={{ display: 'grid', gridTemplateColumns: '1fr 320px', gap: 16 }}>
+        <div className="st-split-endsem">
           <Card title="Pre-exam checklist">
-            <ul style={{ listStyle: 'none', padding: 0, margin: '0 0 16px', display: 'flex', flexDirection: 'column', gap: 8 }}>
+            <ul className="st-list-plain">
               {checks.map((c) => (
-                <li key={c.label} style={{ fontSize: 13, display: 'flex', justifyContent: 'space-between' }}>
+                <li key={c.label} className="st-row-between st-text-13">
                   <span>{c.label}</span>
                   <strong style={{ color: c.ok ? '#16a34a' : 'var(--muted)' }}>{c.ok ? 'Pass' : 'Pending'}</strong>
                 </li>
               ))}
             </ul>
-            <p style={{ fontSize: 12, color: 'var(--muted)', marginBottom: 14 }}>
+            <p className="st-muted-sm st-mb-12">
               By starting, you consent to webcam, microphone, entire-screen sharing, and event snapshot capture during the exam. Three warnings flag your attempt for faculty review.
             </p>
-            <div style={{ display: 'flex', gap: 10 }}>
+            <div className="st-row">
               <button type="button" className="btn" onClick={runHardwareChecks}>
                 Run device & face check
               </button>
@@ -445,10 +454,11 @@ export function StudentEndsemPage() {
               ref={videoRef}
               muted
               playsInline
-              style={{ width: '100%', borderRadius: 6, background: '#0f172a', minHeight: 180 }}
+              className="st-video-preview"
             />
           </Card>
         </div>
+        </ExamDeviceGate>
       </StudentShell>
     );
   }
@@ -463,49 +473,49 @@ export function StudentEndsemPage() {
       />
       {err && <ErrorNote message={err} />}
       <Card title="Schedule & eligibility">
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 12, fontSize: 13, marginBottom: 16 }}>
+        <div className="st-grid-4">
           <div>
-            <div style={{ color: 'var(--muted)' }}>Date & time</div>
+            <div className="st-muted">Date & time</div>
             <strong>{assessment.scheduled_at ? new Date(assessment.scheduled_at).toLocaleString('en-IN') : 'TBA'}</strong>
           </div>
           <div>
-            <div style={{ color: 'var(--muted)' }}>Room</div>
+            <div className="st-muted">Room</div>
             <strong>{assessment.room || 'TBA'}</strong>
           </div>
           <div>
-            <div style={{ color: 'var(--muted)' }}>Duration</div>
+            <div className="st-muted">Duration</div>
             <strong>{assessment.rules.duration_min} min</strong>
           </div>
           <div>
-            <div style={{ color: 'var(--muted)' }}>Questions</div>
+            <div className="st-muted">Questions</div>
             <strong>{assessment.rules.questions_per_student}</strong>
           </div>
         </div>
 
-        <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13, marginBottom: 16 }}>
+        <table className="responsive-table st-table" >
           <thead>
-            <tr style={{ borderBottom: '1px solid var(--border)' }}>
-              <th style={{ textAlign: 'left', padding: '6px 8px' }}>Your attendance</th>
-              <th style={{ textAlign: 'left', padding: '6px 8px' }}>Institution minimum</th>
-              <th style={{ textAlign: 'left', padding: '6px 8px' }}>Eligibility</th>
-              <th style={{ textAlign: 'left', padding: '6px 8px' }}>Lab file</th>
+            <tr >
+              <th >Your attendance</th>
+              <th >Institution minimum</th>
+              <th >Eligibility</th>
+              <th >Lab file</th>
             </tr>
           </thead>
           <tbody>
             <tr>
-              <td style={{ padding: '6px 8px' }}>{attPct}%</td>
-              <td style={{ padding: '6px 8px' }}>{minAtt}%</td>
-              <td style={{ padding: '6px 8px', color: eligible ? '#16a34a' : '#dc2626', fontWeight: 600 }}>
+              <td data-label="Your attendance" >{attPct}%</td>
+              <td data-label="Institution minimum" >{minAtt}%</td>
+              <td data-label="Eligibility" style={{ padding: '6px 8px', color: eligible ? '#16a34a' : '#dc2626', fontWeight: 600 }}>
                 {eligible ? 'Eligible' : 'Below minimum'}
               </td>
-              <td style={{ padding: '6px 8px' }}>
+              <td data-label="Lab file" >
                 <Link to="/student/lab-file">Open lab file</Link>
               </td>
             </tr>
           </tbody>
         </table>
 
-        <div style={{ fontSize: 13, color: 'var(--muted)', marginBottom: 16 }}>
+        <div className="st-muted-md st-mb-12">
           Rules: {assessment.rules.questions_per_student} coding questions ({breakdown.perQuestion} marks each) + {breakdown.viva} viva = {breakdown.total} marks. Fullscreen, webcam, and entire-screen sharing are required.
         </div>
 

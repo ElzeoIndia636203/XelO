@@ -179,15 +179,17 @@ test('S2 student classroom hides answer keys, S5 printable lab file, and S6 unau
     finalStatus: 'coe_accepted',
     seedClassroomReports: true,
   });
-  await page.goto(`/app/verify/${SAMPLE_COURSE_ID}/uid-student-1`, { waitUntil: 'networkidle' });
+  await page.goto(`/app/verify?t=valid-token-uid-student-1`, { waitUntil: 'networkidle' });
   await expect(page.getByRole('heading', { level: 1 })).toContainText('Verified Laboratory Record');
   await expect(page.getByText('Verified record')).toBeVisible();
-  await expect(page.getByText('Aarav Patil')).toBeVisible();
-  await expect(page.getByText('2301001', { exact: true })).toBeVisible();
+  await expect(page.getByText('Aarav P.')).toBeVisible();
   await expect(page.getByText('98 / 100')).toBeVisible();
 
-  await page.goto(`/app/verify/${SAMPLE_COURSE_ID}/unknown-student`, { waitUntil: 'networkidle' });
+  await page.goto(`/app/verify?t=unknown-token-12345`, { waitUntil: 'networkidle' });
   await expect(page.getByText('Record not found')).toBeVisible();
+
+  await page.goto(`/app/verify/${SAMPLE_COURSE_ID}/uid-student-1`, { waitUntil: 'networkidle' });
+  await expect(page.getByText('This link is outdated, ask the student to reprint the lab file.')).toBeVisible();
 });
 
 test('F9a-F9d faculty reports: 14-section course file, internal report, student lab files ZIP, and final marks', async ({

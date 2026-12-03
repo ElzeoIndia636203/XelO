@@ -1,4 +1,10 @@
 import { useEffect, useRef } from 'react';
+import {
+  autocompletion,
+  closeBrackets,
+  closeBracketsKeymap,
+  completionKeymap,
+} from '@codemirror/autocomplete';
 import { cpp } from '@codemirror/lang-cpp';
 import { go } from '@codemirror/lang-go';
 import { java } from '@codemirror/lang-java';
@@ -91,18 +97,29 @@ export function CodeEditor({
   lang,
   value,
   readOnly = false,
+  lineWrapping = false,
+  fontSize = 13,
   onChange,
+  onEditorView,
+  onFocusChange,
 }: {
   lang: SupportedLang;
   value: string;
   readOnly?: boolean;
+  lineWrapping?: boolean;
+  fontSize?: number;
   onChange: (next: string) => void;
+  onEditorView?: (view: EditorView | null) => void;
+  onFocusChange?: (focused: boolean) => void;
 }) {
   const hostRef = useRef<HTMLDivElement>(null);
   const viewRef = useRef<EditorView | null>(null);
   const langComp = useRef(new Compartment());
   const readOnlyComp = useRef(new Compartment());
+  const wrapComp = useRef(new Compartment());
+  const fontComp = useRef(new Compartment());
   const onChangeRef = useRef(onChange);
+  const onFocusRef = useRef(onFocusChange);
   const tabArmedRef = useRef(false);
 
   useEffect(() => {
@@ -110,8 +127,17 @@ export function CodeEditor({
   }, [onChange]);
 
   useEffect(() => {
+    onFocusRef.current = onFocusChange;
+  }, [onFocusChange]);
+
+  useEffect(() => {
     const host = hostRef.current;
     if (!host) return;
+
+    const isTouch =
+      typeof window !== 'undefined' &&
+      typeof window.matchMedia === 'function' &&
+      window.matchMedia('(pointer: coarse)').matches;
 
     const escapeTabKeymap = keymap.of([
       {
@@ -124,14 +150,14 @@ export function CodeEditor({
       {
         key: 'Tab',
         run: (view) => {
-          if (tabArmedRef.current) {
+          if (isTouch || tabArmedRef.current) {
             tabArmedRef.current = false;
             return false;
           }
           return indentWithTab.run ? indentWithTab.run(view) : false;
         },
         shift: (view) => {
-          if (tabArmedRef.current) {
+          if (isTouch || tabArmedRef.current) {
             tabArmedRef.current = false;
             return false;
           }
@@ -146,13 +172,17 @@ export function CodeEditor({
         lineNumbers(),
         history(),
         bracketMatching(),
+        closeBrackets(),
         indentOnInput(),
+        autocompletion(),
         xeioDarkTheme,
         syntaxHighlighting(xeioHighlight),
         langComp.current.of(languageExtension(lang)),
         readOnlyComp.current.of(EditorState.readOnly.of(readOnly)),
+        wrapComp.current.of(lineWrapping ? EditorView.lineWrapping : []),
+        fontComp.current.of(EditorView.theme({ '&': { fontSize: `${fontSize}px` } })),
         escapeTabKeymap,
-        keymap.of([...defaultKeymap, ...historyKeymap]),
+        keymap.of([...closeBracketsKeymap, ...defaultKeymap, ...historyKeymap, ...completionKeymap]),
         EditorView.contentAttributes.of({ 'aria-label': 'Code editor' }),
         EditorView.domEventHandlers({
           keydown: (ev) => {
@@ -165,14 +195,19 @@ export function CodeEditor({
           if (update.docChanged) {
             onChangeRef.current(update.state.doc.toString());
           }
+          if (update.focusChanged) {
+            onFocusRef.current?.(update.view.hasFocus);
+          }
         }),
       ],
     });
 
     const view = new EditorView({ state, parent: host });
     viewRef.current = view;
+    onEditorView?.(view);
 
     return () => {
+      onEditorView?.(null);
       view.destroy();
       viewRef.current = null;
     };
@@ -206,6 +241,22 @@ export function CodeEditor({
       effects: readOnlyComp.current.reconfigure(EditorState.readOnly.of(readOnly)),
     });
   }, [readOnly]);
+
+  useEffect(() => {
+    const view = viewRef.current;
+    if (!view) return;
+    view.dispatch({
+      effects: wrapComp.current.reconfigure(lineWrapping ? EditorView.lineWrapping : []),
+    });
+  }, [lineWrapping]);
+
+  useEffect(() => {
+    const view = viewRef.current;
+    if (!view) return;
+    view.dispatch({
+      effects: fontComp.current.reconfigure(EditorView.theme({ '&': { fontSize: `${fontSize}px` } })),
+    });
+  }, [fontSize]);
 
   return (
     <div

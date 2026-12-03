@@ -11,6 +11,7 @@ export interface InAppOtpRow {
   purpose: string;
   context_label: string;
   display_code: string;
+  approval_match_code?: string | null;
   status: 'pending' | 'approved' | 'expired' | 'locked';
   attempts: number;
   expires_at: string;
@@ -39,6 +40,7 @@ export function AlertsAndOtpModal({
   const [phone, setPhone] = useState(profile?.phone ?? '');
   const [whatsappOptIn, setWhatsappOptIn] = useState(Boolean(profile?.whatsapp_opt_in));
   const [pendingOtps, setPendingOtps] = useState<InAppOtpRow[]>([]);
+  const [matchInputs, setMatchInputs] = useState<Record<string, string>>({});
   const [pushStatus, setPushStatus] = useState<'default' | 'granted' | 'denied' | 'unsupported'>(() => {
     if (typeof window === 'undefined' || !('Notification' in window)) return 'unsupported';
     return window.Notification.permission;
@@ -59,6 +61,13 @@ export function AlertsAndOtpModal({
   useEffect(() => {
     if (!open || !profile?.id) return;
     let alive = true;
+    void rpc<{ phone: string | null; whatsapp_opt_in: boolean }>('get_my_contact_preferences', {})
+      .then((prefs) => {
+        if (!alive || !prefs) return;
+        setPhone(prefs.phone ?? '');
+        setWhatsappOptIn(Boolean(prefs.whatsapp_opt_in));
+      })
+      .catch(() => {});
     void rpc<InAppOtpRow[]>('list_my_pending_otps', {})
       .then((rows) => {
         if (alive) setPendingOtps(rows ?? []);
@@ -144,11 +153,12 @@ export function AlertsAndOtpModal({
     }
   }
 
-  async function handleApproveOtp(otpId: string) {
+  async function handleApproveOtp(otp: InAppOtpRow) {
     setBusy(true);
     setMsg(null);
     try {
-      await rpc('approve_in_app_otp', { p_otp_id: otpId });
+      const matchCode = otp.approval_match_code ? (matchInputs[otp.id] ?? '').trim() : null;
+      await rpc('approve_in_app_otp', { p_otp_id: otp.id, p_match_code: matchCode });
       await loadPendingOtps();
       setMsg({ text: 'Sign-in approved.', ok: true });
     } catch (err) {
@@ -192,21 +202,41 @@ export function AlertsAndOtpModal({
                   }}
                 >
                   <div>
-                    <div className="mono" style={{ fontSize: 20, fontWeight: 700, letterSpacing: 3 }}>
-                      {otp.display_code}
-                    </div>
+                    {otp.display_code ? (
+                      <div className="mono" style={{ fontSize: 20, fontWeight: 700, letterSpacing: 3 }}>
+                        {otp.display_code}
+                      </div>
+                    ) : null}
                     <div style={{ fontSize: 11.5, color: 'var(--muted)' }}>
-                      {otp.context_label || otp.purpose} · expires {formatDateTimeIst(otp.expires_at)}
+                      {otp.context_label || otp.purpose} · Req #{otp.id.slice(0, 8)} · {formatDateTimeIst(otp.created_at)} · expires {formatDateTimeIst(otp.expires_at)}
                     </div>
                   </div>
-                  <button
-                    type="button"
-                    className="btn btn-primary field-sm"
-                    disabled={busy}
-                    onClick={() => void handleApproveOtp(otp.id)}
-                  >
-                    1-tap approve
-                  </button>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                    {otp.approval_match_code ? (
+                      <input
+                        type="text"
+                        inputMode="numeric"
+                        maxLength={2}
+                        aria-label={`Confirmation number for request ${otp.id.slice(0, 8)}`}
+                        placeholder="2-digit #"
+                        className="field field-sm mono"
+                        style={{ width: 84 }}
+                        value={matchInputs[otp.id] ?? ''}
+                        disabled={busy}
+                        onChange={(e) =>
+                          setMatchInputs((prev) => ({ ...prev, [otp.id]: e.target.value }))
+                        }
+                      />
+                    ) : null}
+                    <button
+                      type="button"
+                      className="btn btn-primary field-sm"
+                      disabled={busy || (Boolean(otp.approval_match_code) && !(matchInputs[otp.id] ?? '').trim())}
+                      onClick={() => void handleApproveOtp(otp)}
+                    >
+                      Approve
+                    </button>
+                  </div>
                 </div>
               ))}
             </div>

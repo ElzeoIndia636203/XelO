@@ -13,6 +13,7 @@
     "test:db": "vitest run tests/db",
     "test:e2e": "playwright test",
     "audit": "npm audit --audit-level=moderate",
+    "secrets": "gitleaks detect --source . --config .gitleaks.toml",
     "check": "npm run typecheck && npm run lint && npm test && npm run test:db && npm run build && npm run test:e2e && npm run audit",
     "postinstall": "node scripts/copy-vendor.mjs"
   },
@@ -36,6 +37,7 @@
     "@lezer/highlight": "1.2.5",
     "@mediapipe/tasks-vision": "1.2.3",
     "@supabase/supabase-js": "2.119.2",
+    "@tanstack/react-query": "5.108.4",
     "pdfjs-dist": "6.5.438",
     "qrcode-generator": "2.0.4",
     "react": "19.3.1",

@@ -756,6 +756,58 @@ export async function setupSupabaseMocks(page: Page, opts: MockOptions) {
   await page.route('**/functions/v1/**', async (route) => {
     const req = route.request();
     const url = req.url();
+    if (url.endsWith('/functions/v1/preflight-sign-in')) {
+      const body = (req.postDataJSON() ?? {}) as { email?: string };
+      const email = (body.email ?? '').trim().toLowerCase();
+      const mapped = opts.preflightMap?.[email] ?? 'ok';
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify(
+          mapped === 'ok'
+            ? { status: 'ok', message: 'ok' }
+            : {
+                status: 'unavailable',
+                message:
+                  mapped === 'deactivated'
+                    ? 'This account is deactivated. Contact your administrator.'
+                    : "This email isn't onboarded yet. Ask your faculty for an invite or your admin for an account.",
+              },
+        ),
+      });
+      return;
+    }
+
+    if (url.endsWith('/functions/v1/verify-lab-file')) {
+      const body = (req.postDataJSON() ?? {}) as { token?: string };
+      const token = String(body.token ?? '');
+      const responses = new Map<string, Record<string, unknown>>([
+        [
+          'valid-token-uid-student-1',
+          {
+            found: true,
+            institution_name: 'Sanjivani University',
+            course_code: 'CSL-101',
+            course_title: 'Programming in C Lab',
+            academic_year: '2026-27',
+            semester: 'IV',
+            student_name: 'Aarav P.',
+            internal_out_of_100: 98,
+            final_status: 'coe_accepted',
+            verification_code: 'XO-CSL101-2301001-ABCD',
+          },
+        ],
+        ['revoked-token', { found: false, reason: 'revoked' }],
+        ['expired-token', { found: false, reason: 'expired' }],
+      ]);
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify(responses.get(token) ?? { found: false }),
+      });
+      return;
+    }
+
     if (url.includes('/functions/v1/calendar')) {
       const handledCal = await handlePhase5Edge(route, url, {}, aiCallCount);
       if (handledCal) return;
@@ -907,6 +959,37 @@ export async function setupSupabaseMocks(page: Page, opts: MockOptions) {
     const method = req.method();
     const accept = req.headers()['accept'] ?? '';
     const isSingle = accept.includes('vnd.pgrst.object+json');
+
+    if (path.endsWith('/functions/v1/preflight-sign-in')) {
+      const body = req.postDataJSON() as { email?: string };
+      const email = (body.email ?? '').trim().toLowerCase();
+      const mapped = opts.preflightMap?.[email] ?? 'ok';
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify(
+          mapped === 'ok'
+            ? { status: 'ok', message: 'ok' }
+            : {
+                status: 'unavailable',
+                message:
+                  mapped === 'deactivated'
+                    ? 'This account is deactivated. Contact your administrator.'
+                    : "This email isn't onboarded yet. Ask your faculty for an invite or your admin for an account.",
+              },
+        ),
+      });
+      return;
+    }
+
+    if (path.endsWith('/rpc/issue_lab_file_verification')) {
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify('00000000-0000-0000-0000-000000000099'),
+      });
+      return;
+    }
 
     if (path.endsWith('/rpc/preflight_sign_in')) {
       const body = req.postDataJSON() as { p_email?: string };
@@ -1288,6 +1371,32 @@ export async function setupSupabaseMocks(page: Page, opts: MockOptions) {
       }
       if (path.endsWith('/rpc/remove_holiday')) {
         await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(null) });
+        return;
+      }
+      if (path.endsWith('/rpc/student_home_summary')) {
+        const stuId = currentSessionProfile?.id ?? 'uid-student-1';
+        const stuEnrollments = enrollments.filter((e) => e.student_id === stuId);
+        const courseIds = new Set(stuEnrollments.map((e) => e.course_id));
+        const batchIds = new Set(stuEnrollments.map((e) => e.batch_id));
+        await route.fulfill({
+          status: 200,
+          contentType: 'application/json',
+          body: JSON.stringify({
+            enrollments: stuEnrollments,
+            courses: courses.filter((c) => courseIds.has(c.id)),
+            batches: batches.filter((b) => batchIds.has(b.id)),
+            sessions: sessions.filter((s) => courseIds.has(s.course_id)),
+            submissions: phase4State.submissions.filter((sub) => sub.student_id === stuId),
+            attempts: phase4State.testAttempts.filter((a) => a.student_id === stuId),
+            attendance: phase4State.attendance.filter((a) => a.student_id === stuId),
+            vivas: phase4State.viva.filter((v) => v.student_id === stuId),
+            classTasks: phase5State.classItems.filter((ci) => courseIds.has(ci.course_id) && ci.due_at),
+            sessionQuestions,
+            sessionRuns: phase4State.sessionRuns,
+            instantTests: [],
+            classJoinRequests: [],
+          }),
+        });
         return;
       }
       await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(null) });

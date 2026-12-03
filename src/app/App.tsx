@@ -1,4 +1,5 @@
 import { lazy, Suspense, type ComponentType } from 'react';
+import { QueryClientProvider } from '@tanstack/react-query';
 import {
   createBrowserRouter,
   Navigate,
@@ -6,6 +7,7 @@ import {
   useRouteError,
 } from 'react-router-dom';
 import { Card, Loading } from '../components/ui';
+import { queryClient } from '../lib/queryClient';
 import { SessionProvider, useSession } from '../lib/session';
 import { STUDENT_ASSESSMENT_ONLY } from '../lib/studentMode';
 import { homeForRole } from '../lib/logic/routing';
@@ -99,6 +101,11 @@ const PublicVerify = lazyRetry(() =>
     default: m.PublicVerifyPage,
   })),
 );
+const MfaSetup = lazyRetry(() =>
+  import('./pages/MfaPage').then((m) => ({
+    default: m.MfaPage,
+  })),
+);
 const StudentEndsem = lazyRetry(() =>
   import('./pages/student/StudentEndsemPage').then((m) => ({
     default: m.StudentEndsemPage,
@@ -186,6 +193,24 @@ const router = createBrowserRouter(
             <FacultyWorkspace />
           </LazyWrap>
         </RequireRole>
+      ),
+    },
+    {
+      path: '/mfa',
+      element: (
+        <RequireRole allow={['super_admin', 'vc', 'coe', 'dean', 'hod', 'faculty']}>
+          <LazyWrap>
+            <MfaSetup />
+          </LazyWrap>
+        </RequireRole>
+      ),
+    },
+    {
+      path: '/verify',
+      element: (
+        <LazyWrap>
+          <PublicVerify />
+        </LazyWrap>
       ),
     },
     {
@@ -359,8 +384,10 @@ const router = createBrowserRouter(
 
 export function App() {
   return (
-    <SessionProvider>
-      <RouterProvider router={router} />
-    </SessionProvider>
+    <QueryClientProvider client={queryClient}>
+      <SessionProvider>
+        <RouterProvider router={router} />
+      </SessionProvider>
+    </QueryClientProvider>
   );
 }

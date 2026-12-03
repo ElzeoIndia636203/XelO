@@ -64,9 +64,10 @@ export function HierarchyMeetingsCard({
         .order('created_at', { ascending: false })
         .limit(30),
     ]);
-    let contactsList = cRes ?? [];
+    let contactsList = Array.isArray(cRes) ? cRes : [];
     if (contactsList.length === 0 && profile.role === 'student') {
-      contactsList = await rpc<ContactRow[]>('student_list_course_faculty').catch(() => [] as ContactRow[]);
+      const fallback = await rpc<ContactRow[] | null>('student_list_course_faculty').catch(() => []);
+      contactsList = Array.isArray(fallback) ? fallback : [];
     }
     setContacts(contactsList);
     if (!mRes.error && mRes.data) {

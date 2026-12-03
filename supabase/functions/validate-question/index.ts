@@ -1,6 +1,6 @@
 import { z } from 'npm:zod@3.24.2';
 import { adminClient, userClient } from '../_shared/clients.ts';
-import { json, readPostJson } from '../_shared/http.ts';
+import { json, readJsonBody, withHandler } from '../_shared/http.ts';
 import type { AllowedLang } from '../_shared/judge.ts';
 import { resolveLanguageIds, runOnJudge0 } from '../_shared/judge0.ts';
 import { validateQuestionWithRunner } from '../_shared/validate.ts';
@@ -25,9 +25,8 @@ const BodySchema = z.union([
   }),
 ]);
 
-Deno.serve(async (req: Request) => {
-  const origin = req.headers.get('origin');
-  const parsedBody = await readPostJson<unknown>(req);
+Deno.serve(withHandler(async (req: Request, { origin }) => {
+  const parsedBody = await readJsonBody<unknown>(req, 64 * 1024);
   if (!parsedBody.ok) {
     return parsedBody.res;
   }
@@ -189,4 +188,4 @@ Deno.serve(async (req: Request) => {
   }
 
   return json({ ...result, session_status: sessionStatus }, 200, origin);
-});
+}));

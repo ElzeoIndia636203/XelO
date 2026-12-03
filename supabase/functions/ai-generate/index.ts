@@ -13,10 +13,11 @@ import {
   validateSingleBank,
 } from '../_shared/ai-schema.ts';
 import { adminClient, userClient } from '../_shared/clients.ts';
-import { json, readPostJson } from '../_shared/http.ts';
+import { json, readJsonBody, withHandler } from '../_shared/http.ts';
 import type { AllowedLang } from '../_shared/judge.ts';
 import { resolveLanguageIds, runOnJudge0 } from '../_shared/judge0.ts';
 import { callLlmJson } from '../_shared/llm.ts';
+import { checkRateLimit } from '../_shared/rate-limit.ts';
 import { validateQuestionWithRunner } from '../_shared/validate.ts';
 
 const BodySchema = z.discriminatedUnion('kind', [
@@ -85,9 +86,8 @@ const BodySchema = z.discriminatedUnion('kind', [
   }),
 ]);
 
-Deno.serve(async (req: Request) => {
-  const origin = req.headers.get('origin');
-  const parsedBody = await readPostJson<unknown>(req);
+Deno.serve(withHandler(async (req: Request, { origin }) => {
+  const parsedBody = await readJsonBody<unknown>(req, 256 * 1024);
   if (!parsedBody.ok) {
     return parsedBody.res;
   }
@@ -109,6 +109,18 @@ Deno.serve(async (req: Request) => {
   }
 
   const admin = adminClient();
+  const rate = await checkRateLimit(admin, {
+    endpoint: 'ai-generate',
+    req,
+    userId: authData.user.id,
+    windowSeconds: 60,
+    max: 10,
+    failClosed: false,
+  });
+  if (!rate.allowed) {
+    return json({ error: 'rate_limited' }, 429, origin);
+  }
+
   const { data: course } = await admin
     .from('courses')
     .select('id, code, title, faculty_id, institution_id, department_id, allowed_langs, rubric, approval_hod_ids')
@@ -826,4 +838,4 @@ Deno.serve(async (req: Request) => {
     });
     return json({ error: reason }, 502, origin);
   }
-});
+}));

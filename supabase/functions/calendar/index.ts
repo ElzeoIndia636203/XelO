@@ -1,10 +1,12 @@
 import { z } from 'npm:zod@3.24.2';
 import { adminClient } from '../_shared/clients.ts';
+import { withHandler } from '../_shared/http.ts';
 import { buildIcs, type IcsEvent } from '../_shared/ics.ts';
+import { checkRateLimit, sha256Hex } from '../_shared/rate-limit.ts';
 
 const TokenSchema = z.string().uuid();
 
-Deno.serve(async (req: Request) => {
+Deno.serve(withHandler(async (req: Request) => {
   if (req.method !== 'GET') {
     return new Response('Method not allowed', { status: 405 });
   }
@@ -17,6 +19,29 @@ Deno.serve(async (req: Request) => {
   }
 
   const admin = adminClient();
+  const ipRate = await checkRateLimit(admin, {
+    endpoint: 'calendar-ip',
+    req,
+    windowSeconds: 60,
+    max: 60,
+    failClosed: true,
+  });
+  if (!ipRate.allowed) {
+    return new Response('Too many requests', { status: 429 });
+  }
+
+  const tokHash = await sha256Hex(parsed.data);
+  const tokRate = await checkRateLimit(admin, {
+    endpoint: 'calendar-tok',
+    extra: `th:${tokHash}`,
+    windowSeconds: 60,
+    max: 30,
+    failClosed: true,
+  });
+  if (!tokRate.allowed) {
+    return new Response('Too many requests', { status: 429 });
+  }
+
   const { data, error } = await admin.rpc('calendar_events', {
     p_token: parsed.data,
   });
@@ -51,4 +76,4 @@ Deno.serve(async (req: Request) => {
       'Cache-Control': 'no-store, private',
     },
   });
-});
+}, { methods: 'GET, OPTIONS' }));

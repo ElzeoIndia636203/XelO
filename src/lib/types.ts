@@ -486,6 +486,7 @@ export interface CourseSnapshotRow {
 
 export interface VerifyLabFileResult {
   found: boolean;
+  reason?: 'revoked' | 'expired';
   institution_name?: string;
   course_code?: string;
   course_title?: string;

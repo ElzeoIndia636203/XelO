@@ -1,4 +1,5 @@
 import { extractJsonObject } from './ai-schema.ts';
+import { fetchWithTimeout } from './http.ts';
 
 export type LlmTaskGroup = 'coding' | 'bank' | 'academic' | 'classroom';
 
@@ -36,19 +37,22 @@ async function callGeminiText(
 ): Promise<{ ok: true; text: string } | { ok: false; status: number; retryAfterMs?: number }> {
   const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`;
   try {
-    const res = await fetch(url, {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({
-        systemInstruction: { parts: [{ text: system }] },
-        contents: [{ role: 'user', parts: [{ text: user }] }],
-        generationConfig: {
-          responseMimeType: 'application/json',
-          maxOutputTokens: maxTokens,
-        },
-      }),
-      signal: AbortSignal.timeout(35_000),
-    });
+    const res = await fetchWithTimeout(
+      url,
+      {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({
+          systemInstruction: { parts: [{ text: system }] },
+          contents: [{ role: 'user', parts: [{ text: user }] }],
+          generationConfig: {
+            responseMimeType: 'application/json',
+            maxOutputTokens: maxTokens,
+          },
+        }),
+      },
+      60_000,
+    );
     if (!res.ok) return { ok: false, status: res.status, retryAfterMs: parseRetryAfterMs(res) };
     const body = (await res.json()) as {
       candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>;
@@ -71,21 +75,24 @@ async function callAnthropicText(
   maxTokens: number,
 ): Promise<{ ok: true; text: string } | { ok: false; status: number; retryAfterMs?: number }> {
   try {
-    const res = await fetch('https://api.anthropic.com/v1/messages', {
-      method: 'POST',
-      headers: {
-        'content-type': 'application/json',
-        'x-api-key': apiKey,
-        'anthropic-version': '2023-06-01',
+    const res = await fetchWithTimeout(
+      'https://api.anthropic.com/v1/messages',
+      {
+        method: 'POST',
+        headers: {
+          'content-type': 'application/json',
+          'x-api-key': apiKey,
+          'anthropic-version': '2023-06-01',
+        },
+        body: JSON.stringify({
+          model,
+          max_tokens: maxTokens,
+          system,
+          messages: [{ role: 'user', content: user }],
+        }),
       },
-      body: JSON.stringify({
-        model,
-        max_tokens: maxTokens,
-        system,
-        messages: [{ role: 'user', content: user }],
-      }),
-      signal: AbortSignal.timeout(35_000),
-    });
+      60_000,
+    );
     if (!res.ok) return { ok: false, status: res.status, retryAfterMs: parseRetryAfterMs(res) };
     const body = (await res.json()) as {
       content?: Array<{ type: string; text?: string }>;
@@ -109,24 +116,27 @@ async function callNvidiaText(
   maxTokens: number,
 ): Promise<{ ok: true; text: string } | { ok: false; status: number; retryAfterMs?: number }> {
   try {
-    const res = await fetch('https://integrate.api.nvidia.com/v1/chat/completions', {
-      method: 'POST',
-      headers: {
-        'content-type': 'application/json',
-        authorization: `Bearer ${apiKey}`,
+    const res = await fetchWithTimeout(
+      'https://integrate.api.nvidia.com/v1/chat/completions',
+      {
+        method: 'POST',
+        headers: {
+          'content-type': 'application/json',
+          authorization: `Bearer ${apiKey}`,
+        },
+        body: JSON.stringify({
+          model,
+          max_tokens: maxTokens,
+          temperature: 0.2,
+          response_format: { type: 'json_object' },
+          messages: [
+            { role: 'system', content: system },
+            { role: 'user', content: user },
+          ],
+        }),
       },
-      body: JSON.stringify({
-        model,
-        max_tokens: maxTokens,
-        temperature: 0.2,
-        response_format: { type: 'json_object' },
-        messages: [
-          { role: 'system', content: system },
-          { role: 'user', content: user },
-        ],
-      }),
-      signal: AbortSignal.timeout(45_000),
-    });
+      60_000,
+    );
     if (!res.ok) return { ok: false, status: res.status, retryAfterMs: parseRetryAfterMs(res) };
     const body = (await res.json()) as {
       choices?: Array<{ message?: { content?: string } }>;

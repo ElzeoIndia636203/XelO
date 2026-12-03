@@ -271,14 +271,22 @@ describe('Phase 5 Classroom, Reports, Notifications & Calendar DB & RLS', () => 
     );
     expect(eventsAfter.rows).toHaveLength(1);
 
-    // Anon can verify enrolled student's lab file cleanly without seeing other private rows
-    const verifyRes = await as(db, null, () =>
-      db
-        .query<{ res: { found: boolean; course_code: string; roll_no: string; verification_code: string } }>(
-          `SELECT verify_lab_file($1, $2) AS res`,
-          [courseId, STU_1],
-        )
-        .then((r) => r.rows[0]!.res),
+    // Anon cannot call verify_lab_file directly; service_role can via the verify-lab-file edge function
+    await expect(
+      as(db, null, () => db.query(`SELECT verify_lab_file($1, $2) AS res`, [courseId, STU_1])),
+    ).rejects.toThrow(/permission denied/i);
+
+    const verifyRes = await as(
+      db,
+      null,
+      () =>
+        db
+          .query<{ res: { found: boolean; course_code: string; roll_no: string; verification_code: string } }>(
+            `SELECT verify_lab_file($1, $2) AS res`,
+            [courseId, STU_1],
+          )
+          .then((r) => r.rows[0]!.res),
+      'service_role',
     );
     expect(verifyRes.found).toBe(true);
     expect(verifyRes.course_code).toBe('CSL-101');

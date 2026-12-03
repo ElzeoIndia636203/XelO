@@ -15,6 +15,7 @@ export function ProctorBar({
   integrityScore,
   secondsLeft,
   saveLabel,
+  connectionLost = false,
 }: {
   cameraRequired: boolean;
   micRequired: boolean;
@@ -28,6 +29,7 @@ export function ProctorBar({
   integrityScore: number;
   secondsLeft?: number | null;
   saveLabel?: string;
+  connectionLost?: boolean;
 }) {
   const thumbRef = useRef<HTMLVideoElement>(null);
 
@@ -88,6 +90,11 @@ export function ProctorBar({
       </div>
 
       <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }} className="mono">
+        {connectionLost ? (
+          <span role="status" style={{ color: '#F97316', fontWeight: 600 }}>
+            Connection lost — retrying…
+          </span>
+        ) : null}
         <span style={{ color: warningCount >= 3 ? '#F59E0B' : '#CFCDC5' }}>
           Warnings {warningCount}/3
         </span>

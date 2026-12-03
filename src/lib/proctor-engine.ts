@@ -1,4 +1,5 @@
 import { useEffect, useRef } from 'react';
+import { detectExamCapability } from './device';
 import {
   resolveEffectiveRules,
   type ProctorConfig,
@@ -13,6 +14,21 @@ import {
   loadFaceDetector,
 } from './proctor-runtime';
 import { rpc } from './supabase';
+
+/** Pure check for whether a resize event should emit a BL-13 not-fullscreen violation. */
+export function shouldEmitResizeViolation(opts: {
+  isFullscreen: boolean;
+  isTouchDevice: boolean;
+  fullscreenSupported: boolean;
+  innerWidth: number;
+  innerHeight: number;
+  availWidth: number;
+  availHeight: number;
+}): boolean {
+  if (opts.isFullscreen) return false;
+  if (opts.isTouchDevice || !opts.fullscreenSupported) return false;
+  return opts.innerWidth < opts.availWidth * 0.9 || opts.innerHeight < opts.availHeight * 0.9;
+}
 
 export interface ProctorEngineCallbacks {
   onToast: (ruleId: ProctorRuleId, message: string) => void;
@@ -33,6 +49,7 @@ export interface ProctorEngineCallbacks {
     screenOk: boolean;
     fullscreenOk: boolean;
   }) => void;
+  onConnectionChange?: (lost: boolean) => void;
 }
 
 interface QueuedEvent {
@@ -93,6 +110,8 @@ export function useProctorEngine({
   const pasteBlockCountRef = useRef(0);
   const noFaceSinceRef = useRef<number | null>(null);
   const multiFaceSinceRef = useRef<number | null>(null);
+  const flushFailuresRef = useRef(0);
+  const oldestQueuedAtRef = useRef<number | null>(null);
 
   useEffect(() => {
     cbRef.current = callbacks;
@@ -133,6 +152,11 @@ export function useProctorEngine({
             p_detail: { message: RULE_MESSAGES[ev.ruleId] ?? ev.ruleId, ...(ev.detail ?? {}) },
           });
           queueRef.current.shift();
+          flushFailuresRef.current = 0;
+          if (queueRef.current.length === 0) {
+            oldestQueuedAtRef.current = null;
+          }
+          cbRef.current.onConnectionChange?.(false);
           if (!alive) break;
           cbRef.current.onServerUpdate({
             warningCount: res.warning_count,
@@ -155,6 +179,12 @@ export function useProctorEngine({
         }
       } catch {
         // Keep events queued for RS-07 retry on next heartbeat/event
+        flushFailuresRef.current += 1;
+        const stale =
+          oldestQueuedAtRef.current !== null && Date.now() - oldestQueuedAtRef.current > 30_000;
+        if (flushFailuresRef.current > 3 || stale) {
+          cbRef.current.onConnectionChange?.(true);
+        }
       } finally {
         flushingRef.current = false;
       }
@@ -166,9 +196,15 @@ export function useProctorEngine({
       extra?: Omit<QueuedEvent, 'ruleId' | 'level'>,
     ) => {
       if (!effective.enabledRules.has(ruleId)) return;
+      if (oldestQueuedAtRef.current === null) {
+        oldestQueuedAtRef.current = Date.now();
+      }
       queueRef.current.push({ ruleId, level, ...extra });
       void flushQueue();
     };
+
+    const cap = detectExamCapability();
+    const isTouch = cap.hasCoarsePointer || cap.isPhone || cap.isTablet;
 
     const syncStatus = () => {
       const streams = getProctorStreams();
@@ -176,10 +212,10 @@ export function useProctorEngine({
       const micTrack = streams.camStream?.getAudioTracks()[0];
       const scrTrack = streams.screenStream?.getVideoTracks()[0];
       cbRef.current.onStatusChange({
-        cameraOk: !effective.cameraRequired || Boolean(camTrack && camTrack.readyState === 'live' && camTrack.enabled),
-        micOk: !effective.micRequired || Boolean(micTrack && micTrack.readyState === 'live' && micTrack.enabled),
+        cameraOk: !effective.cameraRequired || !cap.cameraSupported || Boolean(camTrack && camTrack.readyState === 'live' && camTrack.enabled),
+        micOk: !effective.micRequired || !cap.cameraSupported || Boolean(micTrack && micTrack.readyState === 'live' && micTrack.enabled),
         screenOk: !effective.screenShareRequired || Boolean(scrTrack && scrTrack.readyState === 'live' && scrTrack.enabled),
-        fullscreenOk: Boolean(document.fullscreenElement),
+        fullscreenOk: !cap.fullscreenSupported || Boolean(document.fullscreenElement),
       });
     };
 
@@ -202,7 +238,7 @@ export function useProctorEngine({
     // BL-01: Fullscreen exit
     const onFullscreen = () => {
       syncStatus();
-      if (!document.fullscreenElement) {
+      if (cap.fullscreenSupported && !document.fullscreenElement) {
         emit('BL-01', 'S3');
       }
     };
@@ -290,16 +326,27 @@ export function useProctorEngine({
 
     // BL-13 & SC-02: Resize / extra monitor
     const onResize = () => {
-      if (document.fullscreenElement) return;
-      if (window.innerWidth < window.screen.availWidth * 0.9 || window.innerHeight < window.screen.availHeight * 0.9) {
+      if (
+        shouldEmitResizeViolation({
+          isFullscreen: Boolean(document.fullscreenElement),
+          isTouchDevice: isTouch,
+          fullscreenSupported: cap.fullscreenSupported,
+          innerWidth: window.innerWidth,
+          innerHeight: window.innerHeight,
+          availWidth: window.screen.availWidth,
+          availHeight: window.screen.availHeight,
+        })
+      ) {
         emit('BL-13', 'S1');
       }
-      if (!checkSingleMonitor()) {
+      if (!isTouch && !checkSingleMonitor()) {
         emit('SC-02', 'S2');
       }
     };
 
-    document.addEventListener('fullscreenchange', onFullscreen);
+    if (cap.fullscreenSupported) {
+      document.addEventListener('fullscreenchange', onFullscreen);
+    }
     document.addEventListener('visibilitychange', onVisibility);
     window.addEventListener('blur', onBlur);
     window.addEventListener('focus', onFocus);
@@ -331,7 +378,7 @@ export function useProctorEngine({
     }
 
     const devtoolsTimer = window.setInterval(() => {
-      if (!document.fullscreenElement) return;
+      if (!cap.fullscreenSupported || !document.fullscreenElement || isTouch) return;
       const wGap = window.outerWidth - window.innerWidth;
       const hGap = window.outerHeight - window.innerHeight;
       if (wGap > 160 || hGap > 160) {
@@ -350,7 +397,7 @@ export function useProctorEngine({
     }, config.sampling.heartbeatMs || 15_000);
 
     let aiTimer: number | null = null;
-    if (effective.cameraRequired && videoEl) {
+    if (effective.cameraRequired && cap.cameraSupported && cap.wasmSupported && videoEl) {
       let detectorPromise: ReturnType<typeof loadFaceDetector> | null = loadFaceDetector().catch(() => {
         degraded = true;
         emit('AI-01', 'S0', { detail: { degraded: true } });

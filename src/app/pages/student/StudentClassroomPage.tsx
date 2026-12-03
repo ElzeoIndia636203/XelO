@@ -1,10 +1,12 @@
 import { useState } from 'react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useSearchParams } from 'react-router-dom';
-import { Banner, Card, Chip, Empty, ErrorNote, Loading } from '../../../components/ui';
+import { Banner, Card, Chip, Empty, ErrorState, Skeleton } from '../../../components/ui';
 import { errorMessage } from '../../../lib/errors';
 import { formatDateIst, formatTimeIst } from '../../../lib/format';
-import { useLoad } from '../../../lib/hooks';
+import { isSafeHttpUrl } from '../../../lib/logic/domain';
 import { weekOf } from '../../../lib/logic/flows';
+import { studentQueryKeys } from '../../../lib/queryClient';
 import { useSession } from '../../../lib/session';
 import { fetchAll, rpc, supabase } from '../../../lib/supabase';
 import type {
@@ -56,9 +58,17 @@ export function StudentClassroomPage() {
   const [draftAnswers, setDraftAnswers] = useState<Map<string, string>>(() => new Map());
   const [busyId, setBusyId] = useState<string | null>(null);
   const [notice, setNotice] = useState<{ text: string; ok: boolean } | null>(null);
+  const queryClient = useQueryClient();
+  const uid = profile?.id ?? '';
 
-  const { data, loading, error, reload } = useLoad(async () => {
-    const uid = profile?.id ?? '';
+  const {
+    data,
+    isLoading: loading,
+    error: queryError,
+  } = useQuery({
+    queryKey: studentQueryKeys.classroom(uid),
+    enabled: Boolean(uid),
+    queryFn: async () => {
     const enrollments = await fetchAll<Enrollment>((from, to) =>
       supabase.from('enrollments').select('*').eq('student_id', uid).range(from, to),
     );
@@ -123,7 +133,12 @@ export function StudentClassroomPage() {
       classItems,
       responses,
     };
-  }, [profile?.id]);
+    },
+  });
+  const error = queryError ? errorMessage(queryError) : null;
+  const reload = () => {
+    void queryClient.invalidateQueries({ queryKey: studentQueryKeys.all });
+  };
 
   const activeCourse =
     selectedCourseId ? (data?.courses ?? []).find((c) => c.id === selectedCourseId) ?? null : null;
@@ -227,9 +242,9 @@ export function StudentClassroomPage() {
       hasTodayLab={Boolean(todaySession)}
       todaySessionId={todaySession?.id ?? null}
     >
-      <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-        {loading && !data ? <Loading label="Loading classroom…" /> : null}
-        {error ? <ErrorNote message={error} /> : null}
+      <div className="st-stack-lg">
+        {loading && !data ? <Skeleton variant="list" rows={4} label="Loading classroom…" /> : null}
+        {error ? <ErrorState message={error} onRetry={reload} /> : null}
         {notice ? <Banner tone={notice.ok ? 'ok' : 'err'}>{notice.text}</Banner> : null}
 
         {data && data.courses.length === 0 ? (
@@ -242,13 +257,13 @@ export function StudentClassroomPage() {
               display: 'flex',
               flexDirection: 'column',
               gap: 18,
-              minHeight: 'calc(100vh - 140px)',
+              minHeight: 'calc(100dvh - 140px)',
             }}
           >
             <div>
               <div className="page-kicker">ENROLLED COURSES</div>
               <h1 className="page-title">Courses</h1>
-              <p style={{ margin: '4px 0 0', fontSize: 13, color: 'var(--ink-2)' }}>
+              <p className="st-ink-2">
                 Select a course to open its classroom timeline, scheduled labs, tasks, and resources.
               </p>
             </div>
@@ -270,29 +285,29 @@ export function StudentClassroomPage() {
 
                 return (
                   <Card key={course.id}>
-                    <div style={{ display: 'flex', flexDirection: 'column', gap: 10, height: '100%' }}>
-                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+                    <div className="st-flex-col-between">
+                      <div className="st-row-between">
                         <Chip tone={isPrevious ? 'neutral' : cActiveLab ? 'good' : 'neutral'}>{course.code}</Chip>
                         <Chip tone="neutral">{batch?.name ?? 'Enrolled'}</Chip>
                       </div>
 
                       <div>
-                        <h3 style={{ margin: 0, fontSize: 15.5, fontWeight: 700, color: 'var(--ink)' }}>
+                        <h3 className="st-h3-md">
                           {course.title}
                         </h3>
-                        <div style={{ marginTop: 4, fontSize: 12.5, color: 'var(--ink-2)' }}>
+                        <div className="st-ink-2 st-mt-4">
                           {faculty?.full_name ?? 'Faculty'} · <span className="mono">{batch?.slot || 'Lab slot'}</span> ·{' '}
                           {batch?.room || 'Lab'}
                         </div>
                       </div>
 
-                      <div style={{ fontSize: 12, color: 'var(--ink-3)', marginTop: 'auto' }}>
+                      <div className="st-ink-3 st-mt-auto">
                         {course.semester ? `${course.semester} · ` : ''}
                         {cSessions.length} lab session{cSessions.length === 1 ? '' : 's'} · {cItemsCount} classroom post
                         {cItemsCount === 1 ? '' : 's'}
                       </div>
 
-                      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, paddingTop: 4 }}>
+                      <div className="st-row-wrap st-pt-4">
                         <button
                           type="button"
                           className="btn btn-primary field-sm"
@@ -352,20 +367,20 @@ export function StudentClassroomPage() {
                       background: 'var(--surface)',
                     }}
                   >
-                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
-                      <h2 style={{ margin: 0, fontSize: 15, fontWeight: 700, color: 'var(--ink)' }}>
+                    <div className="st-row-between">
+                      <h2 className="st-h2-sm">
                         Current semester
                       </h2>
                       <Chip tone="good">{currentCourses.length} course{currentCourses.length === 1 ? '' : 's'}</Chip>
                     </div>
 
                     {currentSections.map((sec) => (
-                      <div key={sec.key} style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-                        <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                          <span style={{ fontSize: 12.5, fontWeight: 700, color: 'var(--ink-2)', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
+                      <div key={sec.key} className="st-stack-xs">
+                        <div className="st-row">
+                          <span className="st-uppercase-kicker">
                             {sec.label}
                           </span>
-                          <span style={{ fontSize: 12, color: 'var(--ink-3)' }}>({sec.items.length})</span>
+                          <span className="st-ink-3">({sec.items.length})</span>
                         </div>
                         {sec.items.length > 0 ? (
                           <div
@@ -378,7 +393,7 @@ export function StudentClassroomPage() {
                             {sec.items.map((course) => renderCourseCard(course, false))}
                           </div>
                         ) : (
-                          <div style={{ fontSize: 12.5, color: 'var(--ink-3)', padding: '6px 0' }}>
+                          <div className="st-ink-3">
                             {sec.emptyText}
                           </div>
                         )}
@@ -399,8 +414,8 @@ export function StudentClassroomPage() {
                       background: 'var(--surface-alt)',
                     }}
                   >
-                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
-                      <h2 style={{ margin: 0, fontSize: 15, fontWeight: 700, color: 'var(--ink)' }}>
+                    <div className="st-row-between">
+                      <h2 className="st-h2-sm">
                         Previous courses
                       </h2>
                       <Chip tone="neutral">{previousCourses.length} course{previousCourses.length === 1 ? '' : 's'}</Chip>
@@ -417,7 +432,7 @@ export function StudentClassroomPage() {
                         {previousCourses.map((course) => renderCourseCard(course, true))}
                       </div>
                     ) : (
-                      <div style={{ fontSize: 12.5, color: 'var(--ink-3)' }}>
+                      <div className="st-ink-3">
                         No previous semester courses yet.
                       </div>
                     )}
@@ -440,12 +455,12 @@ export function StudentClassroomPage() {
               }}
             >
               <div>
-                <div style={{ marginBottom: 8 }}>
+                <div className="st-mb-8">
                   <button
                     type="button"
                     className="btn btn-ghost field-sm"
                     onClick={() => setSelectedCourseId('')}
-                    style={{ paddingLeft: 8, paddingRight: 10 }}
+                    
                   >
                     ← All courses
                   </button>
@@ -475,7 +490,7 @@ export function StudentClassroomPage() {
             </div>
 
             <Card>
-              <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', gap: 10, fontSize: 13 }}>
+              <div className="st-row-between st-text-13">
                 <div>
                   <strong>{activeBatch?.name ?? 'Batch'}</strong> · {activeFaculty?.full_name ?? 'Faculty'} ·{' '}
                   <span className="mono">{activeBatch?.slot || 'Lab slot'}</span> · {activeBatch?.room || 'Lab'}
@@ -489,7 +504,7 @@ export function StudentClassroomPage() {
             </Card>
 
             <Card title="Scheduled labs" flush>
-              <div style={{ overflowX: 'auto' }}>
+              <div className="st-overflow-x">
                 <table>
                   <thead>
                     <tr>
@@ -510,7 +525,7 @@ export function StudentClassroomPage() {
                         return (
                           <tr key={s.id}>
                             <td className="mono">S{s.n}</td>
-                            <td className="mono" style={{ fontSize: 12 }}>
+                            <td className="mono st-text-12" >
                               {s.scheduled_date ? formatDateIst(s.scheduled_date) : '—'}
                             </td>
                             <td>{s.topic}</td>
@@ -525,7 +540,7 @@ export function StudentClassroomPage() {
                                 'Closed'
                               )}
                             </td>
-                            <td style={{ textAlign: 'right' }}>
+                            <td className="st-num">
                               <Link className="btn field-sm" to={`/student/lab/${s.id}`}>
                                 Open lab
                               </Link>
@@ -535,7 +550,7 @@ export function StudentClassroomPage() {
                       })}
                     {courseSessions.filter((s) => s.status === 'active' || s.status === 'conducted').length === 0 ? (
                       <tr>
-                        <td colSpan={5} style={{ color: 'var(--muted)', textAlign: 'center', padding: 14 }}>
+                        <td colSpan={5} className="st-center-empty">
                           No active labs scheduled yet.
                         </td>
                       </tr>
@@ -545,7 +560,7 @@ export function StudentClassroomPage() {
               </div>
             </Card>
 
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+            <div className="st-stack-md">
               {weekBuckets.map((wk) => {
                 const wkItems = itemsByWeek.get(wk.weekNum) ?? [];
                 const topicsSummary =
@@ -556,7 +571,7 @@ export function StudentClassroomPage() {
                     className="timeline-row"
                   >
                     <div className="timeline-date">
-                      <div className="mono" style={{ fontSize: 13, fontWeight: 600 }}>
+                      <div className="mono st-text-13 st-bold" >
                         {wk.dateLabel}
                       </div>
                       <div style={{ fontSize: 11, color: wk.isNow ? 'var(--assist)' : 'var(--muted)' }}>
@@ -575,13 +590,13 @@ export function StudentClassroomPage() {
                         gap: 8,
                       }}
                     >
-                      <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', gap: 8 }}>
+                      <div className="st-row-between">
                         <strong>Week {wk.weekNum}</strong>
-                        <span style={{ fontSize: 12, color: 'var(--muted)' }}>{topicsSummary}</span>
+                        <span className="st-muted-sm">{topicsSummary}</span>
                       </div>
 
                       {wkItems.length === 0 && wk.sessions.length === 0 ? (
-                        <div style={{ fontSize: 12, color: 'var(--muted)' }}>Nothing posted yet for this week.</div>
+                        <div className="st-muted-sm">Nothing posted yet for this week.</div>
                       ) : null}
 
                       {wkItems.map((item) => {
@@ -619,19 +634,19 @@ export function StudentClassroomPage() {
                               >
                                 {g.glyph}
                               </span>
-                              <div style={{ flex: '1 1 180px', minWidth: 0 }}>
-                                <div style={{ fontSize: 13, fontWeight: 500 }}>{item.title}</div>
+                              <div className="st-flex-1">
+                                <div className="st-text-13 st-bold">{item.title}</div>
                                 {item.body ? (
-                                  <div style={{ fontSize: 12, color: 'var(--muted)', marginTop: 2 }}>{item.body}</div>
+                                  <div className="st-muted-sm st-mt-2">{item.body}</div>
                                 ) : null}
                                 {item.kind === 'announcement' ? (
-                                  <div className="mono" style={{ fontSize: 11, color: 'var(--muted)', marginTop: 2 }}>
+                                  <div className="mono st-item-meta" >
                                     {formatTimeIst(item.created_at)}
                                   </div>
                                 ) : null}
                               </div>
 
-                              <div style={{ marginLeft: 'auto' }}>
+                              <div className="st-ml-auto">
                                 {item.kind === 'task' ? (
                                   resp ? (
                                     <Chip tone="good">
@@ -650,7 +665,7 @@ export function StudentClassroomPage() {
                                     >
                                       {busyId === item.file_path ? 'Opening…' : 'Open file'}
                                     </button>
-                                  ) : item.url ? (
+                                  ) : item.url && isSafeHttpUrl(item.url) ? (
                                     <a
                                       className="btn field-sm"
                                       href={item.url}
@@ -690,7 +705,7 @@ export function StudentClassroomPage() {
                                 {(item.task_type === 'quiz' || item.task_type === 'poll') &&
                                 Array.isArray(item.payload.options) &&
                                 item.payload.options.length > 0 ? (
-                                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+                                  <div className="st-row-wrap">
                                     {item.payload.options.map((opt, idx) => {
                                       const optVal = String(idx);
                                       return (
@@ -722,14 +737,13 @@ export function StudentClassroomPage() {
                                   </div>
                                 ) : (
                                   <input
-                                    className="field field-sm mono"
+                                    className="field field-sm mono st-max-420"
                                     aria-label={`Answer for ${item.title}`}
                                     placeholder="Write your answer…"
                                     value={curVal}
                                     onChange={(e) =>
                                       setDraftAnswers((prev) => new Map(prev).set(item.id, e.target.value))
                                     }
-                                    style={{ maxWidth: 420 }}
                                   />
                                 )}
 

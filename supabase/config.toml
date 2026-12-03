@@ -13,3 +13,47 @@ major_version = 15
 enabled = true
 site_url = "http://127.0.0.1:5173"
 enable_signup = true
+
+# Public / token-authenticated endpoints
+[functions.calendar]
+verify_jwt = false
+
+[functions.login-otp]
+verify_jwt = false
+
+[functions.verify-lab-file]
+verify_jwt = false
+
+[functions.preflight-sign-in]
+verify_jwt = false
+
+# Authenticated / secret-gated endpoints
+[functions.ai-generate]
+verify_jwt = true
+
+[functions.purge-proctor-media]
+verify_jwt = true
+
+[functions.run-code]
+verify_jwt = true
+
+[functions.send-invites]
+verify_jwt = true
+
+[functions.send-notification-email]
+verify_jwt = true
+
+[functions.send-notification-whatsapp]
+verify_jwt = true
+
+[functions.send-push]
+verify_jwt = true
+
+[functions.send-whatsapp]
+verify_jwt = true
+
+[functions.update-course-student]
+verify_jwt = true
+
+[functions.validate-question]
+verify_jwt = true

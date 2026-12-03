@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from 'react';
 import { Link, useParams } from 'react-router-dom';
-import { Banner, Card, Chip, ErrorNote, Loading } from '../../../components/ui';
+import { Banner, Card, Chip, ErrorState, Skeleton } from '../../../components/ui';
 import { errorMessage } from '../../../lib/errors';
 import { useLoad } from '../../../lib/hooks';
 import { rpc } from '../../../lib/supabase';
@@ -32,7 +32,7 @@ export function TestAttemptPage() {
   const [subErr, setSubErr] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
-  const { data, loading, error } = useLoad(async () => {
+  const { data, loading, error, reload } = useLoad(async () => {
     if (!sessionId) throw new Error('not_found');
     return rpc<StartTestResponse>('start_test', {
       p_session_id: sessionId,
@@ -74,20 +74,20 @@ export function TestAttemptPage() {
           </Link>
         </div>
 
-        {loading && !data ? <Loading label="Preparing questions…" /> : null}
-        {error ? <ErrorNote message={errorMessage(new Error(error))} /> : null}
+        {loading && !data ? <Skeleton variant="list" rows={5} label="Preparing questions…" /> : null}
+        {error ? <ErrorState message={errorMessage(new Error(error))} onRetry={reload} /> : null}
         {subErr ? <Banner tone="err">{subErr}</Banner> : null}
 
         {result ? (
           <Card title="Test submitted">
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+            <div className="st-stack-md">
               <div className="mono" style={{ fontSize: 22, fontWeight: 600 }}>
                 Score: {result.score} / {result.total}
               </div>
-              <div style={{ fontSize: 13, color: 'var(--muted)' }}>
+              <div className="st-muted-md">
                 Recorded on your session rubric. Only one attempt is allowed per session.
               </div>
-              <div style={{ display: 'flex', gap: 8 }}>
+              <div className="st-row">
                 {sessionId ? (
                   <Link className="btn btn-teal" to={`/student/lab/${sessionId}`}>
                     Return to lab IDE
@@ -100,7 +100,7 @@ export function TestAttemptPage() {
             </div>
           </Card>
         ) : data ? (
-          <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+          <form onSubmit={handleSubmit} className="st-stack-md">
             {data.items.map((item, idx) => (
               <Card
                 key={item.id}
@@ -135,7 +135,7 @@ export function TestAttemptPage() {
                             setAnswers((prev) => new Map(prev).set(item.id, optIdx))
                           }
                         />
-                        <span className="mono" style={{ color: 'var(--muted)' }}>
+                        <span className="mono st-muted" >
                           {LETTERS[optIdx]})
                         </span>
                         <span>{opt}</span>

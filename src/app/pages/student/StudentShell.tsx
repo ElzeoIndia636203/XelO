@@ -1,13 +1,23 @@
-import type { JSX, ReactNode } from 'react';
-import { Link } from 'react-router-dom';
+import { useEffect, useRef, useState, type JSX, type ReactNode } from 'react';
+import { Link, useLocation } from 'react-router-dom';
 import { FeedbackGateModal } from '../../components/FeedbackGateModal';
 import { NotificationBell } from '../../../components/NotificationBell';
-import { Elzeo, Wordmark } from '../../../components/ui';
+import { Elzeo, OfflineBanner, Wordmark } from '../../../components/ui';
+import { errorMessage } from '../../../lib/errors';
 import { enterFullscreen } from '../../../lib/fullscreen';
+import { safeGetItem, safeSetItem } from '../../../lib/safeStorage';
 import { useSession } from '../../../lib/session';
 import { STUDENT_ASSESSMENT_ONLY } from '../../../lib/studentMode';
 
 export type StudentTabId = 'home' | 'classroom' | 'lab' | 'file' | 'endsem';
+export type StudentThemeMode = 'light' | 'dark' | 'system';
+
+const THEME_STORAGE_KEY = 'xeio_student_theme';
+
+function readStoredTheme(): StudentThemeMode {
+  const v = safeGetItem(THEME_STORAGE_KEY);
+  return v === 'dark' || v === 'system' ? v : 'light';
+}
 
 /** Minimal inline SVG icons for the bottom nav */
 const NAV_ICONS: Record<StudentTabId, JSX.Element> = {
@@ -45,12 +55,6 @@ function initials(name: string | undefined): string {
   return (parts[0]?.[0] ?? '').toUpperCase() + (parts[1]?.[0] ?? '').toUpperCase();
 }
 
-/** First name only (before first space) */
-function firstName(name: string | undefined): string {
-  if (!name) return '';
-  return name.trim().split(/\s+/)[0] ?? name;
-}
-
 export function StudentShell({
   activeTab,
   hasTodayLab = false,
@@ -65,6 +69,44 @@ export function StudentShell({
   children: ReactNode;
 }) {
   const { profile, signOut } = useSession();
+  const location = useLocation();
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [themeMode, setThemeMode] = useState<StudentThemeMode>(readStoredTheme);
+  const [unhandledToast, setUnhandledToast] = useState<string | null>(null);
+  const menuRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const onRejection = (ev: PromiseRejectionEvent) => {
+      ev.preventDefault();
+      setUnhandledToast(errorMessage(ev.reason));
+    };
+    window.addEventListener('unhandledrejection', onRejection);
+    return () => window.removeEventListener('unhandledrejection', onRejection);
+  }, []);
+
+  const hideChrome =
+    /^\/student\/lab(\/|$)/.test(location.pathname) ||
+    /^\/student\/endsem\/exam(\/|$)/.test(location.pathname) ||
+    /^\/student\/instant-test(\/|$)/.test(location.pathname);
+
+  useEffect(() => {
+    if (!menuOpen) return;
+    const onDocClick = (e: MouseEvent) => {
+      if (menuRef.current && !menuRef.current.contains(e.target as Node)) {
+        setMenuOpen(false);
+      }
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setMenuOpen(false);
+    };
+    document.addEventListener('mousedown', onDocClick);
+    document.addEventListener('keydown', onKey);
+    return () => {
+      document.removeEventListener('mousedown', onDocClick);
+      document.removeEventListener('keydown', onKey);
+    };
+  }, [menuOpen]);
 
   const navItems: Array<{ id: StudentTabId; label: string; to: string; visible: boolean }> = STUDENT_ASSESSMENT_ONLY
     ? [{ id: 'endsem', label: 'Assessment', to: '/student/endsem', visible: true }]
@@ -81,142 +123,128 @@ export function StudentShell({
         { id: 'endsem', label: 'End-sem', to: '/student/endsem', visible: hasScheduledExam || activeTab === 'endsem' },
       ];
 
+  const themeClass =
+    themeMode === 'dark'
+      ? ' student-theme-dark'
+      : themeMode === 'system'
+        ? ' student-theme-system'
+        : '';
+
   return (
-    <div style={{ minHeight: '100vh', display: 'flex', flexDirection: 'column', background: 'var(--paper)' }}>
-      <header
-        className="dark-surface no-print student-header"
-        style={{
-          minHeight: 54,
-          display: 'flex',
-          flexWrap: 'wrap',
-          alignItems: 'center',
-          justifyContent: 'space-between',
-          gap: 12,
-          padding: '8px 20px',
-          background: 'var(--rail)',
-          color: '#E8E6DF',
-        }}
-      >
-        {/* Row 1 (mobile: Bell + XeIO + Elzeo | desktop: same, left side) */}
-        <div className="student-header-row1" style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-          <NotificationBell variant="dark" align="left" />
-          <Link to={STUDENT_ASSESSMENT_ONLY ? '/student/endsem' : '/student'} style={{ textDecoration: 'none' }}>
-            <Wordmark dark />
-          </Link>
-          <Elzeo dark />
-        </div>
-
-        <nav
-          aria-label="Student navigation"
-          className="no-print student-nav"
-          style={{
-            display: 'flex',
-            flexWrap: 'nowrap',
-            gap: 4,
-            overflowX: 'auto',
-            maxWidth: '100%',
-            scrollbarWidth: 'none',
-          }}
-        >
-          {navItems
-            .filter((item) => item.visible)
-            .map((item) => {
-              const active = item.id === activeTab;
-              return (
-                <Link
-                  key={item.id}
-                  to={item.to}
-                  aria-current={active ? 'page' : undefined}
-                  onClick={item.id === 'lab' ? enterFullscreen : undefined}
-                  style={{
-                    minHeight: 34,
-                    padding: '0 12px',
-                    borderRadius: 5,
-                    display: 'inline-flex',
-                    flexDirection: 'row',
-                    alignItems: 'center',
-                    whiteSpace: 'nowrap',
-                    flexShrink: 0,
-                    fontSize: 13,
-                    textDecoration: 'none',
-                    background: active ? '#2C2B28' : 'transparent',
-                    color: active ? '#FFFFFF' : '#CFCDC5',
-                    fontWeight: active ? 600 : 400,
-                    gap: 5,
-                  }}
-                >
-                  <span className="nav-icon" style={{ width: 18, height: 18, flexShrink: 0, display: 'inline-flex', alignItems: 'center' }}>
-                    {NAV_ICONS[item.id] ?? null}
-                  </span>
-                  <span className="nav-label">{item.label}</span>
-                </Link>
-              );
-            })}
-        </nav>
-
-        {/* Row 2 (mobile: Name + Sign out below row1 | desktop: right side) */}
-        <div className="student-header-row2" style={{ display: 'flex', alignItems: 'center', gap: 10, fontSize: 12 }}>
-          {/* Avatar initials circle (#12) */}
-          <span
-            aria-hidden="true"
-            style={{
-              display: 'inline-flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              width: 28,
-              height: 28,
-              borderRadius: '50%',
-              background: '#3E3D39',
-              color: '#E8E6DF',
-              fontSize: 11,
-              fontWeight: 700,
-              flexShrink: 0,
-              letterSpacing: 0.5,
-            }}
-          >
-            {initials(profile?.full_name)}
-          </span>
-          {/* #10 – first name + roll on mobile, full name on desktop */}
-          <span className="mono student-user-label" style={{ color: '#CFCDC5' }}>
-            <span className="mobile-first-name">{firstName(profile?.full_name)}</span>
-            <span className="desktop-full-name">{profile?.full_name}</span>
-            {profile?.roll_no ? ` · ${profile.roll_no}` : profile?.email ? ` · ${profile.email}` : ''}
-          </span>
+    <div className={`student-shell-root${themeClass}`}>
+      <OfflineBanner />
+      {unhandledToast ? (
+        <div className="global-error-toast no-print" role="alert">
+          <span className="st-text-md" style={{ flex: 1 }}>{unhandledToast}</span>
           <button
             type="button"
             className="btn field-sm"
-            onClick={() => void signOut()}
-            style={{ background: '#2C2B28', color: '#FFFFFF', borderColor: '#3E3D39' }}
+            aria-label="Dismiss error"
+            onClick={() => setUnhandledToast(null)}
           >
-            Sign out
+            Dismiss
           </button>
         </div>
-      </header>
+      ) : null}
+      {!hideChrome ? (
+        <header className="dark-surface no-print student-header st-header-bar">
+          <div className="student-header-row1 st-header-brand">
+            <Link to={STUDENT_ASSESSMENT_ONLY ? '/student/endsem' : '/student'} className="st-nav-brand">
+              <Wordmark dark />
+            </Link>
+            <span className="student-elzeo-desktop">
+              <Elzeo dark />
+            </span>
+          </div>
 
-      <main className="student-main" style={{ flex: 1, width: '100%', maxWidth: 1240, margin: '0 auto', padding: '24px 20px' }}>
+          <nav aria-label="Student navigation" className="no-print student-nav st-nav-list">
+            {navItems
+              .filter((item) => item.visible)
+              .map((item) => {
+                const active = item.id === activeTab;
+                return (
+                  <Link
+                    key={item.id}
+                    to={item.to}
+                    aria-current={active ? 'page' : undefined}
+                    onClick={item.id === 'lab' ? enterFullscreen : undefined}
+                    className={`st-nav-link${active ? ' active' : ''}`}
+                  >
+                    <span className="nav-icon st-nav-icon">{NAV_ICONS[item.id] ?? null}</span>
+                    <span className="nav-label">{item.label}</span>
+                  </Link>
+                );
+              })}
+          </nav>
+
+          <div className="student-header-actions st-row">
+            <NotificationBell variant="dark" align="right" />
+            <span className="mono student-user-label st-text-sm">
+              {profile?.full_name}
+              {profile?.roll_no ? ` · ${profile.roll_no}` : profile?.email ? ` · ${profile.email}` : ''}
+            </span>
+            <div ref={menuRef} style={{ position: 'relative' }}>
+              <button
+                type="button"
+                aria-label={`${initials(profile?.full_name)} account menu`}
+                aria-expanded={menuOpen}
+                aria-haspopup="menu"
+                onClick={() => setMenuOpen((o) => !o)}
+                className="student-avatar-btn"
+              >
+                <span aria-hidden="true">{initials(profile?.full_name)}</span>
+              </button>
+              {menuOpen ? (
+                <div role="menu" aria-label="Student account" className="student-avatar-menu">
+                  <div className="st-bold st-text-md">{profile?.full_name || 'Student'}</div>
+                  <div className="mono st-muted-sm">{profile?.roll_no || profile?.email || ''}</div>
+                  <div className="st-theme-seg" role="group" aria-label="Theme">
+                    {(['light', 'dark', 'system'] as const).map((mode) => (
+                      <button
+                        key={mode}
+                        type="button"
+                        className={`st-theme-btn${themeMode === mode ? ' active' : ''}`}
+                        aria-pressed={themeMode === mode}
+                        onClick={() => {
+                          setThemeMode(mode);
+                          safeSetItem(THEME_STORAGE_KEY, mode);
+                        }}
+                      >
+                        {mode === 'light' ? 'Light' : mode === 'dark' ? 'Dark' : 'Auto'}
+                      </button>
+                    ))}
+                  </div>
+                  <button
+                    type="button"
+                    role="menuitem"
+                    className="btn field-sm st-full-btn"
+                    onClick={() => {
+                      setMenuOpen(false);
+                      void signOut();
+                    }}
+                  >
+                    Sign out
+                  </button>
+                </div>
+              ) : null}
+            </div>
+          </div>
+        </header>
+      ) : null}
+
+      <main className={`student-main st-main-area${hideChrome ? ' student-main-immersive' : ''}`}>
         {children}
       </main>
       <FeedbackGateModal />
 
-      <footer
-        className="no-print student-footer"
-        style={{
-          borderTop: '1px solid var(--border)',
-          padding: '14px 20px',
-          display: 'flex',
-          flexWrap: 'wrap',
-          justifyContent: 'center',
-          alignItems: 'center',
-          gap: 8,
-          fontSize: 11,
-          color: 'var(--muted)',
-        }}
-      >
-        <Wordmark />
-        <span>· designed and maintained by</span>
-        <Elzeo />
-        <span>Elzeo Future Technologies Pvt Ltd, India</span>
-      </footer>
+      {!hideChrome ? (
+        <footer className="no-print student-footer st-footer-bar">
+          <Wordmark />
+          <span>· designed and maintained by</span>
+          <Elzeo />
+          <span>Elzeo Future Technologies Pvt Ltd, India</span>
+        </footer>
+      ) : null}
     </div>
   );
 }

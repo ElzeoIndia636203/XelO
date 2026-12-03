@@ -1,0 +1,12 @@
+title = "XeIO Gitleaks Configuration"
+
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Allow example env files and deterministic test fixtures"
+paths = [
+  '''^\.env\.example$''',
+  '''^tests/''',
+  '''^docs/''',
+]

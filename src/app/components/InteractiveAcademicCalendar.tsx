@@ -454,7 +454,7 @@ export function InteractiveAcademicCalendar({
 
       <div className="calendar-grid" style={{ display: 'grid', gridTemplateColumns: 'repeat(7, minmax(0, 1fr))', gap: 6 }}>
         {['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map((d) => (
-          <div key={d} className="mono" style={{ fontSize: 11, color: 'var(--muted)', textAlign: 'center', padding: '4px 0' }}>
+          <div key={d} className="mono" style={{ fontSize: 12, color: 'var(--muted)', textAlign: 'center', padding: '4px 0' }}>
             {d}
           </div>
         ))}
@@ -564,7 +564,7 @@ export function InteractiveAcademicCalendar({
                   {Number(iso.slice(8, 10))}
                 </span>
                 {(isSunday || isSatHol) && cellEvents.length === 0 && cellMeetings.length === 0 && (
-                  <span style={{ fontSize: 10, fontWeight: 600, color: isSatHol ? '#4338CA' : '#64748B' }}>
+                  <span style={{ fontSize: 10, fontWeight: 600, color: isSatHol ? '#4338CA' : '#475569' }}>
                     {isSunday ? 'Sun' : 'Sat off'}
                   </span>
                 )}
@@ -606,6 +606,83 @@ export function InteractiveAcademicCalendar({
             </button>
           );
         })}
+      </div>
+
+      {/* Mobile agenda list grouped by date (shown <= 640px instead of 7-column grid) */}
+      <div className="calendar-mobile-agenda" aria-label="Monthly agenda">
+        {(() => {
+          const monthDates = buildMonthGrid(month).filter((iso): iso is string => Boolean(iso));
+          const agendaDays = monthDates
+            .map((iso) => {
+              const dayEvs = events.filter((ev) => ev.day === iso);
+              const dayMts = [
+                ...meetings.filter((m) => m.scheduled_at.slice(0, 10) === iso),
+                ...(effectiveMode === 'meeting_request' && !viewUserId
+                  ? recipientMeetings.filter(
+                      (rm) => rm.scheduled_at.slice(0, 10) === iso && !meetings.some((m) => m.id === rm.id),
+                    )
+                  : []),
+              ];
+              const busyDay = myBusyDays.find((b) => b.day === iso);
+              const markers: string[] = [];
+              if (firstWorkingDay === iso) markers.push('First working day');
+              if (lastWorkingDay === iso) markers.push('Last working day');
+              if (expectedEndsemDate === iso) markers.push('Expected end-sem');
+              if (busyDay) markers.push(`Busy: ${busyDay.reason || 'Blocked'}`);
+              return { iso, dayEvs, dayMts, markers };
+            })
+            .filter((d) => d.dayEvs.length > 0 || d.dayMts.length > 0 || d.markers.length > 0);
+
+          if (agendaDays.length === 0) {
+            return (
+              <div style={{ fontSize: 13, color: 'var(--muted)', padding: '10px 0' }}>
+                No scheduled events or meetings this month.
+              </div>
+            );
+          }
+
+          return agendaDays.map((d) => (
+            <button
+              key={d.iso}
+              type="button"
+              onClick={() => {
+                setSelectedDay(d.iso);
+                setMsg(null);
+              }}
+              style={{
+                textAlign: 'left',
+                padding: '10px 12px',
+                borderRadius: 8,
+                border: selectedDay === d.iso ? '2px solid #0F766E' : '1px solid var(--border)',
+                background: '#FFFFFF',
+                cursor: 'pointer',
+                display: 'flex',
+                flexDirection: 'column',
+                gap: 4,
+              }}
+            >
+              <div className="mono" style={{ fontSize: 12, fontWeight: 700, color: 'var(--ink)' }}>
+                {d.iso}
+              </div>
+              {d.markers.map((mk) => (
+                <div key={mk} style={{ fontSize: 12, color: '#047857', fontWeight: 600 }}>
+                  {mk}
+                </div>
+              ))}
+              {d.dayEvs.map((ev, i) => (
+                <div key={`${d.iso}-ev-${i}`} style={{ fontSize: 12, color: '#2E2D2A' }}>
+                  {ev.event_type ? `${ev.event_type}: ` : ''}
+                  {ev.label}
+                </div>
+              ))}
+              {d.dayMts.map((mt) => (
+                <div key={mt.id} style={{ fontSize: 12, color: '#0F766E', fontWeight: 600 }}>
+                  Meeting: {mt.title}
+                </div>
+              ))}
+            </button>
+          ));
+        })()}
       </div>
 
       {selectedDay && (

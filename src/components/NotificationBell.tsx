@@ -25,6 +25,7 @@ export function NotificationBell({
   const navigate = useNavigate();
   const [notifications, setNotifications] = useState<NotificationRow[]>([]);
   const [pendingOtps, setPendingOtps] = useState<InAppOtpRow[]>([]);
+  const [otpMatchCodes, setOtpMatchCodes] = useState<Record<string, string>>({});
   const [open, setOpen] = useState(false);
   const [alertsModalOpen, setAlertsModalOpen] = useState(false);
   const wrapRef = useRef<HTMLDivElement>(null);
@@ -334,22 +335,52 @@ export function NotificationBell({
                 XeIO Authenticator Request
               </div>
               {pendingOtps.map((otp) => (
-                <div key={otp.id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+                <div key={otp.id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
                   <div>
-                    <div className="mono" style={{ fontSize: 16, fontWeight: 700, letterSpacing: 2 }}>
-                      {otp.display_code}
-                    </div>
+                    {otp.display_code ? (
+                      <div className="mono" style={{ fontSize: 16, fontWeight: 700, letterSpacing: 2 }}>
+                        {otp.display_code}
+                      </div>
+                    ) : null}
                     <div style={{ fontSize: 11, color: '#55544F' }}>
-                      {otp.context_label || otp.purpose}
+                      {otp.context_label || otp.purpose} · #{otp.id.slice(0, 8)} · {formatTimeIst(otp.created_at)}
                     </div>
                   </div>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      void rpc('approve_in_app_otp', { p_otp_id: otp.id }).then(() =>
-                        setPendingOtps((prev) => prev.filter((x) => x.id !== otp.id)),
-                      );
-                    }}
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                    {otp.approval_match_code ? (
+                      <input
+                        type="text"
+                        inputMode="numeric"
+                        maxLength={2}
+                        aria-label={`Confirmation number for request ${otp.id.slice(0, 8)}`}
+                        placeholder="##"
+                        className="mono"
+                        value={otpMatchCodes[otp.id] ?? ''}
+                        onChange={(e) =>
+                          setOtpMatchCodes((prev) => ({ ...prev, [otp.id]: e.target.value }))
+                        }
+                        style={{
+                          width: 44,
+                          minHeight: 28,
+                          padding: '0 6px',
+                          borderRadius: 4,
+                          border: '1px solid #0E5E52',
+                          fontSize: 12,
+                          textAlign: 'center',
+                        }}
+                      />
+                    ) : null}
+                    <button
+                      type="button"
+                      disabled={Boolean(otp.approval_match_code) && !(otpMatchCodes[otp.id] ?? '').trim()}
+                      onClick={() => {
+                        const matchCode = otp.approval_match_code
+                          ? (otpMatchCodes[otp.id] ?? '').trim()
+                          : null;
+                        void rpc('approve_in_app_otp', { p_otp_id: otp.id, p_match_code: matchCode }).then(() =>
+                          setPendingOtps((prev) => prev.filter((x) => x.id !== otp.id)),
+                        );
+                      }}
                     style={{
                       minHeight: 28,
                       padding: '0 10px',
@@ -364,6 +395,7 @@ export function NotificationBell({
                   >
                     Approve
                   </button>
+                  </div>
                 </div>
               ))}
             </div>

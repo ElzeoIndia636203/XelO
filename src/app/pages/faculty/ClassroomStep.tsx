@@ -278,6 +278,13 @@ export function ClassroomStep({
             }
           : null;
 
+      const trimmedUrl = addKind === 'resource' ? resourceUrl.trim() : '';
+      if (trimmedUrl && !/^https:\/\//i.test(trimmedUrl)) {
+        onNotify('External resource URL must start with https://', false);
+        setBusyKey(null);
+        return;
+      }
+
       await rpc('create_class_item', {
         p_course_id: course.id,
         p_week: weekNum,
@@ -287,7 +294,7 @@ export function ClassroomStep({
         p_body: itemBody.trim(),
         p_payload: payload,
         p_due_at: null,
-        p_url: addKind === 'resource' && resourceUrl.trim() ? resourceUrl.trim() : null,
+        p_url: trimmedUrl || null,
         p_file_path: addKind === 'resource' ? uploadedFilePath : null,
         p_answer_key: answerKey,
       });

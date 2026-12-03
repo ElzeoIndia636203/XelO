@@ -1,8 +1,21 @@
-import { lazy, Suspense, useEffect, useRef, useState } from 'react';
+import { lazy, Suspense, useEffect, useImperativeHandle, useRef, useState, type ReactNode, type Ref } from 'react';
+import type { EditorView } from '@codemirror/view';
 import { errorMessage } from '../lib/errors';
 import { formatTimeIst } from '../lib/format';
 import { fileForLang, labelForLang, starterForLang, type SupportedLang } from '../lib/logic/starters';
+import { safeGetItem, safeSetItem } from '../lib/safeStorage';
 import { fn } from '../lib/supabase';
+import { CodeKeysBar } from './CodeKeysBar';
+
+export function matchWorkbenchShortcut(e: {
+  key: string;
+  ctrlKey: boolean;
+  metaKey: boolean;
+  shiftKey: boolean;
+}): 'run' | 'submit' | null {
+  if (!(e.ctrlKey || e.metaKey) || e.key !== 'Enter') return null;
+  return e.shiftKey ? 'submit' : 'run';
+}
 import type {
   NotificationRow,
   QuestionRow,
@@ -35,6 +48,11 @@ function formatCompileError(raw: string): string {
     .map((e) => `  Line ${e.line}, Col ${e.col}  [${e.level.toUpperCase()}]  ${e.msg}`)
     .join('\n');
   return header + formatted + '\n\n--- Raw output ---\n' + raw;
+}
+
+export interface WorkbenchHandle {
+  submitQuestionById: (questionId: string, notifyParent?: boolean) => Promise<boolean>;
+  flushDraft: () => Promise<boolean>;
 }
 
 export interface WorkbenchQuestion {
@@ -90,6 +108,9 @@ export function Workbench({
   activeIdx,
   onActiveIdxChange,
   timerLabel,
+  timerSlot,
+  exitLabel = 'Exit',
+  workbenchRef,
   onQuestionSubmitted,
   autoSubmitTrigger = 0,
 }: {
@@ -115,6 +136,9 @@ export function Workbench({
   activeIdx?: number;
   onActiveIdxChange?: (idx: number) => void;
   timerLabel?: string | null;
+  timerSlot?: ReactNode;
+  exitLabel?: string;
+  workbenchRef?: Ref<WorkbenchHandle>;
   onQuestionSubmitted?: (questionId: string, idx: number) => void;
   autoSubmitTrigger?: number;
 }) {
@@ -134,8 +158,42 @@ export function Workbench({
   const [busyMode, setBusyMode] = useState<'run' | 'submit' | null>(null);
   const [saveLabel, setSaveLabel] = useState<string>(isPreview ? 'read-only preview' : 'saved');
   const [actionErr, setActionErr] = useState<string | null>(null);
+  const [mobileTab, setMobileTab] = useState<'problem' | 'code' | 'output'>('code');
+  const [editorView, setEditorView] = useState<EditorView | null>(null);
+  const [editorFocused, setEditorFocused] = useState(false);
+
+  const [lineWrapping, setLineWrapping] = useState<boolean>(() => {
+    const saved = safeGetItem('xeio_editor_wrap');
+    if (saved === '1') return true;
+    if (saved === '0') return false;
+    return typeof window !== 'undefined' && typeof window.matchMedia === 'function'
+      ? window.matchMedia('(pointer: coarse)').matches
+      : false;
+  });
+
+  const [fontSize, setFontSize] = useState<number>(() => {
+    const raw = Number(safeGetItem('xeio_editor_font_size'));
+    return Number.isFinite(raw) && raw >= 12 && raw <= 18 ? raw : 13;
+  });
+
+  const [problemWidth, setProblemWidth] = useState<number | null>(() => {
+    const raw = Number(safeGetItem('xeio_wb_problem_w'));
+    return Number.isFinite(raw) && raw >= 240 && raw <= 680 ? raw : null;
+  });
+
+  const [consoleHeight, setConsoleHeight] = useState<number>(() => {
+    const raw = Number(safeGetItem('xeio_wb_console_h'));
+    return Number.isFinite(raw) && raw >= 100 && raw <= 420 ? raw : 160;
+  });
+
+  const splitRef = useRef<HTMLDivElement>(null);
+  const editorPaneRef = useRef<HTMLDivElement>(null);
 
   const dirtyRef = useRef<Set<string>>(new Set());
+  const failCountRef = useRef(0);
+  const debounceTimerRef = useRef<number | null>(null);
+  const maxWaitTimerRef = useRef<number | null>(null);
+  const sessionBackupPrefix = paperId ? `xeio_wb_draft_${paperId}_` : null;
 
   const activeItem = questions[qi] ?? questions[0] ?? null;
   const activeQ = activeItem?.question ?? null;
@@ -147,39 +205,114 @@ export function Workbench({
     const key = `${q.id}:${lg}`;
     if (codeMap.has(key)) return codeMap.get(key)!;
     if (initialDrafts.has(key)) return initialDrafts.get(key)!;
+    if (sessionBackupPrefix) {
+      const backed = safeGetItem(`${sessionBackupPrefix}${key}`, 'session');
+      if (backed !== null) return backed;
+    }
     const starterMap = new Map<string, string>(Object.entries(q.starter_code ?? {}));
     return starterMap.get(lg) || starterForLang(lg);
   };
 
   const currentCode = getCode(activeQ, activeLang);
 
-  // 10s autosave timer in live lab mode
+  const saveKeyNow = async (qId: string, lg: SupportedLang, code: string) => {
+    if (isPreview || !onSaveDraft) return;
+    const key = `${qId}:${lg}`;
+    dirtyRef.current.delete(key);
+    setSaveLabel('Saving…');
+    try {
+      await onSaveDraft(qId, lg, code);
+      failCountRef.current = 0;
+      const nowStr = new Date().toLocaleTimeString('en-IN', { hour12: false });
+      setSaveLabel(`Saved at ${nowStr}`);
+    } catch {
+      dirtyRef.current.add(key);
+      failCountRef.current += 1;
+      setSaveLabel(failCountRef.current >= 2 ? 'Save failed — check connection' : 'Save failed');
+    }
+  };
+
+  const flushAllDirty = () => {
+    if (isPreview || !onSaveDraft) return;
+    if (debounceTimerRef.current !== null) {
+      window.clearTimeout(debounceTimerRef.current);
+      debounceTimerRef.current = null;
+    }
+    if (maxWaitTimerRef.current !== null) {
+      window.clearTimeout(maxWaitTimerRef.current);
+      maxWaitTimerRef.current = null;
+    }
+    for (const item of questions) {
+      const q = item.question;
+      const lg: SupportedLang = langByQ.get(q.id) ?? langs[0] ?? 'c';
+      const key = `${q.id}:${lg}`;
+      if (!dirtyRef.current.has(key)) continue;
+      void saveKeyNow(q.id, lg, getCode(q, lg));
+    }
+  };
+
+  // Flush dirty drafts on question change, tab hide, pagehide, and unmount
   useEffect(() => {
-    if (isPreview || !onSaveDraft || !activeQ) return;
-    const timer = window.setInterval(() => {
-      const key = `${activeQ.id}:${activeLang}`;
-      if (!dirtyRef.current.has(key)) return;
-      const code = getCode(activeQ, activeLang);
-      dirtyRef.current.delete(key);
-      setSaveLabel('saving…');
-      void onSaveDraft(activeQ.id, activeLang, code)
-        .then(() => setSaveLabel('saved'))
-        .catch(() => {
-          dirtyRef.current.add(key);
-          setSaveLabel('save failed');
-        });
-    }, 10_000);
-    return () => window.clearInterval(timer);
-    // Intentionally sync on question/lang switch cleanly
+    return () => {
+      flushAllDirty();
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isPreview, onSaveDraft, activeQ?.id, activeLang, codeMap]);
+  }, [qi]);
+
+  useEffect(() => {
+    if (isPreview || !onSaveDraft) return;
+    const onVis = () => {
+      if (document.visibilityState === 'hidden') flushAllDirty();
+    };
+    const onHide = () => flushAllDirty();
+    document.addEventListener('visibilitychange', onVis);
+    window.addEventListener('pagehide', onHide);
+    return () => {
+      document.removeEventListener('visibilitychange', onVis);
+      window.removeEventListener('pagehide', onHide);
+      flushAllDirty();
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isPreview, onSaveDraft]);
 
   function handleCodeChange(nextCode: string) {
     if (!activeQ || isPreview) return;
     const key = `${activeQ.id}:${activeLang}`;
     dirtyRef.current.add(key);
-    setSaveLabel('unsaved');
+    setSaveLabel('Unsaved');
+    if (sessionBackupPrefix) {
+      safeSetItem(`${sessionBackupPrefix}${key}`, nextCode, 'session');
+    }
     setCodeMap((prev) => new Map(prev).set(key, nextCode));
+
+    if (onSaveDraft) {
+      if (debounceTimerRef.current !== null) {
+        window.clearTimeout(debounceTimerRef.current);
+      }
+      debounceTimerRef.current = window.setTimeout(() => {
+        debounceTimerRef.current = null;
+        if (maxWaitTimerRef.current !== null) {
+          window.clearTimeout(maxWaitTimerRef.current);
+          maxWaitTimerRef.current = null;
+        }
+        if (dirtyRef.current.has(key)) {
+          void saveKeyNow(activeQ.id, activeLang, nextCode);
+        }
+      }, 2000);
+
+      if (maxWaitTimerRef.current === null) {
+        maxWaitTimerRef.current = window.setTimeout(() => {
+          maxWaitTimerRef.current = null;
+          if (debounceTimerRef.current !== null) {
+            window.clearTimeout(debounceTimerRef.current);
+            debounceTimerRef.current = null;
+          }
+          if (dirtyRef.current.has(key)) {
+            void saveKeyNow(activeQ.id, activeLang, nextCode);
+          }
+        }, 10_000);
+      }
+    }
   }
 
   function handleResetCode() {
@@ -236,8 +369,10 @@ export function Workbench({
       if (runMode === 'submit') {
         onQuestionSubmitted?.(activeQ.id, qi);
       }
+      setMobileTab('output');
     } catch (err) {
       setActionErr(errorMessage(err));
+      setMobileTab('output');
     } finally {
       setBusyMode(null);
     }
@@ -251,6 +386,79 @@ export function Workbench({
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [autoSubmitTrigger]);
+
+  useImperativeHandle(workbenchRef, () => ({
+    async submitQuestionById(questionId: string, notifyParent = false): Promise<boolean> {
+      if (isPreview) return false;
+      const targetIdx = questions.findIndex((item) => item.question.id === questionId);
+      const targetItem = targetIdx >= 0 ? questions[targetIdx] : null;
+      if (!targetItem) return false;
+      const targetQ = targetItem.question;
+      const targetLang: SupportedLang = langByQ.get(targetQ.id) ?? langs[0] ?? 'c';
+      const code = getCode(targetQ, targetLang);
+      const key = `${targetQ.id}:${targetLang}`;
+      setActionErr(null);
+      setBusyMode('submit');
+      try {
+        if (onSaveDraft && dirtyRef.current.has(key)) {
+          dirtyRef.current.delete(key);
+          await onSaveDraft(targetQ.id, targetLang, code);
+          setSaveLabel('saved');
+        }
+        const res = await fn<RunResponse>('run-code', {
+          question_id: targetQ.id,
+          lang: targetLang,
+          code,
+          mode: 'submit',
+          context: runContext,
+          ...(paperId ? { paper_id: paperId } : {}),
+        });
+        setRunOutputs((prev) => new Map(prev).set(targetQ.id, res));
+        if (onSaveDraft) {
+          dirtyRef.current.delete(key);
+          try {
+            await onSaveDraft(targetQ.id, targetLang, code);
+            setSaveLabel('saved');
+          } catch {
+            setSaveLabel('save failed');
+          }
+        }
+        onRunCompleted?.();
+        if (notifyParent) {
+          onQuestionSubmitted?.(targetQ.id, targetIdx);
+        }
+        setMobileTab('output');
+        return true;
+      } catch (err) {
+        setActionErr(errorMessage(err));
+        setMobileTab('output');
+        return false;
+      } finally {
+        setBusyMode(null);
+      }
+    },
+    async flushDraft(): Promise<boolean> {
+      if (isPreview || !onSaveDraft) return true;
+      let ok = true;
+      for (const item of questions) {
+        const q = item.question;
+        const lg: SupportedLang = langByQ.get(q.id) ?? langs[0] ?? 'c';
+        const key = `${q.id}:${lg}`;
+        if (!dirtyRef.current.has(key)) continue;
+        const code = getCode(q, lg);
+        dirtyRef.current.delete(key);
+        try {
+          await onSaveDraft(q.id, lg, code);
+          setSaveLabel('saved');
+        } catch {
+          dirtyRef.current.add(key);
+          setSaveLabel('save failed');
+          ok = false;
+        }
+      }
+      return ok;
+    },
+  }));
 
   const questionStatus = (qId: string, hidTotal: number) => {
     const liveOut = runOutputs.get(qId);
@@ -313,9 +521,15 @@ export function Workbench({
     <section
       aria-label="Live lab workspace"
       className="dark-surface workbench-root"
+      onKeyDown={(e) => {
+        const sc = matchWorkbenchShortcut(e);
+        if (!sc || isPreview || isQuestionLocked || busyMode !== null || !activeQ) return;
+        e.preventDefault();
+        void execute(sc);
+      }}
       style={{
-        height: '100vh',
-        minHeight: 620,
+        height: '100dvh',
+        minHeight: 540,
         display: 'flex',
         flexDirection: 'column',
         background: '#141413',
@@ -465,7 +679,9 @@ export function Workbench({
           </span>
         )}
 
-        {timerLabel ? (
+        {timerSlot ? (
+          timerSlot
+        ) : timerLabel ? (
           <span
             className="mono"
             style={{
@@ -518,6 +734,7 @@ export function Workbench({
         </button>
         <button
           type="button"
+          title="Run visible tests (Ctrl/Cmd+Enter)"
           disabled={isPreview || isQuestionLocked || busyMode !== null || !activeQ}
           onClick={() => void execute('run')}
           style={{
@@ -536,6 +753,7 @@ export function Workbench({
         </button>
         <button
           type="button"
+          title="Submit all tests (Ctrl/Cmd+Shift+Enter)"
           disabled={isPreview || isQuestionLocked || busyMode !== null || !activeQ}
           onClick={() => void execute('submit')}
           style={{
@@ -558,6 +776,7 @@ export function Workbench({
           onClick={onExit}
           style={{
             minHeight: 32,
+            marginLeft: 10,
             padding: '0 10px',
             border: '1px solid #3A3936',
             borderRadius: 5,
@@ -567,7 +786,7 @@ export function Workbench({
             cursor: 'pointer',
           }}
         >
-          Exit
+          {exitLabel}
         </button>
         </div>
       </header>
@@ -588,13 +807,29 @@ export function Workbench({
         </div>
       ) : null}
 
-      <div className="workbench-split" style={{ flex: 1, minHeight: 0, display: 'flex', flexWrap: 'nowrap' }}>
+      <div role="tablist" aria-label="Workbench panes" className="workbench-mobile-tabs">
+        {(['problem', 'code', 'output'] as const).map((tab) => (
+          <button
+            key={tab}
+            type="button"
+            role="tab"
+            aria-selected={mobileTab === tab}
+            className={`workbench-mobile-tab${mobileTab === tab ? ' active' : ''}`}
+            onClick={() => setMobileTab(tab)}
+          >
+            {tab === 'problem' ? 'Problem' : tab === 'code' ? 'Code' : 'Output'}
+          </button>
+        ))}
+      </div>
+
+      <div ref={splitRef} className="workbench-split" style={{ flex: 1, minHeight: 0, display: 'flex', flexWrap: 'nowrap' }}>
         <aside
           aria-label="Problem statement"
-          className="workbench-problem"
+          tabIndex={0}
+          className={`workbench-problem${mobileTab === 'problem' ? ' mobile-pane-active' : ' mobile-pane-hidden'}`}
           style={{
-            flex: '0 0 25%',
-            minWidth: 260,
+            flex: problemWidth ? `0 0 ${problemWidth}px` : '0 0 25%',
+            minWidth: 240,
             overflowY: 'auto',
             background: '#FBFAF7',
             color: '#141413',
@@ -764,11 +999,35 @@ export function Workbench({
           )}
         </aside>
 
-        <div className="workbench-editor-pane" style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column' }}>
+        <div
+          role="separator"
+          aria-orientation="vertical"
+          aria-label="Resize problem and editor panes"
+          className="workbench-splitter-v"
+          onPointerDown={(e) => {
+            e.preventDefault();
+            const container = splitRef.current;
+            if (!container) return;
+            const onMove = (ev: PointerEvent) => {
+              const rect = container.getBoundingClientRect();
+              const next = Math.max(240, Math.min(680, Math.round(ev.clientX - rect.left)));
+              setProblemWidth(next);
+              safeSetItem('xeio_wb_problem_w', String(next));
+            };
+            const onUp = () => {
+              window.removeEventListener('pointermove', onMove);
+              window.removeEventListener('pointerup', onUp);
+            };
+            window.addEventListener('pointermove', onMove);
+            window.addEventListener('pointerup', onUp);
+          }}
+        />
+
+        <div ref={editorPaneRef} className="workbench-editor-pane" style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column' }}>
           <div
-            className="workbench-code-box"
+            className={`workbench-code-box${mobileTab === 'code' ? ' mobile-pane-active' : ' mobile-pane-hidden'}`}
             style={{
-              flex: '3 1 0',
+              flex: 1,
               minHeight: 0,
               display: 'flex',
               flexDirection: 'column',
@@ -779,12 +1038,13 @@ export function Workbench({
               style={{
                 display: 'flex',
                 alignItems: 'center',
-                gap: 12,
+                gap: 10,
                 padding: '0 12px',
-                height: 32,
+                minHeight: 34,
                 borderBottom: '1px solid #2C2B28',
                 fontSize: 12,
                 color: '#A8A69E',
+                flexWrap: 'wrap',
               }}
             >
               <span
@@ -794,6 +1054,74 @@ export function Workbench({
                 {fileForLang(activeLang)}
               </span>
               <span className="mono">{saveLabel}</span>
+              <button
+                type="button"
+                title={lineWrapping ? 'Disable line wrap' : 'Enable line wrap'}
+                aria-pressed={lineWrapping}
+                onClick={() => {
+                  const next = !lineWrapping;
+                  setLineWrapping(next);
+                  safeSetItem('xeio_editor_wrap', next ? '1' : '0');
+                }}
+                style={{
+                  padding: '2px 8px',
+                  fontSize: 11.5,
+                  borderRadius: 4,
+                  border: '1px solid #3A3936',
+                  background: lineWrapping ? '#2C2B28' : 'transparent',
+                  color: '#E8E6DF',
+                  cursor: 'pointer',
+                }}
+              >
+                Wrap: {lineWrapping ? 'On' : 'Off'}
+              </button>
+              <div style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+                <button
+                  type="button"
+                  aria-label="A- Decrease editor font size"
+                  title="Decrease editor font size"
+                  disabled={fontSize <= 12}
+                  onClick={() => {
+                    const next = Math.max(12, fontSize - 1);
+                    setFontSize(next);
+                    safeSetItem('xeio_editor_font_size', String(next));
+                  }}
+                  style={{
+                    padding: '2px 6px',
+                    fontSize: 11.5,
+                    borderRadius: 4,
+                    border: '1px solid #3A3936',
+                    background: 'transparent',
+                    color: '#E8E6DF',
+                    cursor: 'pointer',
+                  }}
+                >
+                  A-
+                </button>
+                <span className="mono" style={{ fontSize: 11.5 }}>{fontSize}px</span>
+                <button
+                  type="button"
+                  aria-label="A+ Increase editor font size"
+                  title="Increase editor font size"
+                  disabled={fontSize >= 18}
+                  onClick={() => {
+                    const next = Math.min(18, fontSize + 1);
+                    setFontSize(next);
+                    safeSetItem('xeio_editor_font_size', String(next));
+                  }}
+                  style={{
+                    padding: '2px 6px',
+                    fontSize: 11.5,
+                    borderRadius: 4,
+                    border: '1px solid #3A3936',
+                    background: 'transparent',
+                    color: '#E8E6DF',
+                    cursor: 'pointer',
+                  }}
+                >
+                  A+
+                </button>
+              </div>
               <span className="workbench-esc-hint" style={{ marginLeft: 'auto', fontSize: 11, color: '#8F8D85' }}>
                 Esc then Tab leaves editor
               </span>
@@ -808,17 +1136,45 @@ export function Workbench({
                 lang={activeLang}
                 value={currentCode}
                 readOnly={isPreview}
+                lineWrapping={lineWrapping}
+                fontSize={fontSize}
                 onChange={handleCodeChange}
+                onEditorView={setEditorView}
+                onFocusChange={setEditorFocused}
               />
             </Suspense>
           </div>
 
           <div
+            role="separator"
+            aria-orientation="horizontal"
+            aria-label="Resize editor and console panes"
+            className="workbench-splitter-h"
+            onPointerDown={(e) => {
+              e.preventDefault();
+              const pane = editorPaneRef.current;
+              if (!pane) return;
+              const onMove = (ev: PointerEvent) => {
+                const rect = pane.getBoundingClientRect();
+                const next = Math.max(100, Math.min(420, Math.round(rect.bottom - ev.clientY)));
+                setConsoleHeight(next);
+                safeSetItem('xeio_wb_console_h', String(next));
+              };
+              const onUp = () => {
+                window.removeEventListener('pointermove', onMove);
+                window.removeEventListener('pointerup', onUp);
+              };
+              window.addEventListener('pointermove', onMove);
+              window.addEventListener('pointerup', onUp);
+            }}
+          />
+
+          <div
             aria-label="Execution console"
-            className="workbench-console-pane"
+            className={`workbench-console-pane${mobileTab === 'output' ? ' mobile-pane-active' : ' mobile-pane-hidden'}`}
             style={{
-              flex: '1 1 0',
-              minHeight: 120,
+              height: consoleHeight,
+              minHeight: 100,
               display: 'flex',
               flexDirection: 'column',
               background: '#0B1120',
@@ -849,6 +1205,8 @@ export function Workbench({
               </span>
             </div>
             <pre
+              role="log"
+              aria-live="polite"
               className="mono"
               style={{
                 flex: 1,
@@ -865,6 +1223,46 @@ export function Workbench({
             </pre>
           </div>
         </div>
+      </div>
+
+      <CodeKeysBar editorView={editorView} visible={editorFocused && mobileTab === 'code'} />
+
+      <div className="workbench-mobile-bar">
+        <button
+          type="button"
+          disabled={isPreview || isQuestionLocked || busyMode !== null || !activeQ}
+          onClick={handleResetCode}
+          className="btn"
+          style={{ minHeight: 44, padding: '0 10px', justifyContent: 'center', background: '#1F1F1D', color: '#CFCDC5', borderColor: '#3A3936' }}
+        >
+          Reset
+        </button>
+        <button
+          type="button"
+          disabled={isPreview || isQuestionLocked || busyMode !== null || !activeQ}
+          onClick={() => void execute('run')}
+          className="btn"
+          style={{ flex: 1, minHeight: 44, justifyContent: 'center', background: '#1F1F1D', color: '#E8E6DF', borderColor: '#3A3936' }}
+        >
+          {busyMode === 'run' ? 'Running…' : 'Run'}
+        </button>
+        <button
+          type="button"
+          disabled={isPreview || isQuestionLocked || busyMode !== null || !activeQ}
+          onClick={() => void execute('submit')}
+          className="btn btn-teal"
+          style={{ flex: 1, minHeight: 44, justifyContent: 'center' }}
+        >
+          {busyMode === 'submit' ? 'Submitting…' : isQuestionLocked ? 'Submitted' : 'Submit'}
+        </button>
+        <button
+          type="button"
+          onClick={onExit}
+          className="btn"
+          style={{ minHeight: 44, padding: '0 10px', justifyContent: 'center', background: 'transparent', color: '#CFCDC5', borderColor: '#3A3936' }}
+        >
+          Exit
+        </button>
       </div>
     </section>
   );

@@ -1,11 +1,12 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { Navigate, useLocation } from 'react-router-dom';
+import { TurnstileWidget } from '../../components/TurnstileWidget';
 import { Elzeo, Loading, Wordmark } from '../../components/ui';
 import { errorMessage } from '../../lib/errors';
 import { isDomainAllowed } from '../../lib/logic/domain';
 import { resolvePostLoginRoute } from '../../lib/logic/routing';
 import { useSession } from '../../lib/session';
-import { fn, rpc, supabase } from '../../lib/supabase';
+import { fn, supabase } from '../../lib/supabase';
 
 const POST_LOGIN_FROM_KEY = 'xeio_post_login_from';
 const WA_OTP_COOLDOWN_UNTIL_KEY = 'xeio_wa_otp_cooldown_until';
@@ -32,10 +33,26 @@ export function LoginPage() {
   const [otpSentEmail, setOtpSentEmail] = useState<string | null>(null);
   const [inAppOtpCtx, setInAppOtpCtx] = useState<{ otpId: string; email: string; channel: 'app' | 'whatsapp' } | null>(null);
   const [otpCode, setOtpCode] = useState('');
+  const [turnstileToken, setTurnstileToken] = useState('');
+  const [whatsappAvailable, setWhatsappAvailable] = useState(true);
   const [waCooldownSec, setWaCooldownSec] = useState<number>(() => readRemainingCooldown(WA_OTP_COOLDOWN_UNTIL_KEY));
   const [emailCooldownSec, setEmailCooldownSec] = useState<number>(() =>
     readRemainingCooldown(EMAIL_OTP_COOLDOWN_UNTIL_KEY),
   );
+
+  useEffect(() => {
+    let alive = true;
+    void fn<{ whatsappAvailable?: boolean }>('login-otp', { action: 'status' })
+      .then((res) => {
+        if (alive && typeof res?.whatsappAvailable === 'boolean') {
+          setWhatsappAvailable(res.whatsappAvailable);
+        }
+      })
+      .catch(() => {});
+    return () => {
+      alive = false;
+    };
+  }, []);
 
   useEffect(() => {
     if (waCooldownSec <= 0 && emailCooldownSec <= 0) return;
@@ -114,12 +131,18 @@ export function LoginPage() {
     }
 
     try {
-      const preflight = await rpc<string>('preflight_sign_in', { p_email: clean });
-      if (preflight !== 'ok') {
-        if (preflight === 'domain_mismatch' && !isDomainAllowed(clean, import.meta.env.VITE_ALLOWED_DOMAINS)) {
+      const preflight = await fn<{ status: 'ok' | 'unavailable'; message?: string }>(
+        'preflight-sign-in',
+        { email: clean, turnstileToken },
+      );
+      if (preflight.status !== 'ok') {
+        if (!isDomainAllowed(clean, import.meta.env.VITE_ALLOWED_DOMAINS)) {
           setLocalError(errorMessage('domain_mismatch'));
         } else {
-          setLocalError(errorMessage(preflight));
+          setLocalError(
+            preflight.message ||
+              "This email isn't onboarded yet. Ask your faculty for an invite or your admin for an account.",
+          );
         }
         return null;
       }
@@ -204,25 +227,36 @@ export function LoginPage() {
     if (!validEmail) return;
     setBusy(channel === 'app' ? 'app_otp' : 'whatsapp_otp');
     try {
-      const res = await fn<{ otpId: string; expiresAt: string; whatsappSent: boolean; cooldownSeconds?: number }>('login-otp', {
+      const res = await fn<{
+        otpId: string;
+        expiresAt: string;
+        whatsappSent: boolean;
+        whatsappReason?: string | null;
+        cooldownSeconds?: number;
+      }>('login-otp', {
         action: 'request',
         email: validEmail,
         channel,
+        turnstileToken,
       });
       setOtpSentEmail(null);
       setInAppOtpCtx({ otpId: res.otpId, email: validEmail, channel });
       setOtpCode('');
       if (channel === 'whatsapp') {
-        const waitSec = res.cooldownSeconds ?? WA_OTP_COOLDOWN_SEC;
+        const waitSec = res.whatsappSent ? (res.cooldownSeconds ?? WA_OTP_COOLDOWN_SEC) : 0;
         if (waitSec > 0) {
           window.sessionStorage.setItem(WA_OTP_COOLDOWN_UNTIL_KEY, String(Date.now() + waitSec * 1000));
           setWaCooldownSec(waitSec);
         }
-        setStatusMsg(
-          res.whatsappSent
-            ? '6-digit OTP sent to your WhatsApp (and XeIO App). Enter it below.'
-            : 'WhatsApp is not configured or no phone saved; 6-digit OTP sent to your signed-in XeIO App.',
-        );
+        if (res.whatsappSent) {
+          setStatusMsg('6-digit OTP sent to your WhatsApp (and XeIO App). Enter it below.');
+        } else if (res.whatsappReason === 'no_phone') {
+          setLocalError('No phone saved on your account. Use Email OTP.');
+        } else if (res.whatsappReason === 'invalid_number') {
+          setLocalError('The phone number on your account is invalid. Use Email OTP.');
+        } else {
+          setLocalError('WhatsApp is temporarily unavailable. Use Email OTP.');
+        }
       } else {
         setStatusMsg('6-digit OTP sent to your signed-in XeIO App. Enter the code below or tap Approve on your phone.');
       }
@@ -417,6 +451,8 @@ export function LoginPage() {
             />
           </div>
 
+          <TurnstileWidget onToken={setTurnstileToken} />
+
           <button
             type="button"
             className="btn btn-primary"
@@ -471,25 +507,32 @@ export function LoginPage() {
             >
               {busy === 'app_otp' ? 'Sending…' : 'XeIO App OTP'}
             </button>
-            <button
-              type="button"
-              className="btn btn-ghost"
-              disabled={busy !== null || waCooldownSec > 0}
-              onClick={() => void handleInAppLoginOtp('whatsapp')}
-              style={{
-                flex: 1,
-                height: 38,
-                fontSize: 12.5,
-                border: '1px solid var(--border)',
-                background: 'var(--surface-alt)',
-              }}
-            >
-              {busy === 'whatsapp_otp'
-                ? 'Sending…'
-                : waCooldownSec > 0
-                  ? `WhatsApp OTP (${waCooldownSec}s)`
-                  : 'WhatsApp OTP'}
-            </button>
+            {whatsappAvailable ? (
+              <button
+                type="button"
+                className="btn btn-ghost"
+                disabled={busy !== null || waCooldownSec > 0}
+                onClick={() => void handleInAppLoginOtp('whatsapp')}
+                style={{
+                  flex: 1,
+                  height: 38,
+                  fontSize: 12.5,
+                  border: '1px solid var(--border)',
+                  background: 'var(--surface-alt)',
+                }}
+              >
+                {busy === 'whatsapp_otp'
+                  ? 'Sending…'
+                  : waCooldownSec > 0
+                    ? `WhatsApp OTP (${waCooldownSec}s)`
+                    : 'WhatsApp OTP'}
+              </button>
+            ) : null}
+          </div>
+          <div style={{ fontSize: 12, color: 'var(--muted)' }}>
+            {whatsappAvailable
+              ? 'XeIO App OTP works only if you are already signed in on another device.'
+              : 'WhatsApp OTP is temporarily unavailable. Please use Email OTP above (or XeIO App OTP if already signed in on another device).'}
           </div>
         </form>
 
@@ -500,25 +543,91 @@ export function LoginPage() {
         ) : null}
 
         {otpSentEmail || inAppOtpCtx ? (
-          <form onSubmit={(e) => void handleVerifyAnyOtp(e)} style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
-            <input
-              type="text"
-              inputMode="numeric"
-              autoComplete="one-time-code"
-              className="field mono"
-              value={otpCode}
-              onChange={(e) => setOtpCode(e.target.value)}
-              placeholder={inAppOtpCtx ? 'Enter 6-digit OTP from XeIO App / WhatsApp' : 'Verification code from email'}
-              style={{ flex: 1, height: 40 }}
-            />
-            <button
-              type="submit"
-              className="btn btn-primary"
-              disabled={busy !== null || otpCode.trim().length < 6}
-              style={{ height: 40 }}
-            >
-              {busy === 'verify' ? 'Verifying…' : 'Verify code'}
-            </button>
+          <form onSubmit={(e) => void handleVerifyAnyOtp(e)} style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+            <div style={{ fontSize: 12, color: 'var(--muted)' }}>
+              {inAppOtpCtx
+                ? 'Enter the 6-digit OTP from XeIO App / WhatsApp'
+                : 'Enter the 6-digit verification code from your email'}
+            </div>
+            <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+              <div
+                role="group"
+                aria-label="6-digit OTP code"
+                style={{ display: 'flex', gap: 6, flex: '1 1 auto' }}
+              >
+                {Array.from({ length: 6 }, (_, idx) => {
+                  const digit = otpCode[idx] ?? '';
+                  return (
+                    <input
+                      key={idx}
+                      id={`otp-digit-${idx}`}
+                      type="text"
+                      inputMode="numeric"
+                      autoComplete={idx === 0 ? 'one-time-code' : 'off'}
+                      maxLength={1}
+                      aria-label={`OTP digit ${idx + 1}`}
+                      className="field mono"
+                      value={digit}
+                      onChange={(e) => {
+                        const raw = e.target.value.replace(/\D/g, '');
+                        const chars = otpCode.padEnd(6, ' ').slice(0, 6).split('');
+                        if (raw.length > 1) {
+                          const pasted = raw.slice(0, 6);
+                          setOtpCode(pasted);
+                          const focusIdx = Math.min(pasted.length - 1, 5);
+                          document.getElementById(`otp-digit-${focusIdx}`)?.focus();
+                          return;
+                        }
+                        chars[idx] = raw || ' ';
+                        const next = chars.join('').replace(/\s+$/g, '').replace(/ /g, '');
+                        setOtpCode(next);
+                        if (raw && idx < 5) {
+                          document.getElementById(`otp-digit-${idx + 1}`)?.focus();
+                        }
+                      }}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Backspace' && !digit && idx > 0) {
+                          e.preventDefault();
+                          const chars = otpCode.split('');
+                          chars[idx - 1] = '';
+                          setOtpCode(chars.join(''));
+                          document.getElementById(`otp-digit-${idx - 1}`)?.focus();
+                        } else if (e.key === 'ArrowLeft' && idx > 0) {
+                          document.getElementById(`otp-digit-${idx - 1}`)?.focus();
+                        } else if (e.key === 'ArrowRight' && idx < 5) {
+                          document.getElementById(`otp-digit-${idx + 1}`)?.focus();
+                        }
+                      }}
+                      onPaste={(e) => {
+                        const text = e.clipboardData.getData('text').replace(/\D/g, '').slice(0, 6);
+                        if (!text) return;
+                        e.preventDefault();
+                        setOtpCode(text);
+                        const focusIdx = Math.min(text.length - 1, 5);
+                        document.getElementById(`otp-digit-${focusIdx}`)?.focus();
+                      }}
+                      style={{
+                        width: 40,
+                        height: 44,
+                        textAlign: 'center',
+                        fontSize: 18,
+                        fontWeight: 700,
+                        padding: 0,
+                        transition: 'border-color 150ms ease, box-shadow 150ms ease',
+                      }}
+                    />
+                  );
+                })}
+              </div>
+              <button
+                type="submit"
+                className="btn btn-primary"
+                disabled={busy !== null || otpCode.trim().length < 6}
+                style={{ height: 44 }}
+              >
+                {busy === 'verify' ? 'Verifying…' : 'Verify code'}
+              </button>
+            </div>
           </form>
         ) : null}
 

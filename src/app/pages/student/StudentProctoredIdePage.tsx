@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
-import { ErrorNote, Loading } from '../../../components/ui';
+import { ExamDeviceGate } from '../../../components/ExamDeviceGate';
+import { ErrorState, Skeleton } from '../../../components/ui';
 import { Workbench, type WorkbenchQuestion } from '../../../components/Workbench';
 import { errorMessage } from '../../../lib/errors';
 import {
@@ -266,8 +267,20 @@ export function StudentProctoredIdePage() {
     navigate('/student/endsem');
   }
 
-  if (loading) return <Loading label="Loading proctored exam…" />;
-  if (err || !paper || !course) return <ErrorNote message={err || 'Exam paper not found.'} />;
+  if (loading) {
+    return (
+      <main className="st-main-narrow">
+        <Skeleton variant="card" rows={2} label="Loading proctored exam…" />
+      </main>
+    );
+  }
+  if (err || !paper || !course) {
+    return (
+      <main className="st-main-narrow">
+        <ErrorState message={err || 'Exam paper not found.'} onRetry={() => void loadExam()} />
+      </main>
+    );
+  }
 
   const { screenStream } = getProctorStreams();
 
@@ -277,7 +290,8 @@ export function StudentProctoredIdePage() {
   }
 
   return (
-    <div style={{ minHeight: '100vh', display: 'flex', flexDirection: 'column', background: 'var(--bg)' }}>
+    <ExamDeviceGate required>
+      <div style={{ minHeight: '100dvh', display: 'flex', flexDirection: 'column', background: 'var(--bg)' }}>
       {/* Proctor bar (no navigation) */}
       <header
         style={{
@@ -373,5 +387,6 @@ export function StudentProctoredIdePage() {
         />
       </main>
     </div>
+    </ExamDeviceGate>
   );
 }

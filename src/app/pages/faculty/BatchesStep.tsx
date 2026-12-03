@@ -62,6 +62,8 @@ export function BatchesStep({
       requested_at: string;
     }>
   >([]);
+  const [dragActive, setDragActive] = useState(false);
+  const [uploadedFileName, setUploadedFileName] = useState<string | null>(null);
 
   const loadJoinRequests = useCallback(async () => {
     try {
@@ -147,6 +149,7 @@ export function BatchesStep({
 
   async function handleFile(file: File | null) {
     if (!file) return;
+    setUploadedFileName(file.name);
     setParseErrors([]);
     try {
       if (file.name.toLowerCase().endsWith('.xlsx')) {
@@ -697,7 +700,32 @@ export function BatchesStep({
             evenly at most 65 students per batch.
           </div>
 
-          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 14, alignItems: 'center' }}>
+          <div
+            onDragOver={(e) => {
+              if (hasConductedSession) return;
+              e.preventDefault();
+              setDragActive(true);
+            }}
+            onDragLeave={() => setDragActive(false)}
+            onDrop={(e) => {
+              e.preventDefault();
+              setDragActive(false);
+              if (hasConductedSession) return;
+              const dropped = e.dataTransfer.files?.[0] ?? null;
+              void handleFile(dropped);
+            }}
+            style={{
+              display: 'flex',
+              flexWrap: 'wrap',
+              gap: 14,
+              alignItems: 'center',
+              padding: 12,
+              borderRadius: 8,
+              border: dragActive ? '1.5px dashed var(--teal, #0E5E52)' : '1.5px dashed var(--border)',
+              background: dragActive ? '#EEF7F5' : '#FAF9F6',
+              transition: 'border-color 150ms ease, background-color 150ms ease',
+            }}
+          >
             <input
               type="file"
               aria-label="Upload roster file"
@@ -705,6 +733,13 @@ export function BatchesStep({
               disabled={hasConductedSession}
               onChange={(e) => void handleFile(e.target.files?.[0] ?? null)}
             />
+            {uploadedFileName ? (
+              <Chip tone="good">Loaded: {uploadedFileName}</Chip>
+            ) : (
+              <span style={{ fontSize: 12, color: 'var(--muted)' }}>
+                or drag &amp; drop a <code>.csv</code>, <code>.tsv</code>, or <code>.xlsx</code> file here
+              </span>
+            )}
             <button
               type="button"
               className="btn field-sm"

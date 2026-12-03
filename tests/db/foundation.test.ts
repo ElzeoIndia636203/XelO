@@ -88,23 +88,37 @@ describe('Phase 1 Foundation DB & RLS', () => {
     const db = await freshDb();
     await seedBasic(db);
 
-    await as(db, null, async () => {
-      const ok = await db.query<{ res: string }>(`SELECT preflight_sign_in('faculty.a@sanjivani.edu.in') AS res`);
-      const notOnboarded = await db.query<{ res: string }>(`SELECT preflight_sign_in('unknown@sanjivani.edu.in') AS res`);
-      const badDom = await db.query<{ res: string }>(`SELECT preflight_sign_in('anyone@gmail.com') AS res`);
-      expect(ok.rows[0]?.res).toBe('ok');
-      expect(notOnboarded.rows[0]?.res).toBe('not_onboarded');
-      expect(badDom.rows[0]?.res).toBe('domain_mismatch');
-    });
+    await expect(
+      as(db, null, () => db.query(`SELECT preflight_sign_in('faculty.a@sanjivani.edu.in') AS res`)),
+    ).rejects.toThrow(/permission denied/i);
+
+    await as(
+      db,
+      null,
+      async () => {
+        const ok = await db.query<{ res: string }>(`SELECT preflight_sign_in('faculty.a@sanjivani.edu.in') AS res`);
+        const notOnboarded = await db.query<{ res: string }>(`SELECT preflight_sign_in('unknown@sanjivani.edu.in') AS res`);
+        const badDom = await db.query<{ res: string }>(`SELECT preflight_sign_in('anyone@gmail.com') AS res`);
+        expect(ok.rows[0]?.res).toBe('ok');
+        expect(notOnboarded.rows[0]?.res).toBe('not_onboarded');
+        expect(badDom.rows[0]?.res).toBe('domain_mismatch');
+      },
+      'service_role',
+    );
 
     await as(db, SUPER_ID, async () => {
       await db.query(`SELECT admin_set_active($1, false)`, [FAC_A]);
     });
 
-    await as(db, null, async () => {
-      const deact = await db.query<{ res: string }>(`SELECT preflight_sign_in('faculty.a@sanjivani.edu.in') AS res`);
-      expect(deact.rows[0]?.res).toBe('deactivated');
-    });
+    await as(
+      db,
+      null,
+      async () => {
+        const deact = await db.query<{ res: string }>(`SELECT preflight_sign_in('faculty.a@sanjivani.edu.in') AS res`);
+        expect(deact.rows[0]?.res).toBe('deactivated');
+      },
+      'service_role',
+    );
   });
 
   it('restricts admin workflows to super_admin and prevents self-deactivation', async () => {
@@ -259,7 +273,7 @@ describe('Phase 1 Foundation DB & RLS', () => {
     // Faculty A cannot read Institution B approvals, profiles, or audit_log
     await as(db, FAC_A, async () => {
       const appB = await db.query(`SELECT * FROM approvals WHERE institution_id = $1`, [INST_B]);
-      const profB = await db.query(`SELECT * FROM profiles WHERE id = $1`, [FAC_B]);
+      const profB = await db.query(`SELECT id, email FROM profiles WHERE id = $1`, [FAC_B]);
       expect(appB.rows).toHaveLength(0);
       expect(profB.rows).toHaveLength(0);
     });

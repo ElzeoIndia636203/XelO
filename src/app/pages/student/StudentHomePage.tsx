@@ -1,162 +1,156 @@
-import { useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useNavigate } from 'react-router-dom';
 import { CalendarLinkCard } from '../../../components/CalendarLinkCard';
 import { HierarchyMeetingsCard } from '../../components/HierarchyMeetingsCard';
 import { InteractiveAcademicCalendar, type CalendarOverlayEvent } from '../../components/InteractiveAcademicCalendar';
-import { Banner, Card, Chip, Empty, ErrorNote, Loading } from '../../../components/ui';
+import { Banner, Card, Chip, Empty, ErrorState, Modal, Skeleton } from '../../../components/ui';
 import { errorMessage } from '../../../lib/errors';
 import { formatDateIst, formatDateTimeIst, todayIso } from '../../../lib/format';
 import { enterFullscreen } from '../../../lib/fullscreen';
-import { useLoad } from '../../../lib/hooks';
 import { attendancePct, internalOutOf100, sessionMarks } from '../../../lib/logic/rubric';
+import { studentQueryKeys } from '../../../lib/queryClient';
 import { useSession } from '../../../lib/session';
-import { fetchAll, rpc, supabase } from '../../../lib/supabase';
-import type {
-  AttendanceRow,
-  Batch,
-  Course,
-  Enrollment,
-  SessionQuestionRow,
-  SessionRow,
-  SessionRunRow,
-  SubmissionRow,
-  TestAttemptRow,
-  VivaRow,
-} from '../../../lib/types';
+import { rpc, supabase } from '../../../lib/supabase';
+import type { AttendanceState, BankType, Course, SessionStatus } from '../../../lib/types';
+import { CourseSummaryCard } from './components/CourseSummaryCard';
+import { JoinCodeCard } from './components/JoinCodeCard';
+import { TodayActionCard } from './components/TodayActionCard';
 import { StudentShell } from './StudentShell';
 
+export interface StudentHomeSummary {
+  enrollments: Array<{ id: string; course_id: string; batch_id: string }>;
+  courses: Array<{
+    id: string;
+    code: string;
+    title: string;
+    rubric: Course['rubric'];
+    semester: string;
+    section: string;
+    academic_year: string;
+    final_status: Course['final_status'];
+  }>;
+  batches: Array<{ id: string; course_id: string; name: string; slot: string; room: string }>;
+  sessions: Array<{
+    id: string;
+    course_id: string;
+    n: number;
+    topic: string;
+    status: SessionStatus;
+    scheduled_date: string | null;
+  }>;
+  submissions: Array<{
+    question_id: string;
+    mode: 'run' | 'submit';
+    visible_passed: number;
+    visible_total: number;
+    hidden_passed: number;
+    hidden_total: number;
+  }>;
+  attempts: Array<{
+    session_id: string;
+    bank: BankType;
+    score: number | null;
+    submitted_at: string | null;
+  }>;
+  attendance: Array<{ session_run_id: string; state: AttendanceState }>;
+  vivas: Array<{ session_id: string; marks: number }>;
+  classTasks: Array<{ id: string; course_id: string; title: string; due_at: string | null; kind: string }>;
+  sessionQuestions: Array<{ session_id: string; question_id: string }>;
+  sessionRuns: Array<{ id: string; session_id: string; batch_id: string; attendance_done: boolean }>;
+  instantTests: Array<{
+    test_id: string;
+    course_id: string;
+    course_code: string;
+    course_title: string;
+    test_code: string;
+    topic: string;
+    total_marks: number;
+    pretest_count: number;
+    viva_marks: number;
+    status: string;
+    active: boolean;
+    scheduled_at: string | null;
+    attendance_status: string;
+    approval_status?: 'pending' | 'approved' | 'rejected';
+    attempt_id: string | null;
+    submitted_at: string | null;
+    final_score: number | null;
+    marks_approved: boolean;
+  }>;
+  classJoinRequests: Array<{
+    id: string;
+    course_id: string;
+    course_code: string;
+    course_title: string;
+    batch_name: string;
+    class_code: string;
+    status: 'pending' | 'approved' | 'rejected';
+    requested_at: string;
+  }>;
+}
+
 export function StudentHomePage() {
-  const { profile } = useSession();
+  const { profile, institution } = useSession();
   const navigate = useNavigate();
+  const queryClient = useQueryClient();
   const [classCode, setClassCode] = useState('');
   const [liveTestCode, setLiveTestCode] = useState('');
   const [joinTab, setJoinTab] = useState<'class' | 'test'>('class');
+  const [joinOpen, setJoinOpen] = useState(false);
+  const [rubricCourse, setRubricCourse] = useState<StudentHomeSummary['courses'][number] | null>(null);
   const [joinMsg, setJoinMsg] = useState<{ text: string; ok: boolean } | null>(null);
   const [busyJoin, setBusyJoin] = useState(false);
   const [busyLiveTestJoin, setBusyLiveTestJoin] = useState(false);
+  const [needsRollNoForCode, setNeedsRollNoForCode] = useState<string | null>(null);
+  const [rollNoInput, setRollNoInput] = useState('');
   const [launchingTestId, setLaunchingTestId] = useState<string | null>(null);
 
-  const { data, loading, error, reload } = useLoad(async () => {
-    const uid = profile?.id ?? '';
-    const enrollments = await fetchAll<Enrollment>((from, to) =>
-      supabase.from('enrollments').select('*').eq('student_id', uid).range(from, to),
-    );
-    const courseIds = Array.from(new Set(enrollments.map((e) => e.course_id)));
-    const batchIds = Array.from(new Set(enrollments.map((e) => e.batch_id)));
+  const uid = profile?.id ?? '';
+  const {
+    data,
+    isLoading: loading,
+    error: queryError,
+  } = useQuery({
+    queryKey: studentQueryKeys.home(uid),
+    enabled: Boolean(uid),
+    queryFn: () => rpc<StudentHomeSummary>('student_home_summary'),
+  });
+  const error = queryError ? errorMessage(queryError) : null;
+  const reload = () => {
+    void queryClient.invalidateQueries({ queryKey: studentQueryKeys.all });
+  };
 
-    const [
-      [courses, batches, sessions, submissions, attempts, attendance, vivas, classTasks],
-      instantTests,
-      classJoinRequests,
-    ] = await Promise.all([
-      courseIds.length > 0
-        ? Promise.all([
-            fetchAll<Course>((from, to) =>
-              supabase.from('courses').select('*').in('id', courseIds).range(from, to),
-            ),
-            fetchAll<Batch>((from, to) =>
-              supabase.from('batches').select('*').in('id', batchIds).range(from, to),
-            ),
-            fetchAll<SessionRow>((from, to) =>
-              supabase.from('sessions').select('*').in('course_id', courseIds).order('n').range(from, to),
-            ),
-            fetchAll<SubmissionRow>((from, to) =>
-              supabase.from('submissions').select('*').eq('student_id', uid).range(from, to),
-            ),
-            fetchAll<TestAttemptRow>((from, to) =>
-              supabase.from('test_attempts').select('*').eq('student_id', uid).range(from, to),
-            ),
-            fetchAll<AttendanceRow>((from, to) =>
-              supabase.from('attendance').select('*').eq('student_id', uid).range(from, to),
-            ),
-            fetchAll<VivaRow>((from, to) =>
-              supabase.from('viva').select('*').eq('student_id', uid).range(from, to),
-            ),
-            fetchAll<{ id: string; course_id: string; title: string; due_at: string | null; kind: string }>((from, to) =>
-              supabase
-                .from('class_items')
-                .select('id, course_id, title, due_at, kind')
-                .in('course_id', courseIds)
-                .not('due_at', 'is', null)
-                .order('due_at')
-                .range(from, to),
-            ).catch(() => []),
-          ])
-        : Promise.resolve([[], [], [], [], [], [], [], []] as [
-            Course[],
-            Batch[],
-            SessionRow[],
-            SubmissionRow[],
-            TestAttemptRow[],
-            AttendanceRow[],
-            VivaRow[],
-            Array<{ id: string; course_id: string; title: string; due_at: string | null; kind: string }>,
-          ]),
-      rpc<
-        Array<{
-          test_id: string;
-          course_id: string;
-          course_code: string;
-          course_title: string;
-          test_code: string;
-          topic: string;
-          total_marks: number;
-          pretest_count: number;
-          viva_marks: number;
-          status: string;
-          active: boolean;
-          scheduled_at: string | null;
-          attendance_status: string;
-          approval_status?: 'pending' | 'approved' | 'rejected';
-          attempt_id: string | null;
-          submitted_at: string | null;
-          final_score: number | null;
-          marks_approved: boolean;
-        }>
-      >('student_list_instant_tests').catch(() => []),
-      rpc<
-        Array<{
-          id: string;
-          course_id: string;
-          course_code: string;
-          course_title: string;
-          batch_name: string;
-          class_code: string;
-          status: 'pending' | 'approved' | 'rejected';
-          requested_at: string;
-        }>
-      >('student_list_class_join_requests').catch(() => []),
-    ]);
+  const hasPendingOrLiveInstant = (data?.instantTests ?? []).some(
+    (t) => t.status === 'scheduled' || t.status === 'active' || t.approval_status === 'pending',
+  );
 
-    const sessionIds = sessions.map((s) => s.id);
-    const [sessionQuestions, sessionRuns] =
-      sessionIds.length > 0
-        ? await Promise.all([
-            fetchAll<SessionQuestionRow>((from, to) =>
-              supabase.from('session_questions').select('*').in('session_id', sessionIds).range(from, to),
-            ),
-            fetchAll<SessionRunRow>((from, to) =>
-              supabase.from('session_runs').select('*').in('session_id', sessionIds).range(from, to),
-            ),
-          ])
-        : [[], []];
+  useEffect(() => {
+    if (!uid || !hasPendingOrLiveInstant) return;
+    const channel = supabase
+      .channel(`student-home-instant-${uid}`)
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'instant_tests' },
+        () => reload(),
+      )
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'instant_test_participants', filter: `student_id=eq.${uid}` },
+        () => reload(),
+      )
+      .subscribe();
 
-    return {
-      enrollments,
-      courses,
-      batches,
-      sessions,
-      submissions,
-      attempts,
-      attendance,
-      vivas,
-      classTasks,
-      instantTests,
-      classJoinRequests,
-      sessionQuestions,
-      sessionRuns,
+    const pollId = window.setInterval(() => {
+      if (document.visibilityState === 'visible') reload();
+    }, 10_000);
+
+    return () => {
+      window.clearInterval(pollId);
+      void supabase.removeChannel(channel);
     };
-  }, [profile?.id]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [uid, hasPendingOrLiveInstant]);
 
   async function handleJoin(e: FormEvent) {
     e.preventDefault();
@@ -182,19 +176,20 @@ export function StudentHomePage() {
     }
   }
 
-  async function handleJoinLiveTest(e: FormEvent) {
-    e.preventDefault();
-    if (!liveTestCode.trim()) return;
+  async function submitJoinLiveTest(code: string, prn?: string) {
     setJoinMsg(null);
     setBusyLiveTestJoin(true);
     try {
       const res = await rpc<{ status: string; attempt_id?: string; topic?: string }>(
         'student_request_join_instant_test',
         {
-          p_code: liveTestCode.trim().toUpperCase(),
+          p_code: code,
+          ...(prn ? { p_prn: prn } : {}),
         },
       );
       setLiveTestCode('');
+      setNeedsRollNoForCode(null);
+      setRollNoInput('');
       if (res.status === 'approved' && res.attempt_id) {
         navigate(`/student/instant-test/${res.attempt_id}`);
         return;
@@ -208,10 +203,20 @@ export function StudentHomePage() {
       });
       reload();
     } catch (err) {
+      const raw = err instanceof Error ? err.message : String(err);
+      if (raw.includes('roll_no_required')) {
+        setNeedsRollNoForCode(code);
+      }
       setJoinMsg({ text: errorMessage(err), ok: false });
     } finally {
       setBusyLiveTestJoin(false);
     }
+  }
+
+  async function handleJoinLiveTest(e: FormEvent) {
+    e.preventDefault();
+    if (!liveTestCode.trim()) return;
+    await submitJoinLiveTest(liveTestCode.trim().toUpperCase());
   }
 
   const today = todayIso();
@@ -287,88 +292,77 @@ export function StudentHomePage() {
       hasTodayLab={Boolean(todaySession)}
       todaySessionId={todaySession?.id ?? null}
     >
-      <div style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
-        <div
-          style={{
-            display: 'flex',
-            flexWrap: 'wrap',
-            alignItems: 'flex-end',
-            justifyContent: 'space-between',
-            gap: 12,
-          }}
-        >
+      <div className="st-stack-lg">
+        <div className="st-row-split-end">
           <div>
             <div className="page-kicker">STUDENT WORKSPACE</div>
             <h1 className="page-title">Home · {monthLabel}</h1>
           </div>
 
-          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10, alignItems: 'flex-end' }} className="home-top-actions">
-            <div className="home-join-box" style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-              <div className="seg" role="tablist" aria-label="Join with code">
-                <button
-                  type="button"
-                  role="tab"
-                  aria-selected={joinTab === 'class'}
-                  className="seg-btn"
-                  aria-pressed={joinTab === 'class'}
-                  onClick={() => setJoinTab('class')}
-                >
-                  Class code
-                </button>
-                <button
-                  type="button"
-                  role="tab"
-                  aria-selected={joinTab === 'test'}
-                  className="seg-btn"
-                  aria-pressed={joinTab === 'test'}
-                  onClick={() => setJoinTab('test')}
-                >
-                  Live test code
-                </button>
-              </div>
-              {joinTab === 'class' ? (
-                <form onSubmit={handleJoin} className="home-join-form" style={{ display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'flex-end' }}>
-                  <input
-                    aria-label="Class code"
-                    className="field mono"
-                    required
-                    value={classCode}
-                    onChange={(e) => setClassCode(e.target.value)}
-                    placeholder="e.g. CS7Q4K"
-                    style={{ width: 150 }}
-                  />
-                  <button type="submit" className="btn btn-primary" disabled={busyJoin}>
-                    {busyJoin ? 'Sending…' : 'Request join'}
-                  </button>
-                </form>
-              ) : (
-                <form onSubmit={handleJoinLiveTest} className="home-join-form" style={{ display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'flex-end' }}>
-                  <input
-                    aria-label="Live test code"
-                    className="field mono"
-                    required
-                    value={liveTestCode}
-                    onChange={(e) => setLiveTestCode(e.target.value.toUpperCase())}
-                    placeholder="e.g. K7P9M2"
-                    style={{ width: 150 }}
-                  />
-                  <button type="submit" className="btn btn-teal" disabled={busyLiveTestJoin}>
-                    {busyLiveTestJoin ? 'Sending…' : 'Request test'}
-                  </button>
-                </form>
-              )}
-            </div>
+          <div className="home-top-actions st-row-wrap">
+            <button
+              type="button"
+              className="btn btn-primary"
+              aria-expanded={joinOpen}
+              onClick={() => setJoinOpen((o) => !o)}
+            >
+              {joinOpen ? 'Close join panel' : 'Join with code'}
+            </button>
           </div>
         </div>
+
+        {joinOpen ? (
+          <JoinCodeCard
+            joinTab={joinTab}
+            onTabChange={setJoinTab}
+            classCode={classCode}
+            onClassCodeChange={setClassCode}
+            liveTestCode={liveTestCode}
+            onLiveTestCodeChange={setLiveTestCode}
+            busyJoin={busyJoin}
+            busyLiveTestJoin={busyLiveTestJoin}
+            onSubmitClass={handleJoin}
+            onSubmitLiveTest={handleJoinLiveTest}
+          />
+        ) : null}
+
+        {needsRollNoForCode ? (
+          <Card title="Save Roll No / PRN">
+            <form
+              className="st-row-wrap"
+              onSubmit={(e) => {
+                e.preventDefault();
+                if (!rollNoInput.trim()) return;
+                void submitJoinLiveTest(needsRollNoForCode, rollNoInput.trim());
+              }}
+            >
+              <input
+                type="text"
+                className="input field-sm"
+                placeholder="Enter your Roll No / PRN"
+                value={rollNoInput}
+                onChange={(e) => setRollNoInput(e.target.value)}
+                aria-label="Roll No or PRN"
+              />
+              <button
+                type="submit"
+                className="btn btn-primary"
+                disabled={busyLiveTestJoin || !rollNoInput.trim()}
+              >
+                {busyLiveTestJoin ? 'Saving…' : 'Save & join'}
+              </button>
+            </form>
+          </Card>
+        ) : null}
 
         {joinMsg ? <Banner tone={joinMsg.ok ? 'ok' : 'err'}>{joinMsg.text}</Banner> : null}
         {data && data.classJoinRequests.some((r) => r.status === 'pending') ? (
           <Card title="Pending class join requests">
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+            <div className="st-stack-xs">
               {data.classJoinRequests
                 .filter((r) => r.status === 'pending')
                 .map((r) => (
-                  <div key={r.id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: 13 }}>
+                  <div key={r.id} className="st-row-between st-text-13">
                     <span>
                       <strong>{r.course_code}</strong> · {r.course_title} ({r.batch_name}, code <span className="mono">{r.class_code}</span>)
                     </span>
@@ -378,8 +372,26 @@ export function StudentHomePage() {
             </div>
           </Card>
         ) : null}
-        {error ? <ErrorNote message={error} /> : null}
-        {loading && !data ? <Loading label="Loading student courses…" /> : null}
+        {error ? <ErrorState message={error} onRetry={reload} /> : null}
+        {loading && !data ? <Skeleton variant="card" rows={3} label="Loading student courses…" /> : null}
+
+        {data ? (() => {
+          const liveReadyTest = data.instantTests.find(
+            (t) => t.status === 'active' && t.active && (t.approval_status ?? 'approved') === 'approved' && t.attendance_status === 'present',
+          );
+          const nextDeadline = data.classTasks[0] ?? null;
+          return (
+            <TodayActionCard
+              liveReadyTest={liveReadyTest}
+              todaySession={todaySession}
+              todayCourse={todayCourse}
+              todayBatch={todayBatch}
+              nextDeadline={nextDeadline}
+              launchingTestId={launchingTestId}
+              onEnterTest={(attemptId) => navigate(`/student/instant-test/${attemptId}`)}
+            />
+          );
+        })() : null}
 
         {data ? (() => {
           const liveInstantTests = data.instantTests.filter(
@@ -389,7 +401,7 @@ export function StudentHomePage() {
           if (liveInstantTests.length === 0 && liveActiveSessions.length === 0 && data.classTasks.length === 0) return null;
           return (
           <Card title="Assessment & submission notifications">
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+            <div className="st-stack-xs">
               {liveInstantTests.map((t) => {
                 const isLive = t.status === 'active' && t.active;
                 const approval = t.approval_status ?? 'approved';
@@ -448,21 +460,21 @@ export function StudentHomePage() {
                     }}
                   >
                     <div>
-                      <div style={{ fontWeight: 600, fontSize: 13.5 }}>
+                      <div className="st-item-title">
                         {t.course_code} · Coding test: {t.topic}
                       </div>
-                      <div className="mono" style={{ fontSize: 11.5, color: 'var(--muted)', marginTop: 2 }}>
+                      <div className="mono st-item-meta" >
                         Code {t.test_code} · {t.total_marks} marks
                         {t.scheduled_at ? ` · ${formatDateTimeIst(t.scheduled_at)}` : ''}
                         {t.marks_approved && t.final_score !== null ? ` · Final: ${t.final_score}/${t.total_marks}` : ''}
                       </div>
                       {isLive && !attendancePresent ? (
-                        <div style={{ fontSize: 12, color: '#991B1B', fontWeight: 500, marginTop: 4 }}>
+                        <div className="st-err-note">
                           Mark your attendance to attend this test. Contact your faculty to proceed.
                         </div>
                       ) : null}
                     </div>
-                    <div style={{ display: 'inline-flex', gap: 6, alignItems: 'center' }}>
+                    <div className="st-inline-row">
                       {approval === 'pending' ? (
                         <Chip tone="warn">Pending faculty approval</Chip>
                       ) : approval === 'rejected' ? (
@@ -505,10 +517,10 @@ export function StudentHomePage() {
                       }}
                     >
                       <div>
-                        <div style={{ fontWeight: 600, fontSize: 13.5 }}>
+                        <div className="st-item-title">
                           {co?.code ?? 'Lab'} · S{s.n}: {s.topic}
                         </div>
-                        <div className="mono" style={{ fontSize: 11.5, color: 'var(--muted)', marginTop: 2 }}>
+                        <div className="mono st-item-meta" >
                           {s.scheduled_date ? formatDateIst(s.scheduled_date) : 'Active lab session'}
                         </div>
                       </div>
@@ -538,10 +550,10 @@ export function StudentHomePage() {
                     }}
                   >
                     <div>
-                      <div style={{ fontWeight: 600, fontSize: 13.5 }}>
+                      <div className="st-item-title">
                         {co?.code ?? 'Course'} · {task.title}
                       </div>
-                      <div className="mono" style={{ fontSize: 11.5, color: 'var(--muted)', marginTop: 2 }}>
+                      <div className="mono st-item-meta" >
                         Due: {task.due_at ? formatDateTimeIst(task.due_at) : '—'}
                       </div>
                     </div>
@@ -562,16 +574,7 @@ export function StudentHomePage() {
         ) : null}
 
         {data && data.courses.length > 0 ? (
-          <div
-            style={{
-              display: 'flex',
-              flexDirection: 'row',
-              gap: 14,
-              overflowX: 'auto',
-              paddingBottom: 6,
-              scrollSnapType: 'x proximity',
-            }}
-          >
+          <div className="st-courses-scroll">
             {data.courses.map((c) => {
               const cSessions = data.sessions.filter(
                 (s) => s.course_id === c.id && (s.status === 'active' || s.status === 'conducted'),
@@ -619,66 +622,46 @@ export function StudentHomePage() {
               const batchMeta = [cBatch?.slot, cBatch?.room].filter(Boolean).join(' · ');
 
               return (
-                <div
+                <CourseSummaryCard
                   key={c.id}
-                  style={{
-                    flex: data.courses.length === 1 ? '1 1 100%' : '1 0 300px',
-                    minWidth: 'min(100%, 280px)',
-                    maxWidth: data.courses.length <= 2 ? undefined : 380,
-                    scrollSnapAlign: 'start',
-                  }}
-                >
-                  <Card
-                    title={`${c.code} · ${c.title}`}
-                    actions={
-                      <div style={{ display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap' }}>
-                        {cBatch ? <Chip tone="neutral">{cBatch.name}</Chip> : null}
-                        <Chip tone="good">{internalScore}/100</Chip>
-                      </div>
-                    }
-                  >
-                    <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-                      <div className="mono" style={{ fontSize: 12, color: 'var(--muted)' }}>
-                        Attendance {attScore}% · {cSessions.length} active sessions
-                        {batchMeta ? ` · ${batchMeta}` : ''}
-                      </div>
-                      {nextSess ? (
-                        <div>
-                          <Link className="btn btn-teal field-sm" to={`/student/lab/${nextSess.id}`} onClick={enterFullscreen}>
-                            Open today&apos;s lab
-                          </Link>
-                        </div>
-                      ) : null}
-                    </div>
-                  </Card>
-                </div>
+                  course={c}
+                  batchName={cBatch?.name ?? null}
+                  batchMeta={batchMeta}
+                  internalScore={internalScore}
+                  attScore={attScore}
+                  minAttPct={institution?.min_attendance_pct ?? 75}
+                  activeSessionCount={cSessions.length}
+                  nextSessionId={nextSess?.id ?? null}
+                  singleCourse={data.courses.length === 1}
+                  onOpenRubric={() => setRubricCourse(c)}
+                />
               );
             })}
           </div>
         ) : null}
 
-        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 16, alignItems: 'flex-start' }}>
-          <div style={{ flex: '2 1 320px', minWidth: 0, width: '100%' }}>
+        <div className="home-two-col">
+          <div className="st-full-w">
             <InteractiveAcademicCalendar
               title="Calendar, lab schedule & meetings"
               extraEvents={labCalendarEvents}
             />
           </div>
 
-          <div style={{ flex: '1 1 280px', display: 'flex', flexDirection: 'column', gap: 14 }}>
+          <div className="home-side-col st-stack-md" >
             <Card title="Today">
               {todaySession && todayCourse ? (
-                <div style={{ display: 'flex', flexDirection: 'column', gap: 10, fontSize: 13 }}>
-                  <div style={{ fontWeight: 600 }}>
+                <div className="st-stack-sm st-text-13">
+                  <div className="st-bold">
                     {todayCourse.code} · S{todaySession.n} {todaySession.topic}
                   </div>
                   {todayBatch ? (
-                    <div className="mono" style={{ fontSize: 12, color: 'var(--muted)' }}>
+                    <div className="mono st-muted-sm" >
                       {[todayBatch.name, todayBatch.slot, todayBatch.room].filter(Boolean).join(' · ')}
                     </div>
                   ) : null}
 
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+                  <div className="st-row-between">
                     <span>Pre-test</span>
                     {todayPre?.submitted_at ? (
                       <Chip tone="good">Scored {todayPre.score ?? 0}/5</Chip>
@@ -691,7 +674,7 @@ export function StudentHomePage() {
                     )}
                   </div>
 
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+                  <div className="st-row-between">
                     <span>Post-test</span>
                     {todayPost?.submitted_at ? (
                       <Chip tone="good">Scored {todayPost.score ?? 0}/5</Chip>
@@ -709,7 +692,7 @@ export function StudentHomePage() {
                   </Link>
                 </div>
               ) : (
-                <div style={{ fontSize: 13, color: 'var(--muted)' }}>
+                <div className="st-muted-md">
                   No active lab sessions scheduled right now.
                 </div>
               )}
@@ -717,7 +700,7 @@ export function StudentHomePage() {
 
             <Card title="Coming up">
               {activeSessions.length === 0 ? (
-                <div style={{ fontSize: 12, color: 'var(--muted)' }}>No upcoming active sessions.</div>
+                <div className="st-muted-sm">No upcoming active sessions.</div>
               ) : (
                 <div
                   style={{
@@ -744,7 +727,7 @@ export function StudentHomePage() {
                       <span>
                         <strong className="mono">S{s.n}</strong> {s.topic}
                       </span>
-                      <span className="mono" style={{ color: 'var(--muted)' }}>
+                      <span className="mono st-muted" >
                         {s.scheduled_date ? formatDateIst(s.scheduled_date) : '—'}
                       </span>
                     </div>
@@ -759,7 +742,7 @@ export function StudentHomePage() {
                   (t) => !(t.status === 'active' && t.active) && t.status !== 'scheduled' && t.approval_status !== 'pending',
                 );
                 if (prevTests.length === 0) {
-                  return <div style={{ fontSize: 12, color: 'var(--muted)' }}>No previous tests yet.</div>;
+                  return <div className="st-muted-sm">No previous tests yet.</div>;
                 }
                 return (
                   <div
@@ -790,8 +773,8 @@ export function StudentHomePage() {
                           }}
                         >
                           <div>
-                            <div style={{ fontWeight: 600 }}>{t.course_code} · {t.topic}</div>
-                            <div className="mono" style={{ fontSize: 11, color: 'var(--muted)' }}>
+                            <div className="st-bold">{t.course_code} · {t.topic}</div>
+                            <div className="mono st-muted-sm" >
                               Code {t.test_code} · {t.marks_approved && t.final_score !== null ? `${t.final_score}/${t.total_marks}` : `${t.total_marks} marks`}
                             </div>
                           </div>
@@ -811,7 +794,7 @@ export function StudentHomePage() {
                 const currentCourses = (data?.courses ?? []).filter((c) => c.final_status !== 'coe_accepted');
                 if (currentCourses.length === 0) {
                   return (
-                    <div style={{ fontSize: 12, color: 'var(--muted)' }}>
+                    <div className="st-muted-sm">
                       No active courses this semester yet.
                     </div>
                   );
@@ -847,11 +830,11 @@ export function StudentHomePage() {
                             color: 'inherit',
                           }}
                         >
-                          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, fontSize: 12.5 }}>
-                            <span style={{ fontWeight: 600 }}>
+                          <div className="st-row-between st-text-sm">
+                            <span className="st-bold">
                               <span className="mono">{c.code}</span> · {c.title}
                             </span>
-                            <span className="mono" style={{ fontSize: 11.5, color: 'var(--muted)', whiteSpace: 'nowrap' }}>
+                            <span className="mono st-muted-sm" >
                               {doneSess}/{allSess.length} ({pct}%)
                             </span>
                           </div>
@@ -892,7 +875,7 @@ export function StudentHomePage() {
                 const prevSemCourses = (data?.courses ?? []).filter((c) => c.final_status === 'coe_accepted');
                 if (prevSemCourses.length === 0) {
                   return (
-                    <div style={{ fontSize: 12, color: 'var(--muted)' }}>
+                    <div className="st-muted-sm">
                       Completed courses accepted by the CoE appear here with verified lab files.
                     </div>
                   );
@@ -945,11 +928,61 @@ export function StudentHomePage() {
 
         {todaySession && todaySession.status === 'active' ? (
           <div className="mobile-sticky-lab-cta">
-            <Link className="btn btn-teal" to={`/student/lab/${todaySession.id}`} onClick={enterFullscreen} style={{ width: '100%', justifyContent: 'center' }}>
+            <Link className="btn btn-teal st-full-btn" to={`/student/lab/${todaySession.id}`} onClick={enterFullscreen} >
               Open today&apos;s lab · S{todaySession.n}
             </Link>
           </div>
         ) : null}
+
+        <Modal
+          open={rubricCourse !== null}
+          title={rubricCourse ? `How is ${rubricCourse.code} internal score calculated?` : 'Rubric'}
+          onClose={() => setRubricCourse(null)}
+        >
+          {rubricCourse ? (() => {
+            const rb = rubricCourse.rubric;
+            const totalPerSession = rb.att + rb.pre + rb.post + rb.vis + rb.hid + rb.viva;
+            const rows = [
+              { label: 'Attendance', weight: rb.att },
+              { label: 'Pre-test', weight: rb.pre },
+              { label: 'Post-test', weight: rb.post },
+              { label: 'Visible test cases', weight: rb.vis },
+              { label: 'Hidden test cases', weight: rb.hid },
+              { label: 'Viva', weight: rb.viva },
+            ];
+            return (
+              <div className="st-stack-sm st-text-13">
+                <p className="st-muted">
+                  Each conducted session is scored out of {totalPerSession} raw marks and averaged across sessions to scale to 100.
+                </p>
+                <table className="responsive-table" >
+                  <thead>
+                    <tr >
+                      <th >Component</th>
+                      <th className="st-num">Weight / session</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {rows.map((r) => (
+                      <tr key={r.label} >
+                        <td data-label="Component" >{r.label}</td>
+                        <td data-label="Weight" className="mono st-num" >
+                          {r.weight}
+                        </td>
+                      </tr>
+                    ))}
+                    <tr>
+                      <td data-label="Total" className="st-bold">Session raw total</td>
+                      <td data-label="Total" className="mono st-num st-bold" >
+                        {totalPerSession}
+                      </td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+            );
+          })() : null}
+        </Modal>
       </div>
     </StudentShell>
   );

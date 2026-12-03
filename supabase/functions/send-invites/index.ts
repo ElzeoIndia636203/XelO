@@ -1,6 +1,7 @@
 import { z } from 'npm:zod@3.24.2';
 import { adminClient, userClient } from '../_shared/clients.ts';
-import { json, readPostJson } from '../_shared/http.ts';
+import { json, readJsonBody, withHandler } from '../_shared/http.ts';
+import { checkRateLimit } from '../_shared/rate-limit.ts';
 import {
   isStaffInviterRole,
   normalizeEmail,
@@ -22,9 +23,8 @@ const RequestSchema = z.object({
 const RATE_WINDOW_MS = 60_000;
 const RATE_MAX_RECIPIENTS = 60;
 
-Deno.serve(async (req: Request) => {
-  const origin = req.headers.get('origin');
-  const parsedBody = await readPostJson<unknown>(req);
+Deno.serve(withHandler(async (req: Request, { origin }) => {
+  const parsedBody = await readJsonBody<unknown>(req, 128 * 1024);
   if (!parsedBody.ok) {
     return parsedBody.res;
   }
@@ -82,6 +82,18 @@ Deno.serve(async (req: Request) => {
     );
   }
 
+  const rate = await checkRateLimit(admin, {
+    endpoint: 'send-invites',
+    req,
+    userId: actor.id,
+    windowSeconds: 60,
+    max: 30,
+    failClosed: false,
+  });
+  if (!rate.allowed) {
+    return json({ error: 'rate_limited' }, 429, origin);
+  }
+
   const sinceIso = new Date(Date.now() - RATE_WINDOW_MS).toISOString();
   const { count: recentCount } = await admin
     .from('audit_log')
@@ -94,7 +106,11 @@ Deno.serve(async (req: Request) => {
     return json({ error: 'rate_limited' }, 429, origin);
   }
 
-  const siteUrl = Deno.env.get('SITE_URL') ?? 'http://127.0.0.1:5173';
+  const siteUrl = Deno.env.get('SITE_URL')?.trim() ?? '';
+  if (!siteUrl) {
+    console.error('send-invites misconfigured: missing SITE_URL');
+    return json({ error: 'server_misconfigured' }, 500, origin);
+  }
   const redirectTo = `${siteUrl.replace(/\/+$/, '')}/app/login`;
 
   const results: Array<{ email: string; status: 'sent' | 'skipped'; reason?: string }> = [];
@@ -125,4 +141,4 @@ Deno.serve(async (req: Request) => {
   }
 
   return json({ results }, 200, origin);
-});
+}));

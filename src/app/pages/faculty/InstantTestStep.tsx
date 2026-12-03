@@ -3,6 +3,7 @@ import { Banner, Card, Chip, Empty, Modal } from '../../../components/ui';
 import { InstantTestPerformanceReport } from '../../../components/InstantTestPerformanceReport';
 import { errorMessage } from '../../../lib/errors';
 import { formatDateTimeIst } from '../../../lib/format';
+import { comparePrnLast4 } from '../../../lib/logic/roster';
 import { useSession } from '../../../lib/session';
 import { fn, rpc, supabase } from '../../../lib/supabase';
 import type { Batch, Course, CourseOutcome, Enrollment, Profile } from '../../../lib/types';
@@ -221,6 +222,7 @@ export function InstantTestStep({
   const [participantsByTest, setParticipantsByTest] = useState<Record<string, InstantParticipantRow[]>>({});
   const [proctorEvents, setProctorEvents] = useState<InstantProctorEventRow[]>([]);
   const [viewMode, setViewMode] = useState<'dashboard' | 'create' | 'detail'>('dashboard');
+  const [statusFilter, setStatusFilter] = useState<'all' | 'active' | 'scheduled' | 'finalized'>('all');
   const [selectedTestId, setSelectedTestId] = useState<string | null>(null);
   const [detailTab, setDetailTab] = useState<'monitor' | 'preview' | 'marks'>('monitor');
   const [busy, setBusy] = useState(false);
@@ -1243,20 +1245,58 @@ export function InstantTestStep({
             </button>
           }
         >
-          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 14, marginBottom: 14, fontSize: 13 }}>
-            <Chip tone="neutral">{tests.length} total tests</Chip>
-            <Chip tone="good">{tests.filter((t) => t.status === 'active').length} live now</Chip>
-            <Chip tone="warn">{tests.filter((t) => t.status === 'scheduled').length} scheduled</Chip>
-            <Chip tone="neutral">{tests.filter((t) => t.status === 'finalized').length} completed</Chip>
+          <div role="tablist" aria-label="Filter instant tests by status" style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginBottom: 14 }}>
+            {(
+              [
+                { key: 'all', label: `All (${tests.length})` },
+                { key: 'active', label: `Live now (${tests.filter((t) => t.status === 'active').length})` },
+                { key: 'scheduled', label: `Scheduled (${tests.filter((t) => t.status === 'scheduled').length})` },
+                { key: 'finalized', label: `Completed (${tests.filter((t) => t.status === 'finalized').length})` },
+              ] as const
+            ).map((tab) => {
+              const active = statusFilter === tab.key;
+              return (
+                <button
+                  key={tab.key}
+                  type="button"
+                  role="tab"
+                  aria-selected={active}
+                  onClick={() => setStatusFilter(tab.key)}
+                  style={{
+                    padding: '6px 14px',
+                    borderRadius: 999,
+                    border: active ? '1px solid var(--ink, #141413)' : '1px solid var(--border)',
+                    background: active ? 'var(--ink, #141413)' : '#fff',
+                    color: active ? '#fff' : 'var(--ink, #141413)',
+                    fontSize: 12.5,
+                    fontWeight: 600,
+                    cursor: 'pointer',
+                    transition: 'background-color 150ms ease, color 150ms ease, border-color 150ms ease',
+                  }}
+                >
+                  {tab.label}
+                </button>
+              );
+            })}
           </div>
           {tests.length === 0 ? (
             <Empty
               title="No instant coding tests yet"
               body='Click "+ Create new test" to set rubrics, proctoring level, target students, and questions.'
             />
-          ) : (
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-              {tests.map((t) => {
+          ) : (() => {
+            const visibleTests = statusFilter === 'all' ? tests : tests.filter((t) => t.status === statusFilter);
+            if (visibleTests.length === 0) {
+              return (
+                <Empty
+                  title="No tests in this filter"
+                  body="Switch filter tabs above or create a new instant coding test."
+                />
+              );
+            }
+            return (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+                {visibleTests.map((t) => {
                 const tAtts = attemptsByTest[t.id] ?? [];
                 return (
                   <div
@@ -1327,8 +1367,9 @@ export function InstantTestStep({
                   </div>
                 );
               })}
-            </div>
-          )}
+              </div>
+            );
+          })()}
         </Card>
       ) : null}
 
@@ -1340,7 +1381,7 @@ export function InstantTestStep({
         const dAtts = (attemptsByTest[selectedTest.id] ?? [])
           .filter((a) => dParts.length === 0 || dApprovedIds.has(a.student_id))
           .slice()
-          .sort((a, b) => a.prn.localeCompare(b.prn));
+          .sort((a, b) => comparePrnLast4(a.prn, b.prn));
         const dPendingRequests = dParts.filter((p) => p.approval_status === 'pending');
         const attMap = new Map(dAtts.map((a) => [a.id, a]));
         return (
@@ -2686,7 +2727,21 @@ export function InstantTestStep({
                 <div className="mono" style={{ fontSize: 12, fontWeight: 600, marginBottom: 6 }}>
                   {qid} · {ans.lang ?? '—'} · Visible {ans.visible_passed ?? 0}/{ans.visible_total ?? 0} · Hidden {ans.hidden_passed ?? 0}/{ans.hidden_total ?? 0} · Marks: {ans.marks_awarded ?? 0}
                 </div>
-                <pre className="mono" style={{ margin: 0, padding: 8, background: 'var(--bg-subtle)', borderRadius: 4, fontSize: 11.5, overflowX: 'auto', maxHeight: 200 }}>
+                <pre
+                  className="mono"
+                  style={{
+                    margin: 0,
+                    padding: 12,
+                    background: '#141413',
+                    color: '#E8E6DF',
+                    border: '1px solid #2C2B28',
+                    borderRadius: 6,
+                    fontSize: 12.5,
+                    lineHeight: 1.55,
+                    overflowX: 'auto',
+                    maxHeight: 240,
+                  }}
+                >
                   {ans.code ?? '// No code submitted'}
                 </pre>
               </div>
@@ -2922,7 +2977,7 @@ export function InstantTestStep({
           const rows = (attemptsByTest[reportTest.id] ?? [])
             .filter((a) => rParts.length === 0 || rApprovedIds.has(a.student_id))
             .slice()
-            .sort((a, b) => a.prn.localeCompare(b.prn));
+            .sort((a, b) => comparePrnLast4(a.prn, b.prn));
           const generatedAt = formatDateTimeIst(new Date().toISOString());
           const conductedAt = reportTest.conducted_at ? formatDateTimeIst(reportTest.conducted_at) : '—';
           const facultyName = profile?.full_name ?? 'Course Faculty';
@@ -2975,7 +3030,7 @@ export function InstantTestStep({
                 tookOriginal: origAttemptedIds.has(enr.student_id),
               };
             })
-            .sort((a, b) => a.roll.localeCompare(b.roll));
+            .sort((a, b) => comparePrnLast4(a.roll, b.roll));
           const filteredStudents = rq
             ? enrolledList.filter(
                 (s) =>

@@ -193,3 +193,52 @@ export function toResult(
     },
   };
 }
+
+export function computeInstantQuestionScore({
+  visPassed,
+  visTotal,
+  hidPassed,
+  hidTotal,
+  visPool,
+  hidPool,
+  questionMarksCap,
+}: {
+  visPassed: number;
+  visTotal: number;
+  hidPassed: number;
+  hidTotal: number;
+  visPool: number;
+  hidPool: number;
+  questionMarksCap: number;
+}): {
+  visibleMarksEarned: number;
+  hiddenMarksEarned: number;
+  marksAwarded: number;
+} {
+  const visEarned = visTotal > 0 ? (visPassed / visTotal) * visPool : 0;
+  const hidEarned = hidTotal > 0 ? (hidPassed / hidTotal) * hidPool : 0;
+  const marksAwarded = Math.min(questionMarksCap, Number((visEarned + hidEarned).toFixed(2)));
+  return {
+    visibleMarksEarned: Number(visEarned.toFixed(2)),
+    hiddenMarksEarned: Number(hidEarned.toFixed(2)),
+    marksAwarded,
+  };
+}
+
+const KNOWN_AUTHORIZE_RUN_ERRORS = new Map<string, { code: string; status: number }>([
+  ['not_found', { code: 'not_found', status: 404 }],
+  ['invalid_input', { code: 'invalid_input', status: 400 }],
+  ['absent_blocked', { code: 'absent_blocked', status: 403 }],
+  ['not_started', { code: 'not_started', status: 403 }],
+  ['deadline_passed', { code: 'deadline_passed', status: 403 }],
+  ['already_submitted', { code: 'already_submitted', status: 409 }],
+  ['forbidden', { code: 'forbidden', status: 403 }],
+]);
+
+export function mapAuthorizeRunError(message: string | undefined): { code: string; status: number } {
+  const lower = (message ?? '').toLowerCase();
+  for (const [key, mapped] of KNOWN_AUTHORIZE_RUN_ERRORS) {
+    if (lower.includes(key)) return mapped;
+  }
+  return { code: 'forbidden', status: 403 };
+}

@@ -1,6 +1,8 @@
 import { z } from 'npm:zod@3.24.2';
 import { adminClient } from '../_shared/clients.ts';
-import { json, readPostJson } from '../_shared/http.ts';
+import { fetchWithTimeout, json, readJsonBody, withHandler } from '../_shared/http.ts';
+import { checkRateLimit } from '../_shared/rate-limit.ts';
+import { timingSafeEqual } from '../_shared/security.ts';
 
 const WebhookSchema = z.object({
   type: z.enum(['INSERT', 'UPDATE', 'DELETE']).optional(),
@@ -37,15 +39,18 @@ function buildAppLink(siteUrl: string, link: string | null | undefined): string 
   return `${base}/app${trimmed}`;
 }
 
-Deno.serve(async (req: Request) => {
-  const origin = req.headers.get('origin');
-  const parsedBody = await readPostJson<unknown>(req);
+Deno.serve(withHandler(async (req: Request, { origin }) => {
+  const parsedBody = await readJsonBody<unknown>(req, 64 * 1024);
   if (!parsedBody.ok) {
     return parsedBody.res;
   }
 
   // Authorize caller: must present either matching NOTIFICATION_WEBHOOK_SECRET or service_role bearer token.
   const webhookSecret = Deno.env.get('NOTIFICATION_WEBHOOK_SECRET')?.trim() ?? '';
+  if (!webhookSecret) {
+    console.error('send-notification-email misconfigured: missing NOTIFICATION_WEBHOOK_SECRET');
+    return json({ error: 'server_misconfigured' }, 500, origin);
+  }
   const serviceKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')?.trim() ?? '';
   const providedSecret = req.headers.get('x-webhook-secret')?.trim() ?? '';
   const authHeader = req.headers.get('authorization')?.trim() ?? '';
@@ -53,8 +58,8 @@ Deno.serve(async (req: Request) => {
     ? authHeader.slice(7).trim()
     : '';
 
-  const secretOk = Boolean(webhookSecret) && providedSecret === webhookSecret;
-  const serviceOk = Boolean(serviceKey) && bearerToken === serviceKey;
+  const secretOk = Boolean(webhookSecret) && timingSafeEqual(providedSecret, webhookSecret);
+  const serviceOk = Boolean(serviceKey) && timingSafeEqual(bearerToken, serviceKey);
   if (!secretOk && !serviceOk) {
     return json({ error: 'forbidden' }, 401, origin);
   }
@@ -70,6 +75,16 @@ Deno.serve(async (req: Request) => {
   }
 
   const admin = adminClient();
+  const rate = await checkRateLimit(admin, {
+    endpoint: 'send-notification-email',
+    req,
+    windowSeconds: 60,
+    max: 120,
+    failClosed: false,
+  });
+  if (!rate.allowed) {
+    return json({ error: 'rate_limited' }, 429, origin);
+  }
   const { data: notif, error: notifErr } = await admin
     .from('notifications')
     .select('id, user_id, kind, title, body, link')
@@ -97,8 +112,12 @@ Deno.serve(async (req: Request) => {
     return json({ ok: true, skipped: true, reason: 'recipient_unavailable' }, 200, origin);
   }
 
-  const siteUrl = Deno.env.get('SITE_URL')?.trim() || 'https://xelo.dev-elzeo.workers.dev';
-  const senderEmail = Deno.env.get('BREVO_SENDER_EMAIL')?.trim() || 'dev.elzeo@flyy4.com';
+  const siteUrl = Deno.env.get('SITE_URL')?.trim() ?? '';
+  const senderEmail = Deno.env.get('BREVO_SENDER_EMAIL')?.trim() ?? '';
+  if (!siteUrl || !senderEmail) {
+    console.error('send-notification-email misconfigured: missing SITE_URL or BREVO_SENDER_EMAIL');
+    return json({ error: 'server_misconfigured' }, 500, origin);
+  }
   const senderName = Deno.env.get('BREVO_SENDER_NAME')?.trim() || 'XeIO';
   const actionUrl = buildAppLink(siteUrl, notif.link);
 
@@ -142,26 +161,31 @@ Deno.serve(async (req: Request) => {
 </body>
 </html>`.trim();
 
-  const brevoRes = await fetch('https://api.brevo.com/v3/smtp/email', {
-    method: 'POST',
-    headers: {
-      'api-key': brevoApiKey,
-      'content-type': 'application/json',
-      accept: 'application/json',
+  const brevoRes = await fetchWithTimeout(
+    'https://api.brevo.com/v3/smtp/email',
+    {
+      method: 'POST',
+      headers: {
+        'api-key': brevoApiKey,
+        'content-type': 'application/json',
+        accept: 'application/json',
+      },
+      body: JSON.stringify({
+        sender: { name: senderName, email: senderEmail },
+        to: [{ email: profile.email, name: profile.full_name || profile.email }],
+        subject: notif.title,
+        htmlContent,
+        textContent: `${notif.title}\n\n${notif.body}\n\nOpen in XeIO: ${actionUrl}`,
+      }),
     },
-    body: JSON.stringify({
-      sender: { name: senderName, email: senderEmail },
-      to: [{ email: profile.email, name: profile.full_name || profile.email }],
-      subject: notif.title,
-      htmlContent,
-      textContent: `${notif.title}\n\n${notif.body}\n\nOpen in XeIO: ${actionUrl}`,
-    }),
-  });
+    10_000,
+  );
 
   if (!brevoRes.ok) {
     const errText = await brevoRes.text().catch(() => '');
-    return json({ ok: false, error: 'email_send_failed', status: brevoRes.status, detail: errText.slice(0, 200) }, 502, origin);
+    console.error('[send-notification-email] brevo error', brevoRes.status, errText.slice(0, 200));
+    return json({ ok: false, error: 'email_send_failed' }, 502, origin);
   }
 
   return json({ ok: true, sent: 1 }, 200, origin);
-});
+}));

@@ -1,7 +1,8 @@
 import { z } from 'npm:zod@3.24.2';
 import webpush from 'npm:web-push@3.6.7';
 import { adminClient, userClient } from '../_shared/clients.ts';
-import { json, readPostJson } from '../_shared/http.ts';
+import { json, readJsonBody, withHandler } from '../_shared/http.ts';
+import { validateSafeAppPath } from '../_shared/security.ts';
 
 const VapidQuerySchema = z.object({
   action: z.literal('vapid_public_key'),
@@ -17,9 +18,8 @@ const NotifySchema = z.object({
 
 const RequestSchema = z.discriminatedUnion('action', [VapidQuerySchema, NotifySchema]);
 
-Deno.serve(async (req: Request) => {
-  const origin = req.headers.get('origin');
-  const parsedBody = await readPostJson<unknown>(req);
+Deno.serve(withHandler(async (req: Request, { origin }) => {
+  const parsedBody = await readJsonBody<unknown>(req, 64 * 1024);
   if (!parsedBody.ok) return parsedBody.res;
 
   const authHeader = req.headers.get('authorization');
@@ -32,6 +32,17 @@ Deno.serve(async (req: Request) => {
   const { data: authData, error: authErr } = await uClient.auth.getUser();
   if (authErr || !authData.user) return json({ error: 'forbidden' }, 401, origin);
 
+  const admin = adminClient();
+  const { data: caller } = await admin
+    .from('profiles')
+    .select('id, role, roles, institution_id, active')
+    .eq('id', authData.user.id)
+    .maybeSingle<{ id: string; role: string; roles: string[] | null; institution_id: string | null; active: boolean }>();
+
+  if (!caller || !caller.active) {
+    return json({ error: 'forbidden' }, 403, origin);
+  }
+
   const pubKey = Deno.env.get('VAPID_PUBLIC_KEY')?.trim() ?? '';
   const privKey = Deno.env.get('VAPID_PRIVATE_KEY')?.trim() ?? '';
   const subject = Deno.env.get('VAPID_SUBJECT')?.trim() || 'mailto:support@elzeo.in';
@@ -40,25 +51,57 @@ Deno.serve(async (req: Request) => {
     return json({ publicKey: pubKey || null }, 200, origin);
   }
 
-  if (!pubKey || !privKey) {
-    return json({ ok: true, skipped: true, reason: 'push_not_configured' }, 200, origin);
+  // Validate url: must be same-origin relative path starting with /app
+  let safeUrl = '/app';
+  if (parsed.data.url !== undefined) {
+    const validated = validateSafeAppPath(parsed.data.url);
+    if (!validated) {
+      return json({ error: 'invalid_input' }, 400, origin);
+    }
+    safeUrl = validated;
   }
 
-  const admin = adminClient();
-  const { data: caller } = await admin
-    .from('profiles')
-    .select('role')
-    .eq('id', authData.user.id)
-    .maybeSingle<{ role: string }>();
+  const allowedStaffRoles = ['super_admin', 'vc', 'coe', 'dean', 'hod', 'faculty'];
+  const hasStaffRole =
+    allowedStaffRoles.includes(caller.role) ||
+    (Array.isArray(caller.roles) && caller.roles.some((r) => allowedStaffRoles.includes(r)));
 
-  if (!caller || !['super_admin', 'vc', 'coe', 'dean', 'hod', 'faculty'].includes(caller.role)) {
+  if (!hasStaffRole) {
     return json({ error: 'forbidden' }, 403, origin);
+  }
+
+  // Per-caller rate limit
+  const { data: rateOk } = await admin.rpc('check_push_rate_limit', {
+    p_user_id: caller.id,
+    p_limit: 30,
+    p_window_seconds: 60,
+  });
+  if (rateOk === false) {
+    return json({ error: 'rate_limited' }, 429, origin);
+  }
+
+  // Scope target userIds to caller's institution / taught courses
+  const { data: scopedIds, error: scopeErr } = await admin.rpc('filter_push_target_users', {
+    p_actor_id: caller.id,
+    p_user_ids: parsed.data.userIds,
+  });
+  if (scopeErr) {
+    return json({ error: 'forbidden' }, 403, origin);
+  }
+
+  const targetIds = (scopedIds ?? []) as string[];
+  if (targetIds.length === 0) {
+    return json({ ok: true, sent: 0 }, 200, origin);
+  }
+
+  if (!pubKey || !privKey) {
+    return json({ ok: true, skipped: true, reason: 'push_not_configured' }, 200, origin);
   }
 
   const { data: subs } = await admin
     .from('push_subscriptions')
     .select('id, endpoint, p256dh, auth')
-    .in('user_id', parsed.data.userIds);
+    .in('user_id', targetIds);
 
   const rows = (subs ?? []) as Array<{ id: string; endpoint: string; p256dh: string; auth: string }>;
   if (rows.length === 0) {
@@ -69,7 +112,7 @@ Deno.serve(async (req: Request) => {
   const msgPayload = JSON.stringify({
     title: parsed.data.title,
     body: parsed.data.body,
-    url: parsed.data.url ?? '/app',
+    url: safeUrl,
   });
 
   let sent = 0;
@@ -92,4 +135,4 @@ Deno.serve(async (req: Request) => {
   }
 
   return json({ ok: true, sent }, 200, origin);
-});
+}));

@@ -1,7 +1,10 @@
 import { z } from 'npm:zod@3.24.2';
 import { adminClient } from '../_shared/clients.ts';
-import { json, readPostJson } from '../_shared/http.ts';
+import { json, readJsonBody, withHandler } from '../_shared/http.ts';
+import { checkRateLimit } from '../_shared/rate-limit.ts';
+import { timingSafeEqual } from '../_shared/security.ts';
 import { isWhatsAppConfigured, sendWhatsAppMessage } from '../_shared/whatsapp.ts';
+import type { WhatsAppHealthAdminClient } from '../_shared/whatsappHealth.ts';
 
 const WebhookSchema = z.object({
   record: z.object({
@@ -43,20 +46,23 @@ function buildAppLink(siteUrl: string, link: string | null | undefined): string 
   return `${base}/app${trimmed}`;
 }
 
-Deno.serve(async (req: Request) => {
-  const origin = req.headers.get('origin');
-  const parsedBody = await readPostJson<unknown>(req);
+Deno.serve(withHandler(async (req: Request, { origin }) => {
+  const parsedBody = await readJsonBody<unknown>(req, 64 * 1024);
   if (!parsedBody.ok) return parsedBody.res;
 
   // Auth: webhook secret or service role key
   const webhookSecret = Deno.env.get('NOTIFICATION_WEBHOOK_SECRET')?.trim() ?? '';
+  if (!webhookSecret) {
+    console.error('send-notification-whatsapp misconfigured: missing NOTIFICATION_WEBHOOK_SECRET');
+    return json({ error: 'server_misconfigured' }, 500, origin);
+  }
   const serviceKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')?.trim() ?? '';
   const providedSecret = req.headers.get('x-webhook-secret')?.trim() ?? '';
   const bearerToken = (req.headers.get('authorization') ?? '').replace(/^bearer /i, '').trim();
 
   if (
-    !(Boolean(webhookSecret) && providedSecret === webhookSecret) &&
-    !(Boolean(serviceKey) && bearerToken === serviceKey)
+    !(Boolean(webhookSecret) && timingSafeEqual(providedSecret, webhookSecret)) &&
+    !(Boolean(serviceKey) && timingSafeEqual(bearerToken, serviceKey))
   ) {
     return json({ error: 'forbidden' }, 401, origin);
   }
@@ -69,6 +75,16 @@ Deno.serve(async (req: Request) => {
   if (!parsed.success) return json({ error: 'invalid_input' }, 400, origin);
 
   const admin = adminClient();
+  const rate = await checkRateLimit(admin, {
+    endpoint: 'send-notification-whatsapp',
+    req,
+    windowSeconds: 60,
+    max: 120,
+    failClosed: false,
+  });
+  if (!rate.allowed) {
+    return json({ error: 'rate_limited' }, 429, origin);
+  }
 
   // Fetch the notification
   const { data: notif } = await admin
@@ -97,13 +113,21 @@ Deno.serve(async (req: Request) => {
     return json({ ok: true, skipped: true, reason: 'recipient_not_eligible' }, 200, origin);
   }
 
-  const siteUrl = Deno.env.get('SITE_URL')?.trim() || 'https://xelo.dev-elzeo.workers.dev';
+  const siteUrl = Deno.env.get('SITE_URL')?.trim() ?? '';
+  if (!siteUrl) {
+    console.error('send-notification-whatsapp misconfigured: missing SITE_URL');
+    return json({ error: 'server_misconfigured' }, 500, origin);
+  }
   const actionUrl = buildAppLink(siteUrl, notif.link);
   const kindLabel = KIND_LABELS[notif.kind] ?? '🔔 XeIO';
 
   const msgText = `${kindLabel}\n${notif.title}\n${notif.body ? notif.body + '\n' : ''}${actionUrl}`;
 
-  const result = await sendWhatsAppMessage({ phone: profile.phone, text: msgText });
+  const result = await sendWhatsAppMessage({
+    phone: profile.phone,
+    text: msgText,
+    admin: admin as unknown as WhatsAppHealthAdminClient,
+  });
 
   return json({ ok: result.ok, provider: result.provider }, result.ok ? 200 : 502, origin);
-});
+}));

@@ -162,6 +162,97 @@ export function ErrorNote({ message }: { message: string }) {
   );
 }
 
+export const EmptyState = Empty;
+
+export function Skeleton({
+  variant = 'card',
+  rows = 3,
+  label = 'Loading…',
+}: {
+  variant?: 'card' | 'list' | 'table';
+  rows?: number;
+  label?: string;
+}) {
+  const count = Math.max(1, rows);
+  return (
+    <div className="skeleton-wrap" role="status" aria-live="polite" aria-label={label}>
+      <span className="sr-only">{label}</span>
+      {variant === 'card'
+        ? Array.from({ length: count }, (_, i) => (
+            <div key={i} className="skeleton-card">
+              <div className="skeleton-line skeleton-line-title" />
+              <div className="skeleton-line skeleton-line-body" />
+              <div className="skeleton-line skeleton-line-short" />
+            </div>
+          ))
+        : variant === 'table'
+          ? (
+            <div className="skeleton-card">
+              <div className="skeleton-line skeleton-line-title" />
+              {Array.from({ length: count }, (_, i) => (
+                <div key={i} className="skeleton-table-row">
+                  <div className="skeleton-line" />
+                  <div className="skeleton-line" />
+                  <div className="skeleton-line skeleton-line-short" />
+                </div>
+              ))}
+            </div>
+          )
+          : Array.from({ length: count }, (_, i) => (
+              <div key={i} className="skeleton-list-row">
+                <div className="skeleton-line skeleton-line-body" />
+                <div className="skeleton-line skeleton-line-short" />
+              </div>
+            ))}
+    </div>
+  );
+}
+
+export function ErrorState({
+  message,
+  onRetry,
+}: {
+  message: string;
+  onRetry?: () => void;
+}) {
+  return (
+    <div className="error-note error-state" role="alert">
+      <div>{message}</div>
+      {onRetry ? (
+        <button type="button" className="btn field-sm" onClick={onRetry}>
+          Retry
+        </button>
+      ) : null}
+    </div>
+  );
+}
+
+export function OfflineBanner() {
+  const [offline, setOffline] = useState(() =>
+    typeof navigator !== 'undefined' ? navigator.onLine === false : false,
+  );
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const onOffline = () => setOffline(true);
+    const onOnline = () => setOffline(false);
+    window.addEventListener('offline', onOffline);
+    window.addEventListener('online', onOnline);
+    return () => {
+      window.removeEventListener('offline', onOffline);
+      window.removeEventListener('online', onOnline);
+    };
+  }, []);
+
+  if (!offline) return null;
+
+  return (
+    <div className="offline-banner no-print" role="status" aria-live="polite">
+      You are offline. Changes will sync when your connection returns.
+    </div>
+  );
+}
+
 export function Stepper({
   steps,
   current,

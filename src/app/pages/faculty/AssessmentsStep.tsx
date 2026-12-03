@@ -160,15 +160,16 @@ export function AssessmentsStep({
             .from('assessment_questions')
             .select('id, question_id, approved, questions(id, title, co_code, difficulty, valid)')
             .eq('assessment_id', row.id),
-          supabase.from('exam_papers').select('*').eq('assessment_id', row.id),
-          supabase.from('attendance').select('student_id, state').eq('assessment_id', row.id),
+          supabase.from('exam_papers').select('*').eq('assessment_id', row.id).limit(500),
+          supabase.from('attendance').select('student_id, state').eq('assessment_id', row.id).limit(500),
           supabase
             .from('submissions')
             .select('student_id, question_id, visible_passed, visible_total, hidden_passed, hidden_total, marks')
             .eq('course_id', course.id)
             .eq('context', 'exam')
-            .eq('mode', 'submit'),
-          supabase.from('viva').select('student_id, marks').eq('assessment_id', row.id),
+            .eq('mode', 'submit')
+            .limit(1000),
+          supabase.from('viva').select('student_id, marks').eq('assessment_id', row.id).limit(500),
         ]);
 
       setCandidates((cands ?? []) as unknown as CandidateRow[]);
@@ -180,7 +181,8 @@ export function AssessmentsStep({
           .from('proctor_events')
           .select('*')
           .in('paper_id', paperList.map((p) => p.id))
-          .order('at', { ascending: false });
+          .order('at', { ascending: false })
+          .limit(500);
         setEvents((evRows ?? []) as ProctorEventRow[]);
       } else {
         setEvents([]);

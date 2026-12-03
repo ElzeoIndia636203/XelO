@@ -7,6 +7,7 @@
 @import '@fontsource/ibm-plex-mono/600.css';
 @import '@fontsource/ibm-plex-serif/400.css';
 @import '@fontsource/ibm-plex-serif/600.css';
+@import './styles/student.css';
 
 :root {
   --rail: #141413;
@@ -551,6 +552,7 @@ th {
 
 .console-wrap {
   min-height: 100vh;
+  min-height: 100dvh;
   display: flex;
   flex-wrap: wrap;
   background: var(--paper);
@@ -909,44 +911,233 @@ th {
   }
 }
 
+.student-shell-root {
+  min-height: 100vh;
+  min-height: 100dvh;
+  display: flex;
+  flex-direction: column;
+  background: var(--paper);
+}
+
+.student-avatar-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  border: 1px solid #3E3D39;
+  background: #2C2B28;
+  color: #E8E6DF;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.student-avatar-menu {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 6px);
+  min-width: 210px;
+  padding: 12px;
+  background: #FFFFFF;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  box-shadow: 0 8px 24px rgba(20, 20, 19, 0.14);
+  z-index: 60;
+}
+
+.calendar-mobile-agenda {
+  display: none;
+}
+
+.home-two-col {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
+  align-items: start;
+}
+
+@media (min-width: 1024px) {
+  .home-two-col {
+    grid-template-columns: minmax(0, 1fr) 340px;
+  }
+}
+
+.student-main-immersive {
+  padding: 12px;
+  max-width: none;
+}
+
+/* ── Skeleton, ErrorState & OfflineBanner (no shimmer per product rule) ── */
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+.skeleton-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.skeleton-card,
+.skeleton-list-row {
+  background: #FFFFFF;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 14px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.skeleton-table-row {
+  display: grid;
+  grid-template-columns: 2fr 2fr 1fr;
+  gap: 10px;
+}
+
+.skeleton-line {
+  height: 12px;
+  border-radius: 4px;
+  background: #E8E6DF;
+}
+
+.skeleton-line-title {
+  width: 42%;
+  height: 16px;
+}
+
+.skeleton-line-body {
+  width: 82%;
+}
+
+.skeleton-line-short {
+  width: 32%;
+}
+
+.error-state {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.offline-banner {
+  background: #7A3410;
+  color: #FFFFFF;
+  padding: 8px 16px;
+  font-size: 13px;
+  font-weight: 500;
+  text-align: center;
+}
+
+.global-error-toast {
+  position: fixed;
+  bottom: calc(70px + env(safe-area-inset-bottom));
+  right: 16px;
+  z-index: 1200;
+  max-width: 380px;
+  background: #991B1B;
+  color: #FFFFFF;
+  padding: 10px 14px;
+  border-radius: 8px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.2);
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 13px;
+}
+
+/* ── Workbench desktop splitters & mobile tabs/keys bar ── */
+.workbench-mobile-tabs,
+.workbench-mobile-bar {
+  display: none;
+}
+
+.workbench-splitter-v {
+  width: 5px;
+  cursor: col-resize;
+  background: #2C2B28;
+  flex-shrink: 0;
+  transition: background-color 150ms ease;
+}
+
+.workbench-splitter-v:hover {
+  background: #3FA9F5;
+}
+
+.workbench-splitter-h {
+  height: 5px;
+  cursor: row-resize;
+  background: #1E293B;
+  flex-shrink: 0;
+  transition: background-color 150ms ease;
+}
+
+.workbench-splitter-h:hover {
+  background: #38BDF8;
+}
+
+.code-keys-bar {
+  position: fixed;
+  left: 0;
+  right: 0;
+  z-index: 95;
+  display: flex;
+  gap: 6px;
+  padding: 6px 8px;
+  overflow-x: auto;
+  background: #1F1F1D;
+  border-top: 1px solid #3A3936;
+  scrollbar-width: none;
+}
+
+.code-key-btn {
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0 10px;
+  border-radius: 6px;
+  border: 1px solid #3A3936;
+  background: #2C2B28;
+  color: #F1F5F9;
+  font-size: 14px;
+  font-weight: 600;
+  flex-shrink: 0;
+  cursor: pointer;
+}
+
 @media (max-width: 640px) {
-  /* ── Header layout ───────────────────────────────────────── */
+  /* ── One compact header row ──────────────────────────────── */
   .student-header {
-    padding: 8px 12px !important;
-    gap: 6px !important;
-    flex-direction: column !important;
-    align-items: flex-start !important;
+    padding: 8px 12px;
+    gap: 8px;
+    flex-direction: row;
+    flex-wrap: nowrap;
+    align-items: center;
   }
 
-  /* Row 1: Bell + XeIO + Elzeo – full width */
   .student-header-row1 {
-    width: 100%;
+    width: auto;
     justify-content: flex-start;
   }
 
-  /* Row 2: Name (truncated to first name + roll) + Sign out */
-  .student-header-row2 {
-    width: 100%;
-    font-size: 11px !important;
-    gap: 8px !important;
-    justify-content: flex-start;
-  }
-
-  /* #10 – name label: show up to 160px, one line */
+  .student-elzeo-desktop,
   .student-user-label {
-    max-width: 160px;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-    font-size: 11px;
+    display: none;
   }
-
-  /* #10 – show first name on mobile, hide full name */
-  .mobile-first-name { display: inline; }
-  .desktop-full-name { display: none; }
 
   /* ── Bottom nav ──────────────────────────────────────────── */
-  /* #5 – labels scale to 11px on 360px phones */
   .student-nav {
     position: fixed;
     bottom: 0;
@@ -956,50 +1147,49 @@ th {
     background: var(--rail);
     border-top: 1px solid #2c2b28;
     padding: 4px 4px calc(4px + env(safe-area-inset-bottom));
-    justify-content: space-around !important;
-    gap: 2px !important;
+    justify-content: space-around;
+    gap: 2px;
   }
 
-  /* #11 – nav links: icon above label, min 44px tap target */
   .student-nav a {
     flex: 1 1 0;
-    flex-direction: column !important;
+    flex-direction: column;
     justify-content: center;
     align-items: center;
-    min-height: 48px !important;
+    min-height: 48px;
     min-width: 44px;
-    padding: 4px 2px !important;
-    font-size: 11px !important;
+    padding: 4px 2px;
+    font-size: 12px;
     text-align: center;
-    gap: 2px !important;
+    gap: 2px;
     border-radius: 8px;
   }
 
-  /* #11 – icon in nav visible on mobile */
   .student-nav a .nav-icon {
-    display: inline-flex !important;
+    display: inline-flex;
     width: 20px;
     height: 20px;
     flex-shrink: 0;
   }
 
-  /* #4 – calendar controls: min 44px tap target */
   .calendar-nav-btn {
-    min-width: 44px !important;
-    min-height: 44px !important;
+    min-width: 44px;
+    min-height: 44px;
   }
 
   /* ── Main content ────────────────────────────────────────── */
   .student-main {
-    padding: 14px 10px 128px !important;
+    padding: 14px 10px calc(64px + env(safe-area-inset-bottom));
   }
 
-  /* #13 – footer hidden on mobile (saves space above fixed nav) */
+  .student-main-immersive {
+    padding: 8px;
+  }
+
   .student-footer {
-    display: none !important;
+    display: none;
   }
 
-  /* #14 – sticky today's lab CTA above bottom nav on mobile */
   .mobile-sticky-lab-cta {
     position: fixed;
     left: 10px;
@@ -1013,9 +1203,9 @@ th {
   /* ── Home page ───────────────────────────────────────────── */
   /* #6 – "Request meeting" button: left-aligned, auto width */
   .home-top-actions {
-    flex-direction: column !important;
-    align-items: flex-start !important;
-    gap: 10px !important;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 10px;
     width: 100%;
   }
 
@@ -1025,11 +1215,11 @@ th {
 
   /* #7 – Join class + join test inputs: full width stacked */
   .home-join-form {
-    width: 100% !important;
+    width: 100%;
   }
 
   .home-join-form input {
-    width: 100% !important;
+    width: 100%;
     box-sizing: border-box;
   }
 
@@ -1039,9 +1229,9 @@ th {
 
   /* #2 – course card score badge: stays on same line, pill */
   .card-head {
-    flex-wrap: nowrap !important;
-    align-items: center !important;
-    gap: 6px !important;
+    flex-wrap: nowrap;
+    align-items: center;
+    gap: 6px;
   }
 
   .card-title {
@@ -1054,99 +1244,125 @@ th {
 
   /* #9 – pre/post status row: 2×2 grid on mobile */
   .lab-status-row {
-    display: grid !important;
-    grid-template-columns: 1fr 1fr !important;
-    gap: 6px !important;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 6px;
     width: 100%;
   }
 
   /* ── Lab IDE (StudentLabPage / Workbench) ────────────────── */
   .workbench-root {
-    height: auto !important;
-    min-height: 100dvh !important;
+    height: auto;
+    min-height: 100dvh;
+    padding-bottom: calc(64px + env(safe-area-inset-bottom));
   }
 
   .workbench-root > header {
-    padding: 8px 10px !important;
-    gap: 8px !important;
+    padding: 8px 10px;
+    gap: 8px;
   }
 
   .workbench-root > header > strong {
     width: 100%;
-    font-size: 13.5px !important;
+    font-size: 13.5px;
   }
 
-  /* Critical: stack Problem Statement above CodeMirror + Console on mobile */
+  .workbench-mobile-tabs {
+    display: flex;
+    border-bottom: 1px solid #2C2B28;
+    background: #1B1B1A;
+  }
+
+  .workbench-mobile-tab {
+    flex: 1 1 0;
+    min-height: 44px;
+    border: 0;
+    background: transparent;
+    color: #A8A69E;
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+    border-bottom: 2px solid transparent;
+  }
+
+  .workbench-mobile-tab.active {
+    color: #FFFFFF;
+    border-bottom-color: #3FA9F5;
+    background: #242321;
+  }
+
+  .workbench-splitter-v,
+  .workbench-splitter-h {
+    display: none;
+  }
+
   .workbench-split {
-    flex-direction: column !important;
+    flex-direction: column;
+  }
+
+  .mobile-pane-hidden {
+    display: none;
+  }
+
+  .mobile-pane-active {
+    display: flex;
+    flex: 1 1 auto;
+    width: 100%;
+    max-height: none;
+    min-height: 300px;
   }
 
   .workbench-problem {
-    flex: none !important;
-    width: 100% !important;
-    min-width: 0 !important;
-    max-height: 40vh;
-    border-right: 0 !important;
-    border-bottom: 1px solid #2C2B28;
-    padding: 12px !important;
+    border-right: 0;
+    padding: 12px;
   }
 
   .workbench-editor-pane {
-    width: 100% !important;
-    min-width: 0 !important;
-  }
-
-  .workbench-code-box {
-    min-height: 260px !important;
+    width: 100%;
+    min-width: 0;
+    flex: 1 1 auto;
   }
 
   .workbench-console-pane {
-    min-height: 150px !important;
-    max-height: 240px;
+    height: auto;
+    min-height: 260px;
   }
 
   .workbench-esc-hint {
-    display: none !important;
+    display: none;
   }
 
-  /* #8 – Run/Submit buttons: 2x2 comfortable tap targets on mobile */
   .workbench-actions {
-    display: grid !important;
-    grid-template-columns: 1fr 1fr !important;
-    gap: 6px !important;
-    width: 100%;
+    display: none;
   }
 
-  .workbench-actions button,
-  .workbench-actions a {
-    width: 100% !important;
-    min-height: 40px !important;
-    justify-content: center !important;
+  .workbench-mobile-bar {
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 45;
+    display: flex;
+    gap: 8px;
+    padding: 8px 10px calc(8px + env(safe-area-inset-bottom));
+    background: #141413;
+    border-top: 1px solid #2C2B28;
   }
 
-  /* ── Calendar 7-column grid on 360px phones ──────────────── */
+  /* ── Calendar on phones: agenda list instead of 7-column grid ── */
   .calendar-grid {
-    gap: 3px !important;
+    display: none;
   }
 
-  .calendar-empty-cell {
-    min-height: 44px !important;
-  }
-
-  .calendar-cell {
-    min-height: 46px !important;
-    padding: 3px !important;
-    gap: 2px !important;
+  .calendar-mobile-agenda {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
   }
 
   .calendar-cell-event {
-    font-size: 9px !important;
-    line-height: 1.15;
-    display: -webkit-box;
-    -webkit-line-clamp: 1;
-    -webkit-box-orient: vertical;
-    overflow: hidden;
-    word-break: break-all;
+    font-size: 12px;
+    line-height: 1.25;
   }
 
   /* ── Pre/Post test submit row ────────────────────────────── */
@@ -1156,43 +1372,75 @@ th {
     justify-content: center;
   }
 
-  /* ── Global mobile safety: tables, modals, page-head ─────── */
-  table:not(.print-page-table) {
+  /* ── ResponsiveTable card pattern (replaces global table block rule) ── */
+  .responsive-table,
+  .responsive-table thead,
+  .responsive-table tbody,
+  .responsive-table tr,
+  .responsive-table td {
     display: block;
-    overflow-x: auto;
-    max-width: 100%;
-    -webkit-overflow-scrolling: touch;
+    width: 100%;
+  }
+
+  .responsive-table thead {
+    display: none;
+  }
+
+  .responsive-table tr {
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 10px 12px;
+    margin-bottom: 10px;
+    background: #FFFFFF;
+  }
+
+  .responsive-table td {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 12px;
+    padding: 4px 0;
+    border: 0;
+    text-align: right;
+  }
+
+  .responsive-table td[data-label]::before {
+    content: attr(data-label);
+    font-weight: 600;
+    color: var(--muted);
+    font-size: 12px;
+    text-align: left;
   }
 
   .modal-backdrop {
-    padding: 8px !important;
-    align-items: flex-end !important;
+    padding: 8px;
+    align-items: flex-end;
   }
 
   .modal {
-    max-height: 92dvh !important;
-    border-radius: 12px 12px 0 0 !important;
+    max-height: 92dvh;
+    border-radius: 12px 12px 0 0;
   }
 
   .page-head {
-    flex-direction: column !important;
-    align-items: flex-start !important;
-    gap: 10px !important;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 10px;
   }
 
   .page-title {
-    font-size: 19px !important;
+    font-size: 19px;
   }
 
   /* NotificationBell popover: always fit cleanly inside mobile viewport */
   .bell-popover {
-    position: fixed !important;
-    left: 10px !important;
-    right: 10px !important;
-    top: 56px !important;
-    width: auto !important;
-    max-width: calc(100vw - 20px) !important;
-    max-height: 75dvh !important;
+    position: fixed;
+    left: 10px;
+    right: 10px;
+    top: 56px;
+    width: auto;
+    max-width: calc(100vw - 20px);
+    max-height: 75dvh;
   }
 }
 
@@ -1206,5 +1454,52 @@ th {
     display: inline-flex;
     width: 16px;
     height: 16px;
+  }
+}
+
+/* Stop iOS focus zoom on coarse-pointer phones */
+@media (pointer: coarse) and (max-width: 640px) {
+  input,
+  select,
+  textarea,
+  .field,
+  .field-sm {
+    font-size: 16px;
+  }
+}
+
+/* Tablet tier (641px - 1024px) */
+@media (min-width: 641px) and (max-width: 1024px) {
+  .student-main {
+    padding: 16px;
+  }
+
+  .student-header {
+    padding: 8px 16px;
+    flex-wrap: wrap;
+  }
+
+  .student-user-label {
+    display: none;
+  }
+}
+
+/* Landscape phone rule */
+@media (max-height: 500px) and (orientation: landscape) {
+  .student-header {
+    position: static;
+  }
+
+  .student-footer {
+    display: none;
+  }
+
+  .student-nav a {
+    min-height: 40px;
+    height: 40px;
+  }
+
+  .student-nav a .nav-label {
+    display: none;
   }
 }

@@ -1,13 +1,16 @@
 import { z } from 'npm:zod@3.24.2';
 import { adminClient, userClient } from '../_shared/clients.ts';
-import { json, readPostJson } from '../_shared/http.ts';
+import { json, readJsonBody, withHandler } from '../_shared/http.ts';
 import {
+  computeInstantQuestionScore,
+  mapAuthorizeRunError,
   parseRunRequest,
   toResult,
   type ExecutedTestOutcome,
   type TestCaseSpec,
 } from '../_shared/judge.ts';
-import { resolveLanguageIds, runOnJudge0 } from '../_shared/judge0.ts';
+import { resolveLanguageIds, runCasesWithConcurrency } from '../_shared/judge0.ts';
+import { checkRateLimit } from '../_shared/rate-limit.ts';
 
 const BodySchema = z.object({
   question_id: z.string().min(1).max(100),
@@ -21,9 +24,8 @@ const BodySchema = z.object({
 const RATE_WINDOW_MS = 60_000;
 const RATE_MAX_RUNS = 20;
 
-Deno.serve(async (req: Request) => {
-  const origin = req.headers.get('origin');
-  const parsedBody = await readPostJson<unknown>(req);
+Deno.serve(withHandler(async (req: Request, { origin }) => {
+  const parsedBody = await readJsonBody<unknown>(req, 128 * 1024);
   if (!parsedBody.ok) {
     return parsedBody.res;
   }
@@ -46,34 +48,82 @@ Deno.serve(async (req: Request) => {
 
   const admin = adminClient();
 
+  // Atomic per-user rate limit across all contexts (instant, lab, exam)
+  const rate = await checkRateLimit(admin, {
+    endpoint: 'run-code',
+    req,
+    userId: authData.user.id,
+    windowSeconds: Math.round(RATE_WINDOW_MS / 1000),
+    max: RATE_MAX_RUNS,
+    failClosed: false,
+  });
+  if (!rate.allowed) {
+    return json({ error: 'rate_limited' }, 429, origin);
+  }
+
   if (zodRes.data.context === 'instant') {
     const attemptId = zodRes.data.paper_id;
     if (!attemptId) {
       return json({ error: 'invalid_input' }, 400, origin);
     }
+
+    await admin.rpc('advance_expired_instant_questions', { p_attempt_id: attemptId });
+
     const { data: attempt } = await admin
       .from('instant_test_attempts')
-      .select('id, test_id, student_id, answers, submitted_at, assigned_question_ids')
+      .select('id, test_id, student_id, submitted_at, ended_reason, assigned_question_ids, current_idx, locked_idx, question_started_at, answers, pretest_score, viva_score, coding_override_score')
       .eq('id', attemptId)
       .single();
     if (!attempt || attempt.student_id !== authData.user.id) {
       return json({ error: 'forbidden' }, 403, origin);
     }
-    if (attempt.submitted_at) {
+    if (attempt.ended_reason && attempt.ended_reason !== 'time_expired' && attempt.ended_reason !== 'completed') {
+      return json({ error: 'forbidden' }, 403, origin);
+    }
+
+    const assignedIds = (attempt.assigned_question_ids ?? []) as string[];
+    const qIdx = assignedIds.indexOf(zodRes.data.question_id);
+    if (assignedIds.length > 0 && qIdx < 0) {
+      return json({ error: 'forbidden' }, 403, origin);
+    }
+
+    const { data: progressRaw } = await admin.rpc('instant_attempt_progress_json', {
+      p_attempt_id: attempt.id,
+    });
+    const progress = (progressRaw ?? {}) as {
+      locked_idx?: number[];
+      deadlines?: Record<string, string>;
+    };
+    const lockedIdxList = Array.isArray(progress.locked_idx)
+      ? progress.locked_idx
+      : ((attempt.locked_idx as number[] | null) ?? []);
+    const qDeadlineStr = progress.deadlines?.[String(Math.max(0, qIdx))];
+    const qDeadlineMs = qDeadlineStr ? new Date(qDeadlineStr).getTime() : null;
+    const nowMs = Date.now();
+    const withinSubmitGrace =
+      zodRes.data.mode === 'submit' &&
+      qDeadlineMs !== null &&
+      nowMs >= qDeadlineMs &&
+      nowMs <= qDeadlineMs + 10_000 &&
+      !((attempt.answers as Record<string, { marks_awarded?: unknown }> | null)?.[zodRes.data.question_id]?.marks_awarded !== undefined);
+
+    if (attempt.submitted_at && !withinSubmitGrace) {
       return json({ error: 'already_submitted' }, 409, origin);
     }
-    const assignedIds = (attempt.assigned_question_ids ?? []) as string[];
-    if (assignedIds.length > 0 && !assignedIds.includes(zodRes.data.question_id)) {
-      return json({ error: 'forbidden' }, 403, origin);
+    if (lockedIdxList.includes(qIdx) && !withinSubmitGrace) {
+      return json({ error: 'question_locked' }, 403, origin);
+    }
+    if (qDeadlineMs !== null && nowMs > qDeadlineMs && !withinSubmitGrace) {
+      return json({ error: 'question_time_over' }, 403, origin);
     }
 
     const { data: testRow } = await admin
       .from('instant_tests')
-      .select('id, allowed_langs, visible_marks, hidden_marks, questions, active')
+      .select('id, status, allowed_langs, visible_marks, hidden_marks, questions, active')
       .eq('id', attempt.test_id)
       .single();
-    if (!testRow || !testRow.active || (testRow.status && testRow.status !== 'active')) {
-      return json({ error: 'not_found' }, 404, origin);
+    if (!testRow || !testRow.active || testRow.status !== 'active') {
+      return json({ error: 'test_closed' }, 403, origin);
     }
     if (!(testRow.allowed_langs as string[]).includes(zodRes.data.lang)) {
       return json({ error: 'unsupported_language' }, 400, origin);
@@ -114,15 +164,15 @@ Deno.serve(async (req: Request) => {
       expected: t.expected,
     }));
 
-    const visibleOutcomes: ExecutedTestOutcome[] = [];
-    for (const tc of visSpecs) {
-      visibleOutcomes.push(await runOnJudge0(cfg, zodRes.data.lang, zodRes.data.code, tc));
-    }
-    const hiddenOutcomes: ExecutedTestOutcome[] = [];
-    if (zodRes.data.mode === 'submit') {
-      for (const tc of hidSpecs) {
-        hiddenOutcomes.push(await runOnJudge0(cfg, zodRes.data.lang, zodRes.data.code, tc));
+    let visibleOutcomes: ExecutedTestOutcome[];
+    let hiddenOutcomes: ExecutedTestOutcome[] = [];
+    try {
+      visibleOutcomes = await runCasesWithConcurrency(cfg, zodRes.data.lang, zodRes.data.code, visSpecs, 3);
+      if (zodRes.data.mode === 'submit') {
+        hiddenOutcomes = await runCasesWithConcurrency(cfg, zodRes.data.lang, zodRes.data.code, hidSpecs, 3);
       }
+    } catch {
+      return json({ error: 'judge_unavailable' }, 503, origin);
     }
 
     const result = toResult(zodRes.data.mode, visibleOutcomes, hiddenOutcomes, hidSpecs.length);
@@ -132,48 +182,35 @@ Deno.serve(async (req: Request) => {
       const hidPassed = hiddenOutcomes.filter((o) => o.passed).length;
       const visPool = Number(q.visible_marks ?? testRow.visible_marks ?? 0);
       const hidPool = Number(q.hidden_marks ?? testRow.hidden_marks ?? 0);
-      const visEarned = visSpecs.length > 0 ? (visPassed / visSpecs.length) * visPool : 0;
-      const hidEarned = hidSpecs.length > 0 ? (hidPassed / hidSpecs.length) * hidPool : 0;
       const qMarksCap = Number(q.marks ?? visPool + hidPool);
-      const marksAwarded = Math.min(qMarksCap, Number((visEarned + hidEarned).toFixed(2)));
+      const scored = computeInstantQuestionScore({
+        visPassed,
+        visTotal: visSpecs.length,
+        hidPassed,
+        hidTotal: hidSpecs.length,
+        visPool,
+        hidPool,
+        questionMarksCap: qMarksCap,
+      });
 
-      const prevAnswers = ((attempt.answers ?? {}) as Record<string, { marks_awarded?: number }>);
-      const nextAnswers = {
-        ...prevAnswers,
-        [q.id]: {
+      const { error: recErr } = await admin.rpc('record_instant_submission', {
+        p_attempt_id: attempt.id,
+        p_question_id: q.id,
+        p_patch: {
           lang: zodRes.data.lang,
           code: zodRes.data.code,
           visible_passed: visPassed,
           visible_total: visSpecs.length,
           hidden_passed: hidPassed,
           hidden_total: hidSpecs.length,
-          visible_marks_earned: Number(visEarned.toFixed(2)),
-          hidden_marks_earned: Number(hidEarned.toFixed(2)),
-          marks_awarded: marksAwarded,
+          visible_marks_earned: scored.visibleMarksEarned,
+          hidden_marks_earned: scored.hiddenMarksEarned,
+          marks_awarded: scored.marksAwarded,
         },
-      };
-      const codingScore = Number(
-        Object.values(nextAnswers)
-          .reduce((sum, a) => sum + Number(a.marks_awarded ?? 0), 0)
-          .toFixed(2),
-      );
-      const preScore = Number((attempt as { pretest_score?: number }).pretest_score ?? 0);
-      const vivaScore = Number((attempt as { viva_score?: number }).viva_score ?? 0);
-      const overrideScore = (attempt as { coding_override_score?: number | null }).coding_override_score;
-      const effCoding =
-        overrideScore !== null && overrideScore !== undefined
-          ? Math.min(codingScore, Number(overrideScore))
-          : codingScore;
-      const finalScore = Number((preScore + effCoding + vivaScore).toFixed(2));
-      await admin
-        .from('instant_test_attempts')
-        .update({
-          answers: nextAnswers,
-          coding_score: codingScore,
-          total_score: finalScore,
-          final_score: finalScore,
-        })
-        .eq('id', attempt.id);
+      });
+      if (recErr) {
+        return json({ error: 'submission_failed' }, 500, origin);
+      }
     }
 
     return json(result, 200, origin);
@@ -186,17 +223,6 @@ Deno.serve(async (req: Request) => {
     return json({ error: 'invalid_input' }, 400, origin);
   }
 
-  const sinceIso = new Date(Date.now() - RATE_WINDOW_MS).toISOString();
-  const { count: recentCount } = await admin
-    .from('submissions')
-    .select('id', { count: 'exact', head: true })
-    .eq('student_id', authData.user.id)
-    .gte('created_at', sinceIso);
-
-  if ((recentCount ?? 0) >= RATE_MAX_RUNS) {
-    return json({ error: 'rate_limited' }, 429, origin);
-  }
-
   const { data: authRun, error: runErr } = await admin.rpc('authorize_run', {
     p_user_id: authData.user.id,
     p_question_id: input.question_id,
@@ -206,9 +232,8 @@ Deno.serve(async (req: Request) => {
   });
 
   if (runErr || !authRun) {
-    const code = runErr?.message ?? 'forbidden';
-    const status = code === 'not_found' ? 404 : code === 'invalid_input' ? 400 : 403;
-    return json({ error: code }, status, origin);
+    const mapped = mapAuthorizeRunError(runErr?.message);
+    return json({ error: mapped.code }, mapped.status, origin);
   }
 
   const runAuth = authRun as {
@@ -241,16 +266,15 @@ Deno.serve(async (req: Request) => {
     langIds,
   };
 
-  const visibleOutcomes: ExecutedTestOutcome[] = [];
-  for (const tc of runAuth.visible_tests) {
-    visibleOutcomes.push(await runOnJudge0(cfg, input.lang, input.code, tc));
-  }
-
-  const hiddenOutcomes: ExecutedTestOutcome[] = [];
-  if (input.mode === 'submit') {
-    for (const tc of runAuth.hidden_tests) {
-      hiddenOutcomes.push(await runOnJudge0(cfg, input.lang, input.code, tc));
+  let visibleOutcomes: ExecutedTestOutcome[];
+  let hiddenOutcomes: ExecutedTestOutcome[] = [];
+  try {
+    visibleOutcomes = await runCasesWithConcurrency(cfg, input.lang, input.code, runAuth.visible_tests, 3);
+    if (input.mode === 'submit') {
+      hiddenOutcomes = await runCasesWithConcurrency(cfg, input.lang, input.code, runAuth.hidden_tests, 3);
     }
+  } catch {
+    return json({ error: 'judge_unavailable' }, 503, origin);
   }
 
   const result = toResult(
@@ -297,4 +321,4 @@ Deno.serve(async (req: Request) => {
   });
 
   return json(result, 200, origin);
-});
+}));

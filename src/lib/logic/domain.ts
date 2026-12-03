@@ -20,3 +20,14 @@ export function isDomainAllowed(email: string, allowedDomainsRaw: string | undef
   if (allowed.length === 0) return true;
   return allowed.includes(domain);
 }
+
+export function isSafeHttpUrl(raw: string | null | undefined): boolean {
+  const trimmed = (raw ?? '').trim();
+  if (!trimmed) return false;
+  try {
+    const parsed = new URL(trimmed);
+    return parsed.protocol === 'https:' || parsed.protocol === 'http:';
+  } catch {
+    return false;
+  }
+}
