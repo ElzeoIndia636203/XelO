@@ -1,7 +1,7 @@
 import { useState, type ReactNode } from 'react';
 import { NotificationBell } from '../../components/NotificationBell';
 import { ThemeToggle } from '../../components/ThemeToggle';
-import { Elzeo, Wordmark } from '../../components/ui';
+import { AppFooter, Elzeo, Wordmark } from '../../components/ui';
 
 export interface NavItem {
   id: string;
@@ -119,6 +119,7 @@ export function ConsoleShell({
           </button>
         </header>
         <main className="console-main">{children}</main>
+        <AppFooter className="no-print" />
       </div>
     </div>
   );

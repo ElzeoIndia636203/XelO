@@ -43,6 +43,35 @@ export function Elzeo({ dark = false }: { dark?: boolean }) {
   );
 }
 
+export function ElzeoFull({ dark = false, height = 52 }: { dark?: boolean; height?: number }) {
+  const [mode] = useAppTheme();
+  const isDark = dark || mode === 'dark';
+  return (
+    <img
+      src={isDark ? '/brand/elzeo-full-dark.png' : '/brand/elzeo-full-light.png'}
+      alt="Elzeo · Innovate | Transform"
+      style={{ height, width: 'auto', display: 'block', flexShrink: 0 }}
+    />
+  );
+}
+
+export function AppFooter({ dark = false, className = '' }: { dark?: boolean; className?: string }) {
+  return (
+    <footer className={`app-brand-footer ${className}`.trim()}>
+      <div className="app-brand-footer-left">
+        <Wordmark dark={dark} />
+        <p className="app-brand-footer-desc">
+          Designed and maintained by Elzeo Future Technologies Pvt Ltd, India.
+        </p>
+        <p className="app-brand-footer-legal">
+          Copyrighted and Patented Design and Workflow · © 2026 Elzeo Future Technologies Pvt Ltd. XeIO is a product of Elzeo.
+        </p>
+      </div>
+      <ElzeoFull dark={dark} />
+    </footer>
+  );
+}
+
 export function Card({
   title,
   actions,

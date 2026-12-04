@@ -1,5 +1,5 @@
 import { Link, useParams, useSearchParams } from 'react-router-dom';
-import { Card, Chip, Elzeo, ErrorNote, Loading, PageHead, Wordmark } from '../../components/ui';
+import { AppFooter, Card, Chip, Elzeo, ErrorNote, Loading, PageHead, Wordmark } from '../../components/ui';
 import { errorMessage } from '../../lib/errors';
 import { useLoad } from '../../lib/hooks';
 import { fn } from '../../lib/supabase';
@@ -127,23 +127,7 @@ export function PublicVerifyPage() {
         ) : null}
       </main>
 
-      <footer
-        style={{
-          borderTop: '1px solid var(--border)',
-          padding: '14px 20px',
-          display: 'flex',
-          justifyContent: 'center',
-          alignItems: 'center',
-          gap: 8,
-          fontSize: 11,
-          color: 'var(--muted)',
-        }}
-      >
-        <Wordmark />
-        <span>· designed and maintained by</span>
-        <Elzeo />
-        <span>Elzeo Future Technologies Pvt Ltd, India</span>
-      </footer>
+      <AppFooter />
     </div>
   );
 }

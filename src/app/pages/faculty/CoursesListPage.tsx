@@ -5,6 +5,7 @@ import {
   Banner,
   Card,
   Chip,
+  AppFooter,
   Elzeo,
   Empty,
   ErrorNote,
@@ -304,6 +305,7 @@ export function CoursesListPage() {
           allowRequest
         />
       </main>
+      <AppFooter className="no-print" />
 
       <Modal
         open={modalOpen}

@@ -1,7 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { Navigate, useLocation } from 'react-router-dom';
 import { TurnstileWidget } from '../../components/TurnstileWidget';
-import { Elzeo, Loading, Wordmark } from '../../components/ui';
+import { AppFooter, Elzeo, Loading, Wordmark } from '../../components/ui';
 import { errorMessage } from '../../lib/errors';
 import { isDomainAllowed } from '../../lib/logic/domain';
 import { resolvePostLoginRoute } from '../../lib/logic/routing';
@@ -640,6 +640,7 @@ export function LoginPage() {
             ← Back to XeIO overview
           </a>
         </div>
+        <AppFooter />
       </main>
     </div>
   );

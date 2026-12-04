@@ -2,7 +2,7 @@ import { useState, type FormEvent, type ReactNode } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { NotificationBell } from '../../../components/NotificationBell';
 import { ThemeToggle } from '../../../components/ThemeToggle';
-import { Banner, Elzeo, Wordmark } from '../../../components/ui';
+import { AppFooter, Banner, Elzeo, Wordmark } from '../../../components/ui';
 import { todayIso } from '../../../lib/format';
 import { parseAskCommand, type FacultyStepId } from '../../../lib/logic/ask';
 import { computeNextBestActions } from '../../../lib/logic/nextBestActions';
@@ -606,6 +606,7 @@ export function FacultyShell({
             </div>
           </aside>
         </div>
+        <AppFooter className="no-print" />
       </div>
     </div>
   );

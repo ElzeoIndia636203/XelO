@@ -3,7 +3,7 @@ import { Link, useLocation } from 'react-router-dom';
 import { FeedbackGateModal } from '../../components/FeedbackGateModal';
 import { NotificationBell } from '../../../components/NotificationBell';
 import { ThemeToggle } from '../../../components/ThemeToggle';
-import { Elzeo, OfflineBanner, Wordmark } from '../../../components/ui';
+import { AppFooter, Elzeo, OfflineBanner, Wordmark } from '../../../components/ui';
 import { errorMessage } from '../../../lib/errors';
 import { enterFullscreen } from '../../../lib/fullscreen';
 import { useSession } from '../../../lib/session';
@@ -234,12 +234,7 @@ export function StudentShell({
       <FeedbackGateModal />
 
       {!hideChrome ? (
-        <footer className="no-print student-footer st-footer-bar">
-          <Wordmark />
-          <span>· designed and maintained by</span>
-          <Elzeo />
-          <span>Elzeo Future Technologies Pvt Ltd, India</span>
-        </footer>
+        <AppFooter className="no-print student-footer" />
       ) : null}
     </div>
   );

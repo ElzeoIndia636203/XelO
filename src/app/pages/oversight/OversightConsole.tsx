@@ -5,6 +5,7 @@ import { useSession } from '../../../lib/session';
 import { HierarchyMeetingsCard } from '../../components/HierarchyMeetingsCard';
 import { InteractiveAcademicCalendar } from '../../components/InteractiveAcademicCalendar';
 import { RolePortalToggle } from '../../components/RolePortalToggle';
+import { AppFooter } from '../../../components/ui';
 
 // ── types ──────────────────────────────────────────────────────────────────
 
@@ -664,6 +665,7 @@ export default function OversightConsole() {
           />
         </div>
       </main>
+      <AppFooter className="no-print" />
     </div>
   );
 }
