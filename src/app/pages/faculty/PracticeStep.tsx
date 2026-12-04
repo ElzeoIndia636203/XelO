@@ -3,7 +3,7 @@ import { Banner, Card, Chip, Empty, Modal } from '../../../components/ui';
 import { errorMessage } from '../../../lib/errors';
 import { formatDateTimeIst } from '../../../lib/format';
 import {
-  buildPracticeSampleCsv,
+  buildPracticeSampleXlsx,
   parsePracticeQuestionsFromRows,
   readSpreadsheetRows,
 } from '../../../lib/logic/questionSheet';
@@ -273,12 +273,14 @@ export function PracticeStep({
   }
 
   function handleDownloadSampleSheet() {
-    const csv = buildPracticeSampleCsv(coCode);
-    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+    const bytes = buildPracticeSampleXlsx(coCode);
+    const blob = new Blob([bytes.buffer as ArrayBuffer], {
+      type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = 'practice_questions_sample.csv';
+    a.download = 'practice_questions_sample.xlsx';
     a.click();
     URL.revokeObjectURL(url);
   }
@@ -506,7 +508,7 @@ export function PracticeStep({
               Reuse from course questions ({reusableQuestions.length})
             </button>
             <button type="button" className="btn" onClick={handleDownloadSampleSheet}>
-              Download sample sheet (.csv)
+              Download sample Excel (.xlsx)
             </button>
             <label className="btn" style={{ cursor: 'pointer' }}>
               Upload Excel / CSV

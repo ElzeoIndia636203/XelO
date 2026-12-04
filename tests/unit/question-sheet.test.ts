@@ -1,6 +1,8 @@
+import { readSheet } from 'read-excel-file/node';
 import { describe, expect, it } from 'vitest';
 import {
   buildPracticeSampleCsv,
+  buildPracticeSampleXlsx,
   parseCsvRows,
   parsePracticeQuestionsFromRows,
 } from '../../src/lib/logic/questionSheet';
@@ -33,5 +35,15 @@ describe('questionSheet CSV/Excel helpers', () => {
     );
     expect(qs).toHaveLength(1);
     expect(qs[0]?.title).toBe('Valid');
+  });
+
+  it('generates a valid formatted .xlsx workbook readable by read-excel-file', async () => {
+    const bytes = buildPracticeSampleXlsx('CO3');
+    const rawRows = await readSheet(Buffer.from(bytes));
+    const qs = parsePracticeQuestionsFromRows(rawRows, 'CO1');
+    expect(qs).toHaveLength(2);
+    expect(qs[0]?.title).toBe('Sum of Two Numbers');
+    expect(qs[0]?.co_code).toBe('CO3');
+    expect(qs[1]?.title).toBe('Maximum in Array');
   });
 });
