@@ -28,6 +28,11 @@ interface PracticeQuestion {
   co_code: string;
   visible_tests: PracticeTestCase[];
   hidden_tests: PracticeTestCase[];
+  source?: 'ai' | 'manual' | 'reuse' | 'sheet';
+  validated?: boolean;
+  validation_note?: string;
+  approved?: boolean;
+  references?: Record<string, string>;
 }
 
 interface PracticeSetRow {
@@ -82,10 +87,12 @@ export function PracticeStep({
   const [langs, setLangs] = useState<string[]>(
     course.allowed_langs.length > 0 ? [...course.allowed_langs] : ['c', 'python'],
   );
-  const [published, setPublished] = useState(true);
+  const [published, setPublished] = useState(false);
   const [draftQs, setDraftQs] = useState<PracticeQuestion[]>([]);
   const [busySave, setBusySave] = useState(false);
   const [busyAi, setBusyAi] = useState(false);
+  const [validatingId, setValidatingId] = useState<string | null>(null);
+  const [inspectQId, setInspectQId] = useState<string | null>(null);
 
   // Manual question form
   const [qTitle, setQTitle] = useState('');
@@ -129,7 +136,7 @@ export function PracticeStep({
     setTopic('');
     setCoCode(outcomes[0]?.code ?? 'CO1');
     setLangs(course.allowed_langs.length > 0 ? [...course.allowed_langs] : ['c', 'python']);
-    setPublished(true);
+    setPublished(false);
     setDraftQs([]);
   }
 
@@ -163,6 +170,7 @@ export function PracticeStep({
           difficulty?: 'easy' | 'medium' | 'hard';
           visible_tests: PracticeTestCase[];
           hidden_tests: PracticeTestCase[];
+          references?: Record<string, string>;
         }>;
       }>('ai-generate', {
         kind: 'instant_test_bucket',
@@ -190,9 +198,13 @@ export function PracticeStep({
         co_code: coCode,
         visible_tests: q.visible_tests ?? [],
         hidden_tests: q.hidden_tests ?? [],
+        source: 'ai',
+        validated: false,
+        approved: false,
+        references: q.references ?? {},
       }));
       setDraftQs((prev) => [...prev, ...added]);
-      onNotify(`Assist drafted ${added.length} practice questions.`, true);
+      onNotify(`Assist drafted ${added.length} practice questions. Validate and approve each before publishing.`, true);
     } catch (err) {
       onNotify(errorMessage(err), false);
     } finally {
@@ -221,6 +233,10 @@ export function PracticeStep({
         co_code: coCode,
         visible_tests: vis,
         hidden_tests: hid,
+        source: 'manual',
+        validated: false,
+        approved: false,
+        references: {},
       },
     ]);
     setQTitle('');
@@ -248,6 +264,9 @@ export function PracticeStep({
         co_code: q.co_code || coCode,
         visible_tests: vis,
         hidden_tests: hid,
+        source: 'reuse',
+        validated: true,
+        approved: true,
       },
     ]);
     onNotify(`Added "${q.title}" to practice set.`, true);
@@ -276,12 +295,77 @@ export function PracticeStep({
       const added: PracticeQuestion[] = parsed.map((q, idx) => ({
         id: `pq_sheet_${Date.now()}_${idx}`,
         ...q,
+        source: 'sheet',
+        validated: false,
+        approved: false,
+        references: {},
       }));
       setDraftQs((prev) => [...prev, ...added]);
-      onNotify(`Loaded ${added.length} question(s) from ${file.name}.`, true);
+      onNotify(`Loaded ${added.length} question(s) from ${file.name}. Review/approve before publishing.`, true);
     } catch {
       onNotify('Could not read Excel/CSV file. Use .xlsx or .csv matching the sample sheet.', false);
     }
+  }
+
+  async function validateDraftQuestion(qId: string) {
+    const q = draftQs.find((x) => x.id === qId);
+    if (!q) return;
+    if (!q.title.trim() || !q.statement.trim() || (q.visible_tests.length === 0 && q.hidden_tests.length === 0)) {
+      onNotify('Question needs title, statement, and at least 1 test case to validate.', false);
+      return;
+    }
+    const refs = q.references ?? {};
+    const missingLangs = langs.filter((l) => !(refs[l] ?? '').trim());
+    if (missingLangs.length > 0) {
+      onNotify(`Reference solution code is required for: ${missingLangs.join(', ')}. Click Inspect to add it.`, false);
+      return;
+    }
+    setValidatingId(qId);
+    try {
+      const res = await fn<{ valid: boolean; validation_note: string }>('validate-question', {
+        draft: {
+          course_id: course.id,
+          allowed_langs: langs,
+          visible_tests: q.visible_tests,
+          hidden_tests: q.hidden_tests,
+          references: refs,
+        },
+      });
+      setDraftQs((prev) =>
+        prev.map((x) =>
+          x.id === qId
+            ? {
+                ...x,
+                validated: res.valid,
+                validation_note: res.validation_note,
+                approved: res.valid ? x.approved : false,
+              }
+            : x,
+        ),
+      );
+      onNotify(
+        res.valid
+          ? `Validated "${q.title}": ${res.validation_note}`
+          : `Validation failed for "${q.title}": ${res.validation_note}`,
+        res.valid,
+      );
+    } catch (err) {
+      onNotify(errorMessage(err), false);
+    } finally {
+      setValidatingId(null);
+    }
+  }
+
+  function toggleApproveQuestion(qId: string) {
+    const q = draftQs.find((x) => x.id === qId);
+    if (!q) return;
+    if (!q.approved && q.source === 'ai' && !q.validated) {
+      onNotify('Validate the Assist-drafted question first before approving.', false);
+      return;
+    }
+    setDraftQs((prev) =>
+      prev.map((x) => (x.id === qId ? { ...x, approved: !x.approved } : x)),
+    );
   }
 
   async function handleSaveSet(e: FormEvent) {
@@ -292,6 +376,10 @@ export function PracticeStep({
     }
     if (draftQs.length === 0) {
       onNotify('Add at least 1 question before saving.', false);
+      return;
+    }
+    if (published && draftQs.some((q) => !q.approved)) {
+      onNotify('All questions must be validated and approved before publishing to students.', false);
       return;
     }
     setBusySave(true);
@@ -500,32 +588,71 @@ export function PracticeStep({
           </div>
 
           {draftQs.length > 0 ? (
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-              <strong style={{ fontSize: 13 }}>Questions in set ({draftQs.length})</strong>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+              <strong style={{ fontSize: 13 }}>
+                Questions in set ({draftQs.length}) · Approved {draftQs.filter((q) => q.approved).length}/{draftQs.length}
+              </strong>
               {draftQs.map((q, idx) => (
                 <div
                   key={q.id}
                   style={{
                     display: 'flex',
+                    flexWrap: 'wrap',
                     justifyContent: 'space-between',
                     alignItems: 'center',
                     gap: 8,
-                    padding: '8px 10px',
+                    padding: '10px 12px',
                     border: '1px solid var(--border)',
                     borderRadius: 6,
                     fontSize: 13,
                   }}
                 >
-                  <span>
-                    <strong>Q{idx + 1}. {q.title}</strong> · {q.difficulty} · {q.visible_tests.length} visible / {q.hidden_tests.length} hidden
-                  </span>
-                  <button
-                    type="button"
-                    className="btn field-sm"
-                    onClick={() => setDraftQs((prev) => prev.filter((x) => x.id !== q.id))}
-                  >
-                    Remove
-                  </button>
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+                    <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 6 }}>
+                      <strong>Q{idx + 1}. {q.title}</strong>
+                      <Chip tone={q.approved ? 'good' : 'warn'}>
+                        {q.approved ? 'Approved' : 'Pending approval'}
+                      </Chip>
+                      <Chip tone={q.validated ? 'good' : 'neutral'}>
+                        {q.validated ? 'Validated' : 'Not validated'}
+                      </Chip>
+                    </div>
+                    <span style={{ fontSize: 12, color: 'var(--muted)' }}>
+                      {q.difficulty} · {q.visible_tests.length} visible / {q.hidden_tests.length} hidden
+                      {q.validation_note ? ` · ${q.validation_note}` : ''}
+                    </span>
+                  </div>
+                  <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                    <button
+                      type="button"
+                      className="btn field-sm"
+                      onClick={() => setInspectQId(q.id)}
+                    >
+                      Inspect
+                    </button>
+                    <button
+                      type="button"
+                      className="btn field-sm"
+                      disabled={validatingId === q.id}
+                      onClick={() => void validateDraftQuestion(q.id)}
+                    >
+                      {validatingId === q.id ? 'Validating…' : 'Validate'}
+                    </button>
+                    <button
+                      type="button"
+                      className={q.approved ? 'btn field-sm' : 'btn btn-primary field-sm'}
+                      onClick={() => toggleApproveQuestion(q.id)}
+                    >
+                      {q.approved ? 'Unapprove' : 'Approve'}
+                    </button>
+                    <button
+                      type="button"
+                      className="btn field-sm"
+                      onClick={() => setDraftQs((prev) => prev.filter((x) => x.id !== q.id))}
+                    >
+                      Remove
+                    </button>
+                  </div>
                 </div>
               ))}
             </div>
@@ -582,8 +709,12 @@ export function PracticeStep({
                     type="button"
                     className="btn field-sm"
                     onClick={async () => {
-                      await rpc('faculty_toggle_practice_publish', { p_set_id: s.id, p_published: !s.published });
-                      await loadSets();
+                      try {
+                        await rpc('faculty_toggle_practice_publish', { p_set_id: s.id, p_published: !s.published });
+                        await loadSets();
+                      } catch (err) {
+                        onNotify(errorMessage(err), false);
+                      }
                     }}
                   >
                     {s.published ? 'Unpublish' : 'Publish'}
@@ -668,6 +799,72 @@ export function PracticeStep({
             </tbody>
           </table>
         </div>
+      </Modal>
+      <Modal
+        open={inspectQId !== null}
+        title={(() => {
+          const iq = draftQs.find((x) => x.id === inspectQId);
+          return iq ? `Inspect question · ${iq.title}` : 'Inspect question';
+        })()}
+        onClose={() => setInspectQId(null)}
+      >
+        {(() => {
+          const iq = draftQs.find((x) => x.id === inspectQId);
+          if (!iq) return null;
+          return (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 12, maxHeight: '72vh', overflowY: 'auto', fontSize: 13 }}>
+              <div>
+                <strong>Statement</strong>
+                <p style={{ margin: '4px 0 0', whiteSpace: 'pre-wrap' }}>{iq.statement}</p>
+              </div>
+              <div>
+                <strong>Visible tests ({iq.visible_tests.length})</strong>
+                {iq.visible_tests.map((tc, i) => (
+                  <pre
+                    key={i}
+                    className="mono"
+                    style={{ margin: '4px 0', padding: 8, background: '#141413', color: '#E8E6DF', borderRadius: 6, fontSize: 12, overflowX: 'auto' }}
+                  >
+                    {`In: ${tc.input}\nOut: ${tc.expected}`}
+                  </pre>
+                ))}
+              </div>
+              <div>
+                <strong>Hidden tests ({iq.hidden_tests.length})</strong>
+                {iq.hidden_tests.map((tc, i) => (
+                  <pre
+                    key={i}
+                    className="mono"
+                    style={{ margin: '4px 0', padding: 8, background: '#141413', color: '#E8E6DF', borderRadius: 6, fontSize: 12, overflowX: 'auto' }}
+                  >
+                    {`In: ${tc.input}\nOut: ${tc.expected}`}
+                  </pre>
+                ))}
+              </div>
+              {langs.map((lg) => (
+                <label key={lg} className="field-label">
+                  Reference solution ({lg})
+                  <textarea
+                    className="field mono"
+                    rows={5}
+                    value={(iq.references ?? {})[lg] ?? ''}
+                    onChange={(e) => {
+                      const val = e.target.value;
+                      setDraftQs((prev) =>
+                        prev.map((x) =>
+                          x.id === iq.id
+                            ? { ...x, validated: false, approved: false, references: { ...(x.references ?? {}), [lg]: val } }
+                            : x,
+                        ),
+                      );
+                    }}
+                    placeholder={`Paste ${lg} reference code to validate test cases`}
+                  />
+                </label>
+              ))}
+            </div>
+          );
+        })()}
       </Modal>
     </div>
   );

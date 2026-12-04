@@ -43,6 +43,7 @@ describe('Practice sets DB & RLS', () => {
         statement: 'Reverse an array',
         difficulty: 'easy',
         co_code: 'CO1',
+        approved: false,
         visible_tests: [{ input: '3\n1 2 3', expected: '3 2 1' }],
         hidden_tests: [{ input: '2\n4 5', expected: '5 4' }],
         reference_code: 'secret_ref_code',
@@ -59,7 +60,7 @@ describe('Practice sets DB & RLS', () => {
       ),
     ).rejects.toThrow(/forbidden/);
 
-    // Faculty creates unpublished practice set
+    // Faculty creates unpublished practice set with unapproved question
     const created = await as(db, FAC, () =>
       db.query<{ id: string }>(
         `SELECT public.faculty_upsert_practice_set($1, 'Arrays Practice', 'Arrays', 'CO1', ARRAY['c', 'python'], $2::jsonb, false, NULL) AS id`,
@@ -67,6 +68,20 @@ describe('Practice sets DB & RLS', () => {
       ),
     );
     const setId = created.rows[0]!.id;
+
+    // Publishing unapproved questions fails with approval_required
+    await expect(
+      as(db, FAC, () => db.query(`SELECT public.faculty_toggle_practice_publish($1, true)`, [setId])),
+    ).rejects.toThrow(/approval_required/);
+
+    // Approve the question, then publish succeeds
+    const approvedQs = [{ ...qs[0], approved: true }];
+    await as(db, FAC, () =>
+      db.query(
+        `SELECT public.faculty_upsert_practice_set($1, 'Arrays Practice', 'Arrays', 'CO1', ARRAY['c', 'python'], $2::jsonb, false, $3)`,
+        [COURSE, JSON.stringify(approvedQs), setId],
+      ),
+    );
 
     // Student cannot SELECT practice_sets directly (RLS)
     const directRead = await as(db, STU_1, () => db.query(`SELECT id FROM public.practice_sets`));

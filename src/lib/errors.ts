@@ -79,6 +79,7 @@ const MESSAGES: Record<string, string> = {
   student_absent: 'Viva marks cannot be entered for an absent student.',
   plan_not_approved: 'Course plan must be HOD-approved before submitting final marks.',
   roll_no_required: 'Please enter your Roll No / PRN once to join and save it to your profile.',
+  approval_required: 'All questions must be validated and approved before publishing to students.',
   invalid_token: 'Calendar link is invalid or revoked. Generate a fresh link.',
   'Signups not allowed for otp':
     "This email isn't onboarded yet. Ask your faculty for an invite or your admin for an account.",
