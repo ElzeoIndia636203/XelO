@@ -267,6 +267,8 @@
   }
 }
 
+:root.app-theme-dark,
+:root.app-theme-dark body,
 .student-theme-dark {
   --paper: #000000;
   --surface: rgba(28, 28, 30, 0.72);
@@ -293,6 +295,8 @@
 }
 
 @media (prefers-color-scheme: dark) {
+  :root.app-theme-system,
+  :root.app-theme-system body,
   .student-theme-system {
     --paper: #000000;
     --surface: rgba(28, 28, 30, 0.72);
@@ -319,6 +323,8 @@
   }
 }
 
+:root.app-theme-dark .st-header-bar,
+:root.app-theme-dark .console-topbar,
 .student-theme-dark .st-header-bar {
   position: sticky;
   top: 0;
@@ -330,6 +336,20 @@
   box-shadow: 0 8px 32px rgba(0, 0, 0, 0.45);
 }
 
+:root.app-theme-dark .console-body,
+:root.app-theme-dark .console-wrap {
+  background: transparent;
+  color: var(--ink);
+}
+
+:root.app-theme-dark .console-rail {
+  background: rgba(16, 16, 18, 0.86);
+  backdrop-filter: blur(24px) saturate(180%);
+  -webkit-backdrop-filter: blur(24px) saturate(180%);
+  border-right: 1px solid rgba(255, 255, 255, 0.1);
+}
+
+:root.app-theme-dark .st-nav-link,
 .student-theme-dark .st-nav-link {
   border-radius: 9999px;
   padding: 6px 14px;
@@ -337,21 +357,36 @@
   transition: background 180ms cubic-bezier(0.22, 1, 0.36, 1), color 180ms ease, transform 180ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
+:root.app-theme-dark .st-nav-link:hover,
 .student-theme-dark .st-nav-link:hover {
   background: rgba(255, 255, 255, 0.09);
   color: #FFFFFF;
 }
 
+:root.app-theme-dark .st-nav-link:active,
 .student-theme-dark .st-nav-link:active {
   transform: scale(0.97);
 }
 
+:root.app-theme-dark .st-nav-link.active,
 .student-theme-dark .st-nav-link.active {
   background: rgba(255, 255, 255, 0.16);
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.18);
   color: #FFFFFF;
 }
 
+:root.app-theme-dark .card,
+:root.app-theme-dark .modal,
+:root.app-theme-dark .st-surface-card,
+:root.app-theme-dark .st-pre-card,
+:root.app-theme-dark .st-banner-box,
+:root.app-theme-dark .st-list-item,
+:root.app-theme-dark .responsive-table tr,
+:root.app-theme-dark .student-avatar-menu,
+:root.app-theme-dark .skeleton-card,
+:root.app-theme-dark .skeleton-list-row,
+:root.app-theme-dark .calendar-mobile-agenda button,
+:root.app-theme-dark .lp-tile,
 .student-theme-dark .card,
 .student-theme-dark .st-surface-card,
 .student-theme-dark .st-pre-card,
@@ -378,63 +413,57 @@
     background 200ms ease;
 }
 
+:root.app-theme-dark .card,
+:root.app-theme-dark .modal,
 .student-theme-dark .card {
   border-radius: 16px;
   animation: apple-glass-enter 220ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
+:root.app-theme-dark .card:hover,
 .student-theme-dark .card:hover {
   border-color: rgba(255, 255, 255, 0.18);
 }
 
-.student-theme-dark .lp-tile {
-  border-radius: 16px;
-  padding: 14px 18px;
-}
-
-.student-theme-dark .lp-tile:hover {
-  transform: translateY(-2px);
-  border-color: rgba(10, 132, 255, 0.55);
-}
-
-.student-theme-dark .lp-tile:active {
-  transform: scale(0.985);
-}
-
-.student-theme-dark .lp-tile.is-solved {
-  background: linear-gradient(135deg, rgba(48, 209, 88, 0.18), rgba(28, 28, 30, 0.74));
-  border-color: rgba(48, 209, 88, 0.48);
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.14),
-    0 10px 28px rgba(48, 209, 88, 0.18);
-}
-
-.student-theme-dark .lp-tile.is-started {
-  background: linear-gradient(135deg, rgba(255, 159, 10, 0.18), rgba(28, 28, 30, 0.74));
-  border-color: rgba(255, 159, 10, 0.48);
-}
-
+:root.app-theme-dark .chip,
 .student-theme-dark .chip {
   border-radius: 9999px;
   padding: 3px 10px;
 }
 
-.student-theme-dark .workbench-problem {
-  background: #1C1C1E !important;
-  color: #FFFFFF !important;
-}
-
-.student-theme-dark .workbench-problem h1,
-.student-theme-dark .workbench-problem strong {
+:root.app-theme-dark .chip-neutral,
+.student-theme-dark .chip-neutral {
+  background: rgba(255, 255, 255, 0.12);
   color: #FFFFFF;
+  border-color: rgba(255, 255, 255, 0.16);
 }
 
-.student-theme-dark .workbench-problem .chip-neutral {
-  background: rgba(255, 255, 255, 0.14);
-  color: #FFFFFF;
-  border-color: rgba(255, 255, 255, 0.18);
+:root.app-theme-dark .chip-good,
+.student-theme-dark .chip-good {
+  background: rgba(48, 209, 88, 0.18);
+  color: #6EE7B7;
+  border-color: rgba(48, 209, 88, 0.35);
 }
 
+:root.app-theme-dark .chip-warn,
+.student-theme-dark .chip-warn {
+  background: rgba(255, 159, 10, 0.18);
+  color: #FCD34D;
+  border-color: rgba(255, 159, 10, 0.35);
+}
+
+:root.app-theme-dark .chip-bad,
+.student-theme-dark .chip-bad {
+  background: rgba(255, 69, 58, 0.18);
+  color: #FCA5A5;
+  border-color: rgba(255, 69, 58, 0.35);
+}
+
+:root.app-theme-dark .field,
+:root.app-theme-dark .field-sm,
+:root.app-theme-dark input,
+:root.app-theme-dark select,
+:root.app-theme-dark textarea,
 .student-theme-dark .field,
 .student-theme-dark .field-sm,
 .student-theme-dark input,
@@ -450,6 +479,11 @@
   transition: border-color 180ms ease, box-shadow 180ms ease, background 180ms ease;
 }
 
+:root.app-theme-dark .field:focus,
+:root.app-theme-dark .field-sm:focus,
+:root.app-theme-dark input:focus,
+:root.app-theme-dark select:focus,
+:root.app-theme-dark textarea:focus,
 .student-theme-dark .field:focus,
 .student-theme-dark .field-sm:focus,
 .student-theme-dark input:focus,
@@ -460,6 +494,7 @@
   box-shadow: 0 0 0 3.5px rgba(10, 132, 255, 0.32);
 }
 
+:root.app-theme-dark .btn,
 .student-theme-dark .btn {
   min-height: 38px;
   padding: 8px 16px;
@@ -480,22 +515,26 @@
     box-shadow 180ms ease;
 }
 
+:root.app-theme-dark .btn.field-sm,
 .student-theme-dark .btn.field-sm {
   min-height: 34px;
   padding: 6px 14px;
   border-radius: 9999px;
 }
 
+:root.app-theme-dark .btn:hover:not(:disabled),
 .student-theme-dark .btn:hover:not(:disabled) {
   background: rgba(255, 255, 255, 0.16);
   border-color: rgba(255, 255, 255, 0.25);
   transform: translateY(-1px);
 }
 
+:root.app-theme-dark .btn:active:not(:disabled),
 .student-theme-dark .btn:active:not(:disabled) {
   transform: scale(0.97);
 }
 
+:root.app-theme-dark .btn-primary,
 .student-theme-dark .btn-primary {
   background: #0A84FF;
   color: #FFFFFF;
@@ -505,6 +544,7 @@
     0 6px 20px rgba(10, 132, 255, 0.35);
 }
 
+:root.app-theme-dark .btn-primary:hover:not(:disabled),
 .student-theme-dark .btn-primary:hover:not(:disabled) {
   background: #3399FF;
   border-color: rgba(147, 197, 253, 0.5);
@@ -513,6 +553,7 @@
     0 8px 24px rgba(10, 132, 255, 0.45);
 }
 
+:root.app-theme-dark .btn-teal,
 .student-theme-dark .btn-teal {
   background: #0E9F86;
   color: #FFFFFF;
@@ -522,11 +563,13 @@
     0 6px 20px rgba(14, 159, 134, 0.32);
 }
 
+:root.app-theme-dark .btn-teal:hover:not(:disabled),
 .student-theme-dark .btn-teal:hover:not(:disabled) {
   background: #14B89B;
   border-color: rgba(94, 234, 212, 0.48);
 }
 
+:root.app-theme-dark .st-footer-bar,
 .student-theme-dark .st-footer-bar {
   background: rgba(12, 12, 16, 0.65);
   backdrop-filter: blur(16px);
@@ -535,6 +578,8 @@
 }
 
 @media (prefers-color-scheme: dark) {
+  :root.app-theme-system .st-header-bar,
+  :root.app-theme-system .console-topbar,
   .student-theme-system .st-header-bar {
     position: sticky;
     top: 0;
@@ -545,6 +590,24 @@
     border-bottom: 1px solid rgba(255, 255, 255, 0.1);
   }
 
+  :root.app-theme-system .console-body,
+  :root.app-theme-system .console-wrap {
+    background: transparent;
+    color: var(--ink);
+  }
+
+  :root.app-theme-system .card,
+  :root.app-theme-system .modal,
+  :root.app-theme-system .st-surface-card,
+  :root.app-theme-system .st-pre-card,
+  :root.app-theme-system .st-banner-box,
+  :root.app-theme-system .st-list-item,
+  :root.app-theme-system .responsive-table tr,
+  :root.app-theme-system .student-avatar-menu,
+  :root.app-theme-system .skeleton-card,
+  :root.app-theme-system .skeleton-list-row,
+  :root.app-theme-system .calendar-mobile-agenda button,
+  :root.app-theme-system .lp-tile,
   .student-theme-system .card,
   .student-theme-system .st-surface-card,
   .student-theme-system .st-pre-card,
@@ -564,21 +627,49 @@
     box-shadow:
       inset 0 1px 0 rgba(255, 255, 255, 0.1),
       0 12px 32px rgba(0, 0, 0, 0.32);
+    border-radius: 16px;
   }
 
+  :root.app-theme-system .field,
+  :root.app-theme-system .field-sm,
+  :root.app-theme-system input,
+  :root.app-theme-system select,
+  :root.app-theme-system textarea,
   .student-theme-system .field,
   .student-theme-system .field-sm,
   .student-theme-system input,
   .student-theme-system select,
   .student-theme-system textarea {
-    background: rgba(14, 14, 18, 0.72);
-    color: #F5F5F7;
+    background: rgba(28, 28, 30, 0.8);
+    color: #FFFFFF;
     border-color: rgba(255, 255, 255, 0.14);
-    border-radius: 10px;
+    border-radius: 12px;
+  }
+
+  :root.app-theme-system .btn,
+  .student-theme-system .btn {
+    min-height: 38px;
+    padding: 8px 16px;
+    border-radius: 9999px;
+    background: rgba(255, 255, 255, 0.1);
+    color: #FFFFFF;
+    border-color: rgba(255, 255, 255, 0.15);
+  }
+
+  :root.app-theme-system .btn-primary,
+  .student-theme-system .btn-primary {
+    background: #0A84FF;
+    color: #FFFFFF;
+    border-color: rgba(100, 210, 255, 0.35);
   }
 }
 
 @media (prefers-reduced-motion: reduce) {
+  :root.app-theme-dark .card,
+  :root.app-theme-dark .modal,
+  :root.app-theme-dark .btn,
+  :root.app-theme-dark .st-nav-link,
+  :root.app-theme-dark .lp-tile,
   .student-theme-dark .card,
   .student-theme-dark .btn,
   .student-theme-dark .st-nav-link,
@@ -590,10 +681,15 @@
 
 /* Printing must always stay light */
 @media print {
+  :root.app-theme-dark,
+  :root.app-theme-dark body,
+  :root.app-theme-system,
+  :root.app-theme-system body,
   .student-theme-dark,
   .student-theme-system {
     --paper: #ffffff !important;
     --surface: #ffffff !important;
+    --surface-alt: #fbfaf7 !important;
     --ink: #141413 !important;
     --muted: #55544f !important;
     --border: #d9d6cc !important;

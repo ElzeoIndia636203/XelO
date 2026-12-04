@@ -1,5 +1,6 @@
 import { useState, type ReactNode } from 'react';
 import { NotificationBell } from '../../components/NotificationBell';
+import { ThemeToggle } from '../../components/ThemeToggle';
 import { Elzeo, Wordmark } from '../../components/ui';
 
 export interface NavItem {
@@ -108,6 +109,7 @@ export function ConsoleShell({
             {mobileOpen ? 'Close menu' : 'Menu'}
           </button>
           {topbarExtra}
+          <ThemeToggle />
           <NotificationBell variant="light" />
           <span className="mono" style={{ color: 'var(--muted)' }}>
             {userEmail}

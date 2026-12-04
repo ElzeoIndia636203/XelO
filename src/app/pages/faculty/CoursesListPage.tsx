@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
+import { ThemeToggle } from '../../../components/ThemeToggle';
 import {
   Banner,
   Card,
@@ -202,6 +203,7 @@ export function CoursesListPage() {
           <Elzeo dark />
         </div>
         <div style={{ display: 'flex', alignItems: 'center', gap: 12, fontSize: 13 }}>
+          <ThemeToggle darkHeader />
           {profile?.role === 'hod' ? <RolePortalToggle active="faculty" dark /> : null}
           <span className="mono" style={{ color: '#CFCDC5' }}>
             {profile?.email}

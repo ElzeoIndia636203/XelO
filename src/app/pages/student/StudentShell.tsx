@@ -5,19 +5,12 @@ import { NotificationBell } from '../../../components/NotificationBell';
 import { Elzeo, OfflineBanner, Wordmark } from '../../../components/ui';
 import { errorMessage } from '../../../lib/errors';
 import { enterFullscreen } from '../../../lib/fullscreen';
-import { safeGetItem, safeSetItem } from '../../../lib/safeStorage';
 import { useSession } from '../../../lib/session';
 import { STUDENT_ASSESSMENT_ONLY } from '../../../lib/studentMode';
+import { useAppTheme, type AppThemeMode } from '../../../lib/theme';
 
 export type StudentTabId = 'home' | 'classroom' | 'lab' | 'practice' | 'file' | 'endsem';
-export type StudentThemeMode = 'light' | 'dark' | 'system';
-
-const THEME_STORAGE_KEY = 'xeio_student_theme';
-
-function readStoredTheme(): StudentThemeMode {
-  const v = safeGetItem(THEME_STORAGE_KEY);
-  return v === 'dark' || v === 'system' ? v : 'light';
-}
+export type StudentThemeMode = AppThemeMode;
 
 /** Minimal inline SVG icons for the bottom nav */
 const NAV_ICONS: Record<StudentTabId, JSX.Element> = {
@@ -76,7 +69,7 @@ export function StudentShell({
   const { profile, signOut } = useSession();
   const location = useLocation();
   const [menuOpen, setMenuOpen] = useState(false);
-  const [themeMode, setThemeMode] = useState<StudentThemeMode>(readStoredTheme);
+  const [themeMode, setThemeMode] = useAppTheme();
   const [unhandledToast, setUnhandledToast] = useState<string | null>(null);
   const menuRef = useRef<HTMLDivElement | null>(null);
 
@@ -214,7 +207,6 @@ export function StudentShell({
                         aria-pressed={themeMode === mode}
                         onClick={() => {
                           setThemeMode(mode);
-                          safeSetItem(THEME_STORAGE_KEY, mode);
                         }}
                       >
                         {mode === 'light' ? 'Light' : mode === 'dark' ? 'Dark' : 'Auto'}

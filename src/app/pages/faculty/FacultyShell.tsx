@@ -1,6 +1,7 @@
 import { useState, type FormEvent, type ReactNode } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { NotificationBell } from '../../../components/NotificationBell';
+import { ThemeToggle } from '../../../components/ThemeToggle';
 import { Banner, Elzeo, Wordmark } from '../../../components/ui';
 import { todayIso } from '../../../lib/format';
 import { parseAskCommand, type FacultyStepId } from '../../../lib/logic/ask';
@@ -499,6 +500,7 @@ export function FacultyShell({
             </div>
           </div>
 
+          <ThemeToggle />
           <NotificationBell variant="light" />
           <div style={{ fontSize: 12, color: 'var(--muted)' }}>{facultyName}</div>
         </header>
