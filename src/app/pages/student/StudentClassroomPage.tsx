@@ -544,57 +544,44 @@ export function StudentClassroomPage() {
                       No learning path modules published for this course yet.
                     </div>
                   ) : (
-                    <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+                    <div className="lp-track">
                       {pathSets.map((ps, idx) => {
                         const done = ps.question_count > 0 && ps.solved_count >= ps.question_count;
                         const started = ps.solved_count > 0 && !done;
+                        const prev = idx > 0 ? pathSets[idx - 1] : null;
+                        const prevDone = prev ? prev.question_count > 0 && prev.solved_count >= prev.question_count : false;
+                        const connectorClass =
+                          prevDone && done ? 'is-connected' : prevDone ? 'is-active' : '';
                         return (
-                          <div
-                            key={ps.id}
-                            style={{
-                              display: 'flex',
-                              alignItems: 'center',
-                              justifyContent: 'space-between',
-                              gap: 12,
-                              padding: '10px 12px',
-                              border: '1px solid var(--border)',
-                              borderRadius: 8,
-                            }}
-                          >
-                            <div style={{ display: 'flex', alignItems: 'center', gap: 12, minWidth: 0 }}>
-                              <span
-                                className="mono"
-                                style={{
-                                  width: 28,
-                                  height: 28,
-                                  borderRadius: '50%',
-                                  display: 'inline-flex',
-                                  alignItems: 'center',
-                                  justifyContent: 'center',
-                                  fontSize: 12,
-                                  fontWeight: 600,
-                                  flexShrink: 0,
-                                  background: done ? 'var(--good-bg, #E6F4EA)' : started ? 'var(--assist-bg, #FFF4EC)' : 'var(--bg-subtle, #F1EFE9)',
-                                  color: done ? 'var(--good, #137333)' : started ? 'var(--assist, #9A3412)' : 'var(--ink, #1A1A18)',
-                                }}
-                              >
-                                {done ? '✓' : idx + 1}
-                              </span>
-                              <div style={{ minWidth: 0 }}>
-                                <div style={{ fontWeight: 600, fontSize: 13 }}>{ps.title}</div>
-                                <div style={{ fontSize: 12, color: 'var(--muted)' }}>
-                                  Module {idx + 1} · {ps.topic || activeCourse.title} · {ps.co_code || 'CO1'}
+                          <div key={ps.id} className="lp-step">
+                            {idx > 0 ? (
+                              <div className={`lp-connector ${connectorClass}`} aria-hidden="true" />
+                            ) : null}
+                            <Link
+                              to={`/student/practice/${ps.id}`}
+                              className={`lp-tile ${idx % 2 === 0 ? 'lp-tile--left' : 'lp-tile--right'} ${done ? 'is-solved' : started ? 'is-started' : ''}`}
+                              style={{ animationDelay: `${(idx % 4) * 0.55}s` }}
+                            >
+                              <div style={{ display: 'flex', alignItems: 'center', gap: 12, minWidth: 0 }}>
+                                <span className="lp-node mono">
+                                  {done ? '✓' : idx + 1}
+                                </span>
+                                <div style={{ minWidth: 0 }}>
+                                  <div style={{ fontWeight: 600, fontSize: 13.5 }}>{ps.title}</div>
+                                  <div style={{ fontSize: 12, color: 'var(--muted)' }}>
+                                    Module {idx + 1} · {ps.topic || activeCourse.title} · {ps.co_code || 'CO1'}
+                                  </div>
                                 </div>
                               </div>
-                            </div>
-                            <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexShrink: 0 }}>
-                              <span className="mono" style={{ fontSize: 12, color: 'var(--muted)' }}>
-                                Solved {ps.solved_count}/{ps.question_count}
-                              </span>
-                              <Link className="btn btn-primary field-sm" to={`/student/practice/${ps.id}`}>
-                                {done ? 'Review' : started ? 'Continue' : 'Start'}
-                              </Link>
-                            </div>
+                              <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: 2, flexShrink: 0 }}>
+                                <span className="mono" style={{ fontSize: 12, fontWeight: 600, color: done ? '#137333' : started ? '#9A3412' : 'var(--ink)' }}>
+                                  {done ? 'Solved' : started ? 'In progress' : 'Solve →'}
+                                </span>
+                                <span className="mono" style={{ fontSize: 11, color: 'var(--muted)' }}>
+                                  {ps.solved_count}/{ps.question_count}
+                                </span>
+                              </div>
+                            </Link>
                           </div>
                         );
                       })}
