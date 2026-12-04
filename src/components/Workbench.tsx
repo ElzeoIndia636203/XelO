@@ -676,7 +676,7 @@ export function Workbench({
                 ? 'Post-test open'
                 : 'Post-test locked'}
           </span>
-        ) : (
+        ) : isPreview ? (
           <span
             className="mono"
             style={{
@@ -689,7 +689,7 @@ export function Workbench({
           >
             Preview mode
           </span>
-        )}
+        ) : null}
 
         {timerSlot ? (
           timerSlot

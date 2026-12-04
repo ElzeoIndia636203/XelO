@@ -247,10 +247,18 @@ Deno.serve(withHandler(async (req: Request, { origin }) => {
       .select('id')
       .eq('course_id', pSet.course_id)
       .eq('student_id', authData.user.id)
+      .limit(1)
       .maybeSingle();
 
     if (!enrolled) {
-      return json({ error: 'forbidden' }, 403, origin);
+      const { data: cRow } = await admin
+        .from('courses')
+        .select('faculty_id')
+        .eq('id', pSet.course_id)
+        .maybeSingle();
+      if (cRow?.faculty_id !== authData.user.id) {
+        return json({ error: 'forbidden' }, 403, origin);
+      }
     }
 
     if (!(pSet.allowed_langs ?? []).includes(zodRes.data.lang)) {
@@ -297,7 +305,7 @@ Deno.serve(withHandler(async (req: Request, { origin }) => {
 
     const result = toResult(zodRes.data.mode, visibleOutcomes, hiddenOutcomes, hidSpecs.length);
 
-    if (zodRes.data.mode === 'submit') {
+    if (zodRes.data.mode === 'submit' && enrolled) {
       const visPassed = visibleOutcomes.filter((o) => o.passed).length;
       const hidPassed = hiddenOutcomes.filter((o) => o.passed).length;
       const solved = hidSpecs.length > 0 ? hidPassed >= hidSpecs.length : visPassed >= visSpecs.length;
