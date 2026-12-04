@@ -2,6 +2,11 @@ import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { Banner, Card, Chip, Empty, Modal } from '../../../components/ui';
 import { errorMessage } from '../../../lib/errors';
 import { formatDateTimeIst } from '../../../lib/format';
+import {
+  buildPracticeSampleCsv,
+  parsePracticeQuestionsFromRows,
+  readSpreadsheetRows,
+} from '../../../lib/logic/questionSheet';
 import { fn, rpc, supabase } from '../../../lib/supabase';
 import type { Course, CourseOutcome, QuestionRow, TestCaseRow } from '../../../lib/types';
 
@@ -248,6 +253,37 @@ export function PracticeStep({
     onNotify(`Added "${q.title}" to practice set.`, true);
   }
 
+  function handleDownloadSampleSheet() {
+    const csv = buildPracticeSampleCsv(coCode);
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 'practice_questions_sample.csv';
+    a.click();
+    URL.revokeObjectURL(url);
+  }
+
+  async function handleUploadSheet(file: File | null) {
+    if (!file) return;
+    try {
+      const rawRows = await readSpreadsheetRows(file);
+      const parsed = parsePracticeQuestionsFromRows(rawRows, coCode);
+      if (parsed.length === 0) {
+        onNotify('No valid questions found. Use the sample sheet columns (title, statement, test cases).', false);
+        return;
+      }
+      const added: PracticeQuestion[] = parsed.map((q, idx) => ({
+        id: `pq_sheet_${Date.now()}_${idx}`,
+        ...q,
+      }));
+      setDraftQs((prev) => [...prev, ...added]);
+      onNotify(`Loaded ${added.length} question(s) from ${file.name}.`, true);
+    } catch {
+      onNotify('Could not read Excel/CSV file. Use .xlsx or .csv matching the sample sheet.', false);
+    }
+  }
+
   async function handleSaveSet(e: FormEvent) {
     e.preventDefault();
     if (!title.trim()) {
@@ -369,7 +405,7 @@ export function PracticeStep({
             </label>
           </div>
 
-          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center' }}>
             <button
               type="button"
               className="btn btn-assist"
@@ -381,6 +417,22 @@ export function PracticeStep({
             <button type="button" className="btn" onClick={() => setReuseOpen(true)}>
               Reuse from course questions ({reusableQuestions.length})
             </button>
+            <button type="button" className="btn" onClick={handleDownloadSampleSheet}>
+              Download sample sheet (.csv)
+            </button>
+            <label className="btn" style={{ cursor: 'pointer' }}>
+              Upload Excel / CSV
+              <input
+                type="file"
+                accept=".xlsx,.csv"
+                style={{ display: 'none' }}
+                onChange={(e) => {
+                  const f = e.target.files?.[0] ?? null;
+                  e.target.value = '';
+                  void handleUploadSheet(f);
+                }}
+              />
+            </label>
           </div>
 
           <div style={{ padding: 12, border: '1px solid var(--border)', borderRadius: 8, display: 'flex', flexDirection: 'column', gap: 8 }}>
