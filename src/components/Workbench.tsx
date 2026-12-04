@@ -161,6 +161,7 @@ export function Workbench({
   const [mobileTab, setMobileTab] = useState<'problem' | 'code' | 'output'>('code');
   const [editorView, setEditorView] = useState<EditorView | null>(null);
   const [editorFocused, setEditorFocused] = useState(false);
+  const qTabsRef = useRef<HTMLDivElement | null>(null);
 
   const [lineWrapping, setLineWrapping] = useState<boolean>(() => {
     const saved = safeGetItem('xeio_editor_wrap');
@@ -549,58 +550,106 @@ export function Workbench({
       >
         <strong style={{ fontSize: 14, color: '#FFFFFF' }}>{title}</strong>
 
-        <div
-          style={{
-            display: 'flex',
-            gap: 4,
-            marginLeft: 4,
-            overflowX: 'auto',
-            minWidth: 0,
-            maxWidth: '100%',
-            paddingBottom: 2,
-          }}
-        >
-          {questions.map((item, idx) => {
-            const st = questionStatus(item.question.id, item.hiddenCount);
-            const dotColor =
-              st === 'all' ? '#5FB3A1' : st === 'visible' ? '#E8A26B' : '#57554F';
-            const selected = idx === qi;
-            const tabDisabled = sequentialLock && idx > (unlockedUpTo ?? 0);
-            return (
-              <button
-                key={item.question.id}
-                type="button"
-                aria-pressed={selected}
-                disabled={tabDisabled}
-                title={tabDisabled ? 'Submit current question first to unlock' : undefined}
-                onClick={() => {
-                  if (!tabDisabled) setQi(idx);
-                }}
-                style={{
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: 6,
-                  minHeight: 30,
-                  padding: '0 10px',
-                  border: 0,
-                  borderRadius: 5,
-                  cursor: tabDisabled ? 'not-allowed' : 'pointer',
-                  opacity: tabDisabled ? 0.45 : 1,
-                  fontSize: 13,
-                  background: selected ? '#2C2B28' : 'transparent',
-                  color: selected ? '#FFFFFF' : '#A8A69E',
-                  whiteSpace: 'nowrap',
-                  flexShrink: 0,
-                }}
-              >
-                <span
-                  aria-hidden="true"
-                  style={{ width: 7, height: 7, borderRadius: '50%', background: dotColor }}
-                />
-                <span>Question {idx + 1}</span>
-              </button>
-            );
-          })}
+        <div style={{ display: 'flex', alignItems: 'center', gap: 4, marginLeft: 4, minWidth: 0, maxWidth: '100%', flex: '1 1 280px' }}>
+          {questions.length > 6 ? (
+            <button
+              type="button"
+              aria-label="Scroll questions left"
+              onClick={() => qTabsRef.current?.scrollBy({ left: -220, behavior: 'smooth' })}
+              style={{
+                minHeight: 28,
+                padding: '0 8px',
+                border: '1px solid #3A3936',
+                borderRadius: 9999,
+                background: '#1F1F1D',
+                color: '#E5E5EA',
+                cursor: 'pointer',
+                flexShrink: 0,
+                fontSize: 13,
+              }}
+            >
+              ‹
+            </button>
+          ) : null}
+          <div
+            ref={qTabsRef}
+            onWheel={(e) => {
+              if (Math.abs(e.deltaY) > Math.abs(e.deltaX) && qTabsRef.current) {
+                qTabsRef.current.scrollLeft += e.deltaY;
+              }
+            }}
+            style={{
+              display: 'flex',
+              gap: 4,
+              overflowX: 'auto',
+              minWidth: 0,
+              flex: 1,
+              paddingBottom: 2,
+              scrollbarWidth: 'thin',
+            }}
+          >
+            {questions.map((item, idx) => {
+              const st = questionStatus(item.question.id, item.hiddenCount);
+              const dotColor =
+                st === 'all' ? '#5FB3A1' : st === 'visible' ? '#E8A26B' : '#57554F';
+              const selected = idx === qi;
+              const tabDisabled = sequentialLock && idx > (unlockedUpTo ?? 0);
+              return (
+                <button
+                  key={item.question.id}
+                  type="button"
+                  aria-pressed={selected}
+                  disabled={tabDisabled}
+                  title={tabDisabled ? 'Submit current question first to unlock' : undefined}
+                  onClick={() => {
+                    if (!tabDisabled) setQi(idx);
+                  }}
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: 6,
+                    minHeight: 30,
+                    padding: '0 10px',
+                    border: 0,
+                    borderRadius: 5,
+                    cursor: tabDisabled ? 'not-allowed' : 'pointer',
+                    opacity: tabDisabled ? 0.45 : 1,
+                    fontSize: 13,
+                    background: selected ? '#2C2B28' : 'transparent',
+                    color: selected ? '#FFFFFF' : '#A8A69E',
+                    whiteSpace: 'nowrap',
+                    flexShrink: 0,
+                  }}
+                >
+                  <span
+                    aria-hidden="true"
+                    style={{ width: 7, height: 7, borderRadius: '50%', background: dotColor }}
+                  />
+                  <span>Question {idx + 1}</span>
+                </button>
+              );
+            })}
+          </div>
+          {questions.length > 6 ? (
+            <button
+              type="button"
+              aria-label="Scroll questions right"
+              onClick={() => qTabsRef.current?.scrollBy({ left: 220, behavior: 'smooth' })}
+              style={{
+                minHeight: 28,
+                padding: '0 8px',
+                border: '1px solid #3A3936',
+                borderRadius: 9999,
+                background: '#1F1F1D',
+                color: '#E5E5EA',
+                cursor: 'pointer',
+                flexShrink: 0,
+                fontSize: 13,
+              }}
+            >
+              ›
+            </button>
+          ) : null}
         </div>
 
         <label
