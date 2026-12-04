@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Card } from '../../components/ui';
 import { errorMessage } from '../../lib/errors';
-import { formatDateTimeIst } from '../../lib/format';
+import { formatDateTimeIst, todayIso } from '../../lib/format';
 import { useSession } from '../../lib/session';
 import { supabase } from '../../lib/supabase';
 
@@ -421,32 +421,19 @@ export function InteractiveAcademicCalendar({
           : 'Click any date to request or schedule a meeting (with purpose and duration), add an event, or view approved meetings.'}
       </p>
 
-      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginBottom: 10, fontSize: 11 }}>
+      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginBottom: 12, fontSize: 11 }}>
         {[
-          { label: 'First/Last day', bg: '#ECFDF5', border: '#059669', color: '#047857' },
-          { label: 'End-sem', bg: '#F5F3FF', border: '#7C3AED', color: '#6D28D9' },
-          { label: 'Internal exam', bg: '#FEF3C7', border: '#D97706', color: '#B45309' },
-          { label: 'Holiday / Leave', bg: '#FFE4E6', border: '#E11D48', color: '#BE123C' },
-          { label: 'Academic event', bg: '#E0F2FE', border: '#0284C7', color: '#0369A1' },
-          { label: 'No-attendance', bg: '#FFEDD5', border: '#EA580C', color: '#C2410C' },
-          { label: 'Approved meeting', bg: '#CCFBF1', border: '#0D9488', color: '#0F766E' },
-          { label: 'Busy / Blocked', bg: '#FEE2E2', border: '#DC2626', color: '#B91C1C' },
-          { label: 'Sat off / Sun', bg: '#EEF2FF', border: '#C7D2FE', color: '#4338CA' },
+          { label: 'First/Last day', tone: 'first' },
+          { label: 'End-sem', tone: 'endsem' },
+          { label: 'Internal exam', tone: 'exam' },
+          { label: 'Holiday / Leave', tone: 'holiday' },
+          { label: 'Academic event', tone: 'academic' },
+          { label: 'No-attendance', tone: 'noatt' },
+          { label: 'Approved meeting', tone: 'meeting' },
+          { label: 'Busy / Blocked', tone: 'busy' },
+          { label: 'Sat off / Sun', tone: 'sathol' },
         ].map((item) => (
-          <span
-            key={item.label}
-            style={{
-              display: 'inline-flex',
-              alignItems: 'center',
-              gap: 5,
-              padding: '2px 8px',
-              borderRadius: 999,
-              background: item.bg,
-              border: `1px solid ${item.border}`,
-              color: item.color,
-              fontWeight: 600,
-            }}
-          >
+          <span key={item.label} className="cal-legend-pill" data-tone={item.tone}>
             {item.label}
           </span>
         ))}
@@ -454,13 +441,13 @@ export function InteractiveAcademicCalendar({
 
       <div className="calendar-grid">
         {['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map((d) => (
-          <div key={d} className="mono" style={{ fontSize: 12, color: 'var(--muted)', textAlign: 'center', padding: '4px 0' }}>
+          <div key={d} className="cal-weekday-head">
             {d}
           </div>
         ))}
         {buildMonthGrid(month).map((iso, idx) => {
           if (!iso) {
-            return <div key={`e-${idx}`} className="calendar-empty-cell" style={{ minHeight: 68, borderRadius: 6, background: 'rgba(0,0,0,0.02)' }} />;
+            return <div key={`e-${idx}`} className="calendar-empty-cell" />;
           }
           const cellMeetings = [
             ...meetings.filter((m) => m.scheduled_at.slice(0, 10) === iso),
@@ -479,6 +466,7 @@ export function InteractiveAcademicCalendar({
               ? recipientBusyDays.find((b) => b.day === iso)
               : undefined;
           const isSelected = selectedDay === iso;
+          const isToday = iso === todayIso();
           const dow = new Date(`${iso}T00:00:00Z`).getUTCDay();
           const isSunday = dow === 0;
           const isSatHol = isSaturdayHolidayForRule(iso, saturdayRule);
@@ -492,96 +480,60 @@ export function InteractiveAcademicCalendar({
             (e) => e.kind === 'regional_holiday' || e.kind === 'other_holiday' || e.kind === 'leave',
           );
           const hasAcademicEv = cellEvents.some((e) => e.kind === 'academic_event');
-          const cellBg =
+          const cellTone =
             cellBusy || cellRecBusy
-              ? '#FEE2E2'
+              ? 'busy'
               : cellMeetings.length > 0
-                ? '#CCFBF1'
-              : hasNoAtt
-                ? '#FFEDD5'
-                : hasExam
-                  ? '#FEF3C7'
-                  : hasHoliday
-                    ? '#FFE4E6'
-                    : hasAcademicEv
-                      ? '#E0F2FE'
-                      : isEndsem
-                        ? '#F5F3FF'
-                        : isFirst || isLast
-                          ? '#ECFDF5'
-                          : isSatHol
-                            ? '#EEF2FF'
-                            : isSunday
-                              ? '#F1F5F9'
-                              : inTerm
-                                ? '#FFFFFF'
-                                : '#FAFAF8';
-          const cellBorder = isSelected
-            ? '2px solid #0F766E'
-            : cellBusy || cellRecBusy
-              ? '1.5px solid #DC2626'
-              : cellMeetings.length > 0
-              ? '1px solid #0D9488'
-              : hasNoAtt
-                ? '1px solid #EA580C'
-                : hasExam
-                  ? '1px solid #D97706'
-                  : hasHoliday
-                    ? '1px solid #E11D48'
-                    : hasAcademicEv
-                      ? '1px solid #0284C7'
-                      : isEndsem
-                        ? '1.5px solid #7C3AED'
-                        : isFirst || isLast
-                          ? '1.5px solid #059669'
-                          : isSatHol
-                            ? '1px solid #C7D2FE'
-                            : '1px solid var(--border)';
+                ? 'meeting'
+                : hasNoAtt
+                  ? 'noatt'
+                  : hasExam
+                    ? 'exam'
+                    : hasHoliday
+                      ? 'holiday'
+                      : hasAcademicEv
+                        ? 'academic'
+                        : isEndsem
+                          ? 'endsem'
+                          : isFirst || isLast
+                            ? 'first'
+                            : isSatHol
+                              ? 'sathol'
+                              : isSunday
+                                ? 'sunday'
+                                : inTerm
+                                  ? 'term'
+                                  : 'muted';
           return (
             <button
               key={iso}
               type="button"
-              className="calendar-cell"
+              className={`calendar-cell${isSelected ? ' is-selected' : ''}${isToday ? ' is-today' : ''}`}
+              data-tone={cellTone}
               onClick={() => {
                 setSelectedDay(iso);
                 setMsg(null);
               }}
-              style={{
-                minHeight: 78,
-                padding: 6,
-                borderRadius: 6,
-                textAlign: 'left',
-                cursor: 'pointer',
-                border: cellBorder,
-                background: cellBg,
-                display: 'flex',
-                flexDirection: 'column',
-                gap: 3,
-              }}
             >
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', width: '100%' }}>
-                <span className="mono" style={{ fontSize: 12, fontWeight: 700, color: isSunday ? '#475569' : '#141413' }}>
-                  {Number(iso.slice(8, 10))}
-                </span>
+              <div className="cal-cell-head">
+                <span className="cal-day-num mono">{Number(iso.slice(8, 10))}</span>
                 {(isSunday || isSatHol) && cellEvents.length === 0 && cellMeetings.length === 0 && (
-                  <span style={{ fontSize: 10, fontWeight: 600, color: isSatHol ? '#4338CA' : '#475569' }}>
-                    {isSunday ? 'Sun' : 'Sat off'}
-                  </span>
+                  <span className="cal-weekend-tag">{isSunday ? 'Sun' : 'Sat off'}</span>
                 )}
               </div>
-              {isFirst && <span style={{ fontSize: 10, color: '#047857', fontWeight: 700 }}>First day</span>}
-              {isLast && <span style={{ fontSize: 10, color: '#047857', fontWeight: 700 }}>Last day</span>}
-              {isEndsem && <span style={{ fontSize: 10, color: '#6D28D9', fontWeight: 700 }}>End-sem</span>}
+              {isFirst && <span className="cal-pill" data-tone="first">First day</span>}
+              {isLast && <span className="cal-pill" data-tone="first">Last day</span>}
+              {isEndsem && <span className="cal-pill" data-tone="endsem">End-sem</span>}
               {cellEvents.map((ev, i) => {
-                const evColor = ev.no_attendance
-                  ? '#C2410C'
+                const evTone = ev.no_attendance
+                  ? 'noatt'
                   : ev.kind === 'internal_exam'
-                    ? '#B45309'
+                    ? 'exam'
                     : ev.kind === 'academic_event'
-                      ? '#0369A1'
-                      : '#BE123C';
+                      ? 'academic'
+                      : 'holiday';
                 return (
-                  <span key={i} className="calendar-cell-event" style={{ fontSize: 10, color: evColor, fontWeight: 700, overflowWrap: 'anywhere' }}>
+                  <span key={i} className="cal-pill calendar-cell-event" data-tone={evTone}>
                     {ev.event_type ? `${ev.event_type}: ` : ''}
                     {ev.label}
                     {ev.no_attendance ? ' (No-att.)' : ''}
@@ -589,17 +541,17 @@ export function InteractiveAcademicCalendar({
                 );
               })}
               {cellMeetings.map((mt) => (
-                <span key={mt.id} style={{ fontSize: 10, color: '#0F766E', fontWeight: 700, overflowWrap: 'anywhere' }}>
+                <span key={mt.id} className="cal-pill" data-tone="meeting">
                   {mt.title} ({mt.duration_minutes}m)
                 </span>
               ))}
               {cellBusy && (
-                <span style={{ fontSize: 10, color: '#B91C1C', fontWeight: 700, overflowWrap: 'anywhere' }}>
+                <span className="cal-pill" data-tone="busy">
                   Blocked: {cellBusy.reason}
                 </span>
               )}
               {!cellBusy && cellRecBusy && (
-                <span style={{ fontSize: 10, color: '#B91C1C', fontWeight: 700, overflowWrap: 'anywhere' }}>
+                <span className="cal-pill" data-tone="busy">
                   Recipient busy: {cellRecBusy.reason}
                 </span>
               )}

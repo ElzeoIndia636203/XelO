@@ -459,6 +459,133 @@
   border-color: rgba(255, 69, 58, 0.35);
 }
 
+/* Apple Calendar Dark Mode */
+:root.app-theme-dark .calendar-empty-cell,
+.student-theme-dark .calendar-empty-cell {
+  background: rgba(255, 255, 255, 0.025);
+}
+
+:root.app-theme-dark .calendar-cell,
+.student-theme-dark .calendar-cell {
+  background: rgba(28, 28, 30, 0.72);
+  border-color: rgba(255, 255, 255, 0.1);
+  color: #FFFFFF;
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+}
+
+:root.app-theme-dark .calendar-cell[data-tone="sunday"],
+:root.app-theme-dark .calendar-cell[data-tone="muted"],
+.student-theme-dark .calendar-cell[data-tone="sunday"],
+.student-theme-dark .calendar-cell[data-tone="muted"] {
+  background: rgba(20, 20, 22, 0.6);
+}
+
+:root.app-theme-dark .calendar-cell[data-tone="sathol"],
+.student-theme-dark .calendar-cell[data-tone="sathol"] {
+  background: rgba(94, 92, 230, 0.12);
+  border-color: rgba(94, 92, 230, 0.28);
+}
+
+:root.app-theme-dark .calendar-cell[data-tone="academic"],
+.student-theme-dark .calendar-cell[data-tone="academic"] {
+  background: rgba(10, 132, 255, 0.14);
+  border-color: rgba(10, 132, 255, 0.34);
+}
+
+:root.app-theme-dark .calendar-cell[data-tone="first"],
+.student-theme-dark .calendar-cell[data-tone="first"] {
+  background: rgba(48, 209, 88, 0.14);
+  border-color: rgba(48, 209, 88, 0.34);
+}
+
+:root.app-theme-dark .calendar-cell[data-tone="endsem"],
+.student-theme-dark .calendar-cell[data-tone="endsem"] {
+  background: rgba(191, 90, 242, 0.14);
+  border-color: rgba(191, 90, 242, 0.34);
+}
+
+:root.app-theme-dark .calendar-cell[data-tone="exam"],
+.student-theme-dark .calendar-cell[data-tone="exam"] {
+  background: rgba(255, 214, 10, 0.13);
+  border-color: rgba(255, 214, 10, 0.32);
+}
+
+:root.app-theme-dark .calendar-cell[data-tone="holiday"],
+:root.app-theme-dark .calendar-cell[data-tone="busy"],
+.student-theme-dark .calendar-cell[data-tone="holiday"],
+.student-theme-dark .calendar-cell[data-tone="busy"] {
+  background: rgba(255, 69, 58, 0.14);
+  border-color: rgba(255, 69, 58, 0.34);
+}
+
+:root.app-theme-dark .calendar-cell[data-tone="noatt"],
+.student-theme-dark .calendar-cell[data-tone="noatt"] {
+  background: rgba(255, 159, 10, 0.14);
+  border-color: rgba(255, 159, 10, 0.34);
+}
+
+:root.app-theme-dark .calendar-cell[data-tone="meeting"],
+.student-theme-dark .calendar-cell[data-tone="meeting"] {
+  background: rgba(100, 210, 255, 0.14);
+  border-color: rgba(100, 210, 255, 0.34);
+}
+
+:root.app-theme-dark .calendar-cell.is-selected,
+.student-theme-dark .calendar-cell.is-selected {
+  border: 2px solid #0A84FF;
+  box-shadow: 0 0 0 3px rgba(10, 132, 255, 0.28);
+}
+
+:root.app-theme-dark .calendar-cell.is-today .cal-day-num,
+.student-theme-dark .calendar-cell.is-today .cal-day-num {
+  background: #FF453A;
+  color: #FFFFFF;
+}
+
+:root.app-theme-dark .cal-legend-pill[data-tone="first"],
+:root.app-theme-dark .cal-pill[data-tone="first"],
+.student-theme-dark .cal-legend-pill[data-tone="first"],
+.student-theme-dark .cal-pill[data-tone="first"] { background: rgba(48, 209, 88, 0.2); border-color: rgba(48, 209, 88, 0.4); color: #6EE7B7; }
+
+:root.app-theme-dark .cal-legend-pill[data-tone="endsem"],
+:root.app-theme-dark .cal-pill[data-tone="endsem"],
+.student-theme-dark .cal-legend-pill[data-tone="endsem"],
+.student-theme-dark .cal-pill[data-tone="endsem"] { background: rgba(191, 90, 242, 0.2); border-color: rgba(191, 90, 242, 0.4); color: #E9D5FF; }
+
+:root.app-theme-dark .cal-legend-pill[data-tone="exam"],
+:root.app-theme-dark .cal-pill[data-tone="exam"],
+.student-theme-dark .cal-legend-pill[data-tone="exam"],
+.student-theme-dark .cal-pill[data-tone="exam"] { background: rgba(255, 214, 10, 0.2); border-color: rgba(255, 214, 10, 0.4); color: #FDE68A; }
+
+:root.app-theme-dark .cal-legend-pill[data-tone="holiday"],
+:root.app-theme-dark .cal-pill[data-tone="holiday"],
+.student-theme-dark .cal-legend-pill[data-tone="holiday"],
+.student-theme-dark .cal-pill[data-tone="holiday"] { background: rgba(255, 55, 95, 0.2); border-color: rgba(255, 55, 95, 0.4); color: #FDA4AF; }
+
+:root.app-theme-dark .cal-legend-pill[data-tone="academic"],
+:root.app-theme-dark .cal-pill[data-tone="academic"],
+.student-theme-dark .cal-legend-pill[data-tone="academic"],
+.student-theme-dark .cal-pill[data-tone="academic"] { background: rgba(10, 132, 255, 0.22); border-color: rgba(10, 132, 255, 0.42); color: #93C5FD; }
+
+:root.app-theme-dark .cal-legend-pill[data-tone="noatt"],
+:root.app-theme-dark .cal-pill[data-tone="noatt"],
+.student-theme-dark .cal-legend-pill[data-tone="noatt"],
+.student-theme-dark .cal-pill[data-tone="noatt"] { background: rgba(255, 159, 10, 0.2); border-color: rgba(255, 159, 10, 0.4); color: #FDBA74; }
+
+:root.app-theme-dark .cal-legend-pill[data-tone="meeting"],
+:root.app-theme-dark .cal-pill[data-tone="meeting"],
+.student-theme-dark .cal-legend-pill[data-tone="meeting"],
+.student-theme-dark .cal-pill[data-tone="meeting"] { background: rgba(100, 210, 255, 0.2); border-color: rgba(100, 210, 255, 0.4); color: #67E8F9; }
+
+:root.app-theme-dark .cal-legend-pill[data-tone="busy"],
+:root.app-theme-dark .cal-pill[data-tone="busy"],
+.student-theme-dark .cal-legend-pill[data-tone="busy"],
+.student-theme-dark .cal-pill[data-tone="busy"] { background: rgba(255, 69, 58, 0.2); border-color: rgba(255, 69, 58, 0.4); color: #FCA5A5; }
+
+:root.app-theme-dark .cal-legend-pill[data-tone="sathol"],
+.student-theme-dark .cal-legend-pill[data-tone="sathol"] { background: rgba(94, 92, 230, 0.22); border-color: rgba(94, 92, 230, 0.42); color: #C7D2FE; }
+
 :root.app-theme-dark .field,
 :root.app-theme-dark .field-sm,
 :root.app-theme-dark input,
