@@ -30,6 +30,17 @@ const KIND_GLYPH: Record<ClassItemKind, { glyph: string; bg: string; fg: string 
 
 type CourseCategory = 'regular' | 'backpaper' | 'value_added';
 
+interface PracticePathItem {
+  id: string;
+  course_id: string;
+  title: string;
+  topic: string;
+  co_code: string;
+  question_count: number;
+  solved_count: number;
+  updated_at: string;
+}
+
 function classifyCourseCategory(course: Course): CourseCategory {
   if (course.course_category === 'backpaper' || course.course_category === 'value_added' || course.course_category === 'regular') {
     return course.course_category;
@@ -85,10 +96,11 @@ export function StudentClassroomPage() {
         attempts: [] as TestAttemptRow[],
         classItems: [] as ClassItemRow[],
         responses: [] as ClassResponseRow[],
+        practiceSets: [] as PracticePathItem[],
       };
     }
 
-    const [courses, batches, sessions, attempts, classItems, responses] = await Promise.all([
+    const [courses, batches, sessions, attempts, classItems, responses, practiceSets] = await Promise.all([
       fetchAll<Course>((from, to) =>
         supabase.from('courses').select('*').in('id', courseIds).range(from, to),
       ),
@@ -113,6 +125,7 @@ export function StudentClassroomPage() {
       fetchAll<ClassResponseRow>((from, to) =>
         supabase.from('class_responses').select('*').eq('student_id', uid).range(from, to),
       ),
+      rpc<PracticePathItem[]>('student_list_practice_sets').catch(() => [] as PracticePathItem[]),
     ]);
 
     const facultyIds = Array.from(new Set(courses.map((c) => c.faculty_id)));
@@ -132,6 +145,7 @@ export function StudentClassroomPage() {
       attempts,
       classItems,
       responses,
+      practiceSets: practiceSets ?? [],
     };
     },
   });
@@ -502,6 +516,93 @@ export function StudentClassroomPage() {
                 ) : null}
               </div>
             </Card>
+
+            {(() => {
+              const pathSets = (data?.practiceSets ?? [])
+                .filter((ps) => ps.course_id === activeCourse.id)
+                .sort(
+                  (a, b) =>
+                    (a.co_code || 'CO9').localeCompare(b.co_code || 'CO9') ||
+                    a.updated_at.localeCompare(b.updated_at),
+                );
+              const completedCount = pathSets.filter(
+                (ps) => ps.question_count > 0 && ps.solved_count >= ps.question_count,
+              ).length;
+              return (
+                <Card
+                  title="Learning path"
+                  actions={
+                    pathSets.length > 0 ? (
+                      <Chip tone={completedCount === pathSets.length ? 'good' : 'neutral'}>
+                        {completedCount}/{pathSets.length} modules completed
+                      </Chip>
+                    ) : undefined
+                  }
+                >
+                  {pathSets.length === 0 ? (
+                    <div className="st-text-13" style={{ color: 'var(--muted)' }}>
+                      No learning path modules published for this course yet.
+                    </div>
+                  ) : (
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+                      {pathSets.map((ps, idx) => {
+                        const done = ps.question_count > 0 && ps.solved_count >= ps.question_count;
+                        const started = ps.solved_count > 0 && !done;
+                        return (
+                          <div
+                            key={ps.id}
+                            style={{
+                              display: 'flex',
+                              alignItems: 'center',
+                              justifyContent: 'space-between',
+                              gap: 12,
+                              padding: '10px 12px',
+                              border: '1px solid var(--border)',
+                              borderRadius: 8,
+                            }}
+                          >
+                            <div style={{ display: 'flex', alignItems: 'center', gap: 12, minWidth: 0 }}>
+                              <span
+                                className="mono"
+                                style={{
+                                  width: 28,
+                                  height: 28,
+                                  borderRadius: '50%',
+                                  display: 'inline-flex',
+                                  alignItems: 'center',
+                                  justifyContent: 'center',
+                                  fontSize: 12,
+                                  fontWeight: 600,
+                                  flexShrink: 0,
+                                  background: done ? 'var(--good-bg, #E6F4EA)' : started ? 'var(--assist-bg, #FFF4EC)' : 'var(--bg-subtle, #F1EFE9)',
+                                  color: done ? 'var(--good, #137333)' : started ? 'var(--assist, #9A3412)' : 'var(--ink, #1A1A18)',
+                                }}
+                              >
+                                {done ? '✓' : idx + 1}
+                              </span>
+                              <div style={{ minWidth: 0 }}>
+                                <div style={{ fontWeight: 600, fontSize: 13 }}>{ps.title}</div>
+                                <div style={{ fontSize: 12, color: 'var(--muted)' }}>
+                                  Module {idx + 1} · {ps.topic || activeCourse.title} · {ps.co_code || 'CO1'}
+                                </div>
+                              </div>
+                            </div>
+                            <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexShrink: 0 }}>
+                              <span className="mono" style={{ fontSize: 12, color: 'var(--muted)' }}>
+                                Solved {ps.solved_count}/{ps.question_count}
+                              </span>
+                              <Link className="btn btn-primary field-sm" to={`/student/practice/${ps.id}`}>
+                                {done ? 'Review' : started ? 'Continue' : 'Start'}
+                              </Link>
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
+                </Card>
+              );
+            })()}
 
             <Card title="Scheduled labs" flush>
               <div className="st-overflow-x">
