@@ -262,12 +262,16 @@ Deno.serve(withHandler(async (req: Request, { origin }) => {
       return json({ error: 'not_found' }, 404, origin);
     }
 
-    let cfg;
-    try {
-      cfg = resolveLanguageIds();
-    } catch {
-      return json({ error: 'judge_unavailable' }, 503, origin);
+    const judgeUrl = Deno.env.get('JUDGE0_URL');
+    if (!judgeUrl) {
+      return json({ error: 'runner_not_configured' }, 503, origin);
     }
+    const cfg = {
+      baseUrl: judgeUrl,
+      apiKey: Deno.env.get('JUDGE0_API_KEY') ?? undefined,
+      authHeader: Deno.env.get('JUDGE0_AUTH_HEADER') ?? 'X-Auth-Token',
+      langIds: resolveLanguageIds(Deno.env.get('JUDGE0_LANG_IDS')),
+    };
 
     const visSpecs: TestCaseSpec[] = (q.visible_tests ?? []).map((t, i) => ({
       ord: i + 1,
