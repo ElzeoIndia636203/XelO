@@ -586,6 +586,104 @@
 :root.app-theme-dark .cal-legend-pill[data-tone="sathol"],
 .student-theme-dark .cal-legend-pill[data-tone="sathol"] { background: rgba(94, 92, 230, 0.22); border-color: rgba(94, 92, 230, 0.42); color: #C7D2FE; }
 
+/* Apple macOS Terminal IDE Dark Mode */
+:root.app-theme-dark .workbench-root,
+.student-theme-dark .workbench-root {
+  background: #0A0A0C !important;
+  color: #E5E5EA !important;
+}
+
+:root.app-theme-dark .workbench-root > header,
+.student-theme-dark .workbench-root > header {
+  background: rgba(28, 28, 30, 0.9) !important;
+  backdrop-filter: blur(22px) saturate(180%);
+  -webkit-backdrop-filter: blur(22px) saturate(180%);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.1) !important;
+}
+
+:root.app-theme-dark .workbench-root > header > strong,
+.student-theme-dark .workbench-root > header > strong {
+  color: #E5E5EA !important;
+  display: inline-flex;
+  align-items: center;
+}
+
+:root.app-theme-dark .workbench-root > header > strong::before,
+.student-theme-dark .workbench-root > header > strong::before {
+  content: '';
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: #FF5F56;
+  box-shadow: 16px 0 0 #FFBD2E, 32px 0 0 #27C93F;
+  margin-right: 42px;
+  flex-shrink: 0;
+}
+
+:root.app-theme-dark .workbench-root > header button,
+.student-theme-dark .workbench-root > header button {
+  white-space: nowrap;
+}
+
+:root.app-theme-dark .workbench-problem,
+.student-theme-dark .workbench-problem {
+  background: rgba(24, 24, 26, 0.94) !important;
+  color: #E5E5EA !important;
+  border-right: 1px solid rgba(255, 255, 255, 0.1) !important;
+}
+
+:root.app-theme-dark .workbench-problem h1,
+:root.app-theme-dark .workbench-problem strong,
+.student-theme-dark .workbench-problem h1,
+.student-theme-dark .workbench-problem strong {
+  color: #E5E5EA;
+}
+
+:root.app-theme-dark .workbench-problem .chip-neutral,
+.student-theme-dark .workbench-problem .chip-neutral {
+  background: rgba(255, 255, 255, 0.12);
+  color: #E5E5EA;
+  border-color: rgba(255, 255, 255, 0.16);
+}
+
+:root.app-theme-dark .workbench-code-box,
+.student-theme-dark .workbench-code-box {
+  background: #101012 !important;
+  border-color: rgba(255, 255, 255, 0.08) !important;
+}
+
+:root.app-theme-dark .workbench-code-box > div:first-child,
+.student-theme-dark .workbench-code-box > div:first-child {
+  background: #1C1C1E !important;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08) !important;
+}
+
+:root.app-theme-dark .workbench-console-pane,
+.student-theme-dark .workbench-console-pane {
+  background: #0A0A0C !important;
+  border-top: 1px solid rgba(255, 255, 255, 0.12) !important;
+}
+
+:root.app-theme-dark .workbench-console-pane > div:first-child,
+.student-theme-dark .workbench-console-pane > div:first-child {
+  background: #1C1C1E !important;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08) !important;
+}
+
+:root.app-theme-dark .workbench-console-pane > div:first-child > span:first-child,
+.student-theme-dark .workbench-console-pane > div:first-child > span:first-child {
+  color: #E5E5EA !important;
+  border-bottom-color: #30D158 !important;
+}
+
+:root.app-theme-dark .workbench-splitter-v,
+:root.app-theme-dark .workbench-splitter-h,
+.student-theme-dark .workbench-splitter-v,
+.student-theme-dark .workbench-splitter-h {
+  background: rgba(255, 255, 255, 0.08) !important;
+}
+
 :root.app-theme-dark .field,
 :root.app-theme-dark .field-sm,
 :root.app-theme-dark input,
