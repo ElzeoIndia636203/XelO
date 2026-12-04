@@ -1265,9 +1265,9 @@ export function InstantTestStep({
                   style={{
                     padding: '6px 14px',
                     borderRadius: 999,
-                    border: active ? '1px solid var(--ink, #141413)' : '1px solid var(--border)',
-                    background: active ? 'var(--ink, #141413)' : '#fff',
-                    color: active ? '#fff' : 'var(--ink, #141413)',
+                    border: active ? '1px solid var(--brand-light, #007AFF)' : '1px solid var(--border)',
+                    background: active ? 'var(--brand-light, #007AFF)' : 'var(--surface-alt)',
+                    color: active ? '#FFFFFF' : 'var(--ink)',
                     fontSize: 12.5,
                     fontWeight: 600,
                     cursor: 'pointer',
