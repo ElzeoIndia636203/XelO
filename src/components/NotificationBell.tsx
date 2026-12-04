@@ -244,31 +244,13 @@ export function NotificationBell({
         <div
           role="dialog"
           aria-label="Notifications"
-          className="bell-popover"
-          style={{
-            position: 'absolute',
-            ...(align === 'left' ? { left: 0 } : { right: 0 }),
-            top: 40,
-            width: 360,
-            maxHeight: 480,
-            overflowY: 'auto',
-            background: '#FFFFFF',
-            color: '#141413',
-            border: '1px solid #D6D3C9',
-            borderRadius: 6,
-            padding: 12,
-            zIndex: 60,
-            boxShadow: '0 10px 30px rgba(20, 20, 19, 0.14)',
-            display: 'flex',
-            flexDirection: 'column',
-            gap: 8,
-          }}
+          className={`bell-popover ${align === 'left' ? 'bell-popover--left' : 'bell-popover--right'}`}
         >
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 6, flexShrink: 0 }}>
-            <strong style={{ fontSize: 13, color: '#141413' }}>
+            <strong style={{ fontSize: 13, color: 'var(--ink)' }}>
               Notifications
               {notifications.length > 0 && (
-                <span style={{ fontWeight: 400, color: '#6B6A63', marginLeft: 4 }}>· {notifications.length}</span>
+                <span style={{ fontWeight: 400, color: 'var(--muted)', marginLeft: 4 }}>· {notifications.length}</span>
               )}
             </strong>
             <div style={{ display: 'flex', gap: 4 }}>
