@@ -172,10 +172,11 @@ export function HierarchyMeetingsCard({
           </div>
         ) : null}
 
-        <form
-          onSubmit={handleSend}
-          style={{ display: 'flex', flexWrap: 'wrap', gap: 10, alignItems: 'flex-end' }}
-        >
+        {allowNotify || allowRequest ? (
+          <form
+            onSubmit={handleSend}
+            style={{ display: 'flex', flexWrap: 'wrap', gap: 10, alignItems: 'flex-end' }}
+          >
           <label className="field-label">
             Action
             <select
@@ -273,6 +274,13 @@ export function HierarchyMeetingsCard({
             {busy ? 'Sending…' : mode === 'meeting_request' ? 'Request' : mode === 'meeting_scheduled' ? 'Schedule' : 'Notify'}
           </button>
         </form>
+        ) : null}
+
+        {!allowNotify && !allowRequest && meetings.length === 0 ? (
+          <div style={{ fontSize: 13, color: 'var(--muted)' }}>
+            No meeting requests yet. Click any date in the calendar above to request one.
+          </div>
+        ) : null}
 
         {meetings.length > 0 ? (
           <div style={{ overflowX: 'auto' }}>

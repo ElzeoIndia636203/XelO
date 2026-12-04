@@ -923,7 +923,7 @@ export function StudentHomePage() {
         <HierarchyMeetingsCard
           title="My meeting requests"
           allowNotify={false}
-          allowRequest
+          allowRequest={false}
         />
 
         {todaySession && todaySession.status === 'active' ? (
