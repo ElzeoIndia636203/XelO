@@ -740,7 +740,7 @@ export function AssessmentsStep({
             </button>
           </div>
           {assessment?.hod_status === 'declined' && assessment.hod_remark && (
-            <div style={{ marginBottom: 12, padding: 10, borderRadius: 6, background: '#fef2f2', color: '#991b1b', fontSize: 13 }}>
+            <div style={{ marginBottom: 12, padding: 10, borderRadius: 6, background: 'var(--danger-tint, #fef2f2)', color: 'var(--danger, #991b1b)', fontSize: 13 }}>
               Returned by HOD: {assessment.hod_remark}
             </div>
           )}

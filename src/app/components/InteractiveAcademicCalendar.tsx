@@ -693,7 +693,7 @@ export function InteractiveAcademicCalendar({
           )}
 
           {canBlockBusy && (
-            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center', padding: 8, borderRadius: 6, background: '#FEE2E2', border: '1px solid #DC2626' }}>
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center', padding: 8, borderRadius: 6, background: 'var(--danger-tint, #FEE2E2)', border: '1px solid var(--danger, #DC2626)' }}>
               {selectedDayBusy ? (
                 <>
                   <span style={{ fontSize: 12, color: '#B91C1C', fontWeight: 600 }}>
