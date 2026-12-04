@@ -449,8 +449,8 @@ function LabFileDocument({
   );
 }
 
-async function fetchMetaForStudent(courseId: string, studentId: string): Promise<LabFileMeta> {
-  const ds = await loadCourseData(courseId);
+async function fetchMetaForStudent(courseId: string, studentId: string, selfOnly = false): Promise<LabFileMeta> {
+  const ds = await loadCourseData(courseId, selfOnly ? { studentId } : undefined);
   const rep = computeReport(ds);
   const row = rep.rows.find((r) => r.student.id === studentId);
   if (!row) throw new Error('not_found');
@@ -501,7 +501,7 @@ export function StudentLabFilePage() {
       const targetId =
         courses.find((c) => c.id === requestedCourseId)?.id ?? courses[0]?.id ?? '';
       if (!targetId) return { courses, meta: null as LabFileMeta | null };
-      const meta = await fetchMetaForStudent(targetId, uid);
+      const meta = await fetchMetaForStudent(targetId, uid, true);
       return { courses, meta };
     },
   });
