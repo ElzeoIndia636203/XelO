@@ -831,8 +831,8 @@ export function Workbench({
             flex: problemWidth ? `0 0 ${problemWidth}px` : '0 0 25%',
             minWidth: 240,
             overflowY: 'auto',
-            background: '#FBFAF7',
-            color: '#141413',
+            background: 'var(--surface-alt, #FBFAF7)',
+            color: 'var(--ink, #141413)',
             padding: '16px 18px',
             display: 'flex',
             flexDirection: 'column',
@@ -913,11 +913,11 @@ export function Workbench({
                     key={tc.id}
                     style={{
                       flexShrink: 0,
-                      border: '1px solid #E2E0D8',
-                      borderRadius: 5,
+                      border: '1px solid var(--border, #E2E0D8)',
+                      borderRadius: 8,
                       overflow: 'hidden',
                       fontSize: 12,
-                      background: '#FFFFFF',
+                      background: 'var(--surface, #FFFFFF)',
                     }}
                   >
                     <div
@@ -926,7 +926,7 @@ export function Workbench({
                         justifyContent: 'space-between',
                         alignItems: 'center',
                         padding: '6px 10px',
-                        background: '#F1EFE9',
+                        background: 'var(--border-soft, #F1EFE9)',
                       }}
                     >
                       <strong>Visible test {idx + 1}</strong>
@@ -944,10 +944,10 @@ export function Workbench({
                 style={{
                   flexShrink: 0,
                   padding: 10,
-                  border: '1px dashed #D6D3C9',
-                  borderRadius: 5,
+                  border: '1px dashed var(--border, #D6D3C9)',
+                  borderRadius: 8,
                   fontSize: 12,
-                  color: '#6B6A63',
+                  color: 'var(--muted, #6B6A63)',
                 }}
               >
                 Hidden test cases: {latestHiddenPassed}/{activeHidTotal} passed. Their inputs and

@@ -419,6 +419,22 @@
   padding: 3px 10px;
 }
 
+.student-theme-dark .workbench-problem {
+  background: #1C1C1E !important;
+  color: #FFFFFF !important;
+}
+
+.student-theme-dark .workbench-problem h1,
+.student-theme-dark .workbench-problem strong {
+  color: #FFFFFF;
+}
+
+.student-theme-dark .workbench-problem .chip-neutral {
+  background: rgba(255, 255, 255, 0.14);
+  color: #FFFFFF;
+  border-color: rgba(255, 255, 255, 0.18);
+}
+
 .student-theme-dark .field,
 .student-theme-dark .field-sm,
 .student-theme-dark input,
