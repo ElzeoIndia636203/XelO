@@ -19,8 +19,10 @@ describe('questionSheet CSV/Excel helpers', () => {
     expect(qs[0]?.co_code).toBe('CO2');
     expect(qs[0]?.visible_tests).toHaveLength(2);
     expect(qs[0]?.hidden_tests).toHaveLength(2);
+    expect(qs[0]?.references.c).toContain('scanf');
     expect(qs[1]?.difficulty).toBe('medium');
     expect(qs[1]?.visible_tests[0]?.input).toContain('2 9 1 5');
+    expect(qs[1]?.references.c).toContain('printf');
   });
 
   it('skips incomplete rows without title/statement or test cases', () => {
@@ -44,6 +46,8 @@ describe('questionSheet CSV/Excel helpers', () => {
     expect(qs).toHaveLength(2);
     expect(qs[0]?.title).toBe('Sum of Two Numbers');
     expect(qs[0]?.co_code).toBe('CO3');
+    expect(qs[0]?.references.c).toContain('scanf');
     expect(qs[1]?.title).toBe('Maximum in Array');
+    expect(qs[1]?.references.c).toContain('printf');
   });
 });

@@ -327,7 +327,7 @@ export function PracticeStep({
         source: 'sheet',
         validated: false,
         approved: false,
-        references: {},
+        references: q.references ?? {},
       }));
       setDraftQs((prev) => [...prev, ...added]);
       onNotify(`Loaded ${added.length} question(s) from ${file.name}. Review/approve before publishing.`, true);

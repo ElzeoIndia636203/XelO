@@ -15,6 +15,7 @@ export interface ParsedSheetQuestion {
   co_code: string;
   visible_tests: SheetTestCase[];
   hidden_tests: SheetTestCase[];
+  references: Record<string, string>;
 }
 
 export function parseCsvRows(text: string): string[][] {
@@ -106,6 +107,16 @@ export function parsePracticeQuestionsFromRows(
 
     if (visible_tests.length === 0 && hidden_tests.length === 0) continue;
 
+    const references: Record<string, string> = {};
+    for (const lg of ['c', 'cpp', 'java', 'python', 'rust', 'go']) {
+      const code = getVal(row, `reference_${lg}`);
+      if (code) references[lg] = code;
+    }
+    if (!references.c) {
+      const fallbackRef = getVal(row, 'reference_solution');
+      if (fallbackRef) references.c = fallbackRef;
+    }
+
     out.push({
       title,
       statement,
@@ -118,6 +129,7 @@ export function parsePracticeQuestionsFromRows(
       co_code: getVal(row, 'co_code') || defaultCo || 'CO1',
       visible_tests,
       hidden_tests,
+      references,
     });
   }
   return out;
@@ -137,6 +149,7 @@ export function buildPracticeSampleCsv(defaultCo = 'CO1'): string {
     'hidden_expected_1',
     'hidden_input_2',
     'hidden_expected_2',
+    'reference_c',
   ];
   const rows = [
     [
@@ -152,6 +165,7 @@ export function buildPracticeSampleCsv(defaultCo = 'CO1'): string {
       '350',
       '-4 9',
       '5',
+      '#include <stdio.h>\nint main(void) {\n  long long a, b;\n  if (scanf("%lld %lld", &a, &b) == 2) printf("%lld\\n", a + b);\n  return 0;\n}',
     ],
     [
       'Maximum in Array',
@@ -166,6 +180,7 @@ export function buildPracticeSampleCsv(defaultCo = 'CO1'): string {
       '50',
       '1\n42',
       '42',
+      '#include <stdio.h>\nint main(void) {\n  int n; long long x, mx;\n  if (scanf("%d %lld", &n, &mx) != 2) return 0;\n  for (int i = 1; i < n; i++) { if (scanf("%lld", &x) == 1 && x > mx) mx = x; }\n  printf("%lld\\n", mx);\n  return 0;\n}',
     ],
   ];
   const esc = (v: string) => `"${v.replace(/"/g, '""')}"`;
@@ -289,7 +304,7 @@ function buildZipStore(entries: Array<{ name: string; data: Uint8Array }>): Uint
  */
 export function buildPracticeSampleXlsx(defaultCo = 'CO1'): Uint8Array {
   const rows = parseCsvRows(buildPracticeSampleCsv(defaultCo));
-  const widths = [28, 48, 12, 10, 20, 20, 20, 20, 22, 20, 22, 20];
+  const widths = [28, 48, 12, 10, 20, 20, 20, 20, 22, 20, 22, 20, 54];
   const colsXml = widths
     .map((w, i) => `<col min="${i + 1}" max="${i + 1}" width="${w}" customWidth="1"/>`)
     .join('');
@@ -297,7 +312,7 @@ export function buildPracticeSampleXlsx(defaultCo = 'CO1'): Uint8Array {
   const rowsXml = rows
     .map((r, rIdx) => {
       const styleIdx = rIdx === 0 ? 1 : 0;
-      const ht = rIdx === 0 ? '24' : '38';
+      const ht = rIdx === 0 ? '24' : '90';
       const cells = r
         .map((val, cIdx) => {
           const ref = `${colLetter(cIdx)}${rIdx + 1}`;
