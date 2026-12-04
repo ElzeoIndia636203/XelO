@@ -283,14 +283,14 @@ export function FeedbackLoopTab({ departmentId }: { departmentId: string | null 
           style={{
             padding: 14,
             borderRadius: 8,
-            border: '1px solid #F2C9A0',
-            background: '#FFF7ED',
+            border: '1px solid var(--assist, #F2C9A0)',
+            background: 'var(--assist-tint, #FFF7ED)',
             display: 'flex',
             flexDirection: 'column',
             gap: 10,
           }}
         >
-          <div style={{ fontSize: '0.88rem', fontWeight: 600, color: '#9A3412' }}>
+          <div style={{ fontSize: '0.88rem', fontWeight: 600, color: 'var(--assist, #9A3412)' }}>
             Assist: {eligibleCos.length} Course Outcome(s) completed and eligible for Feedback Loop
           </div>
           <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
@@ -299,7 +299,7 @@ export function FeedbackLoopTab({ departmentId }: { departmentId: string | null 
                 key={`${c.course_id}-${c.co_id}`}
                 type="button"
                 className="btn field-sm"
-                style={{ borderColor: '#EA580C', color: '#9A3412', background: '#FFFFFF' }}
+                style={{ borderColor: 'var(--assist, #EA580C)', color: 'var(--assist, #9A3412)', background: 'var(--surface)' }}
                 onClick={() => openBuilderFor(c)}
               >
                 Run feedback for {c.course_code} {c.co_code}

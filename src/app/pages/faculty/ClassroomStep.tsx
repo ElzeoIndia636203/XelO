@@ -576,13 +576,13 @@ export function ClassroomStep({
                           <div
                             style={{
                               padding: 10,
-                              background: '#FFF4EC',
-                              border: '1px solid #F3D1B9',
+                              background: 'var(--assist-tint, #FFF4EC)',
+                              border: '1px solid var(--assist, #F3D1B9)',
                               borderRadius: 5,
                               fontSize: 12,
                             }}
                           >
-                            <strong style={{ color: '#9A3412' }}>Assist draft preview (review before adding)</strong>
+                            <strong style={{ color: 'var(--assist, #9A3412)' }}>Assist draft preview (review before adding)</strong>
                             <div style={{ marginTop: 4 }}>
                               Answer key: <span className="mono">{aiPreviewKey}</span>
                             </div>

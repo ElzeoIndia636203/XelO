@@ -857,7 +857,7 @@ export function Workbench({
           role="status"
           style={{
             padding: '8px 14px',
-            background: '#FFF1E8',
+            background: 'var(--assist-tint, #FFF1E8)',
             color: '#7A3410',
             borderBottom: '1px solid #E2E0D8',
             fontSize: 12,
@@ -1054,7 +1054,7 @@ export function Workbench({
               ) : null}
             </>
           ) : (
-            <div style={{ fontSize: 13, color: '#6B6A63' }}>
+            <div style={{ fontSize: 13, color: 'var(--muted)' }}>
               No active lab questions found for this session.
             </div>
           )}

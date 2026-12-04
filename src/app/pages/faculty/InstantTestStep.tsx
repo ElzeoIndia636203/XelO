@@ -1436,7 +1436,7 @@ export function InstantTestStep({
             }
           >
             {dPendingRequests.length > 0 && (
-              <div style={{ marginBottom: 14, padding: 10, borderRadius: 6, border: '1px solid var(--assist)', background: '#FFF8F0' }}>
+              <div style={{ marginBottom: 14, padding: 10, borderRadius: 6, border: '1px solid var(--assist)', background: 'var(--assist-tint, #FFF8F0)' }}>
                 <div style={{ fontSize: 12.5, fontWeight: 600, marginBottom: 6 }}>
                   Join requests via code ({dPendingRequests.length} waiting approval — not in reports until approved)
                 </div>

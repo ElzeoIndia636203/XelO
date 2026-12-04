@@ -2357,7 +2357,7 @@ export default function HodConsole() {
               </div>
             </div>
 
-            <div style={{ padding: 12, borderRadius: 8, border: '1px solid #f59e0b', background: '#fffbeb', display: 'flex', flexDirection: 'column', gap: 8 }}>
+            <div style={{ padding: 12, borderRadius: 8, border: '1px solid var(--assist, #f59e0b)', background: 'var(--assist-tint, #fffbeb)', display: 'flex', flexDirection: 'column', gap: 8 }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
                 <div style={{ fontWeight: 600, fontSize: 13, color: '#92400e' }}>Assist review</div>
                 <button

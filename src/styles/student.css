@@ -543,9 +543,16 @@
 }
 
 :root.app-theme-dark .console-body,
-:root.app-theme-dark .console-wrap {
+:root.app-theme-dark .console-wrap,
+:root.app-theme-dark .console-main {
   background: transparent;
   color: var(--ink);
+}
+
+:root.app-theme-dark option,
+.student-theme-dark option {
+  background: #1C1C1E;
+  color: #E5E5EA;
 }
 
 :root.app-theme-dark .console-rail {

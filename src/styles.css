@@ -941,7 +941,7 @@ th {
   top: calc(100% + 6px);
   min-width: 210px;
   padding: 12px;
-  background: #FFFFFF;
+  background: var(--surface, #FFFFFF);
   border: 1px solid var(--border);
   border-radius: 8px;
   box-shadow: 0 8px 24px rgba(20, 20, 19, 0.14);
@@ -1144,7 +1144,7 @@ th {
 
 .skeleton-card,
 .skeleton-list-row {
-  background: #FFFFFF;
+  background: var(--surface, #FFFFFF);
   border: 1px solid var(--border);
   border-radius: 8px;
   padding: 14px 16px;
@@ -1544,7 +1544,7 @@ th {
     border-radius: 8px;
     padding: 10px 12px;
     margin-bottom: 10px;
-    background: #FFFFFF;
+    background: var(--surface, #FFFFFF);
   }
 
   .responsive-table td {

@@ -530,7 +530,7 @@ export function AssessmentsStep({
         <div className="card" style={{ padding: 20 }}>
           <h2 style={{ fontSize: '1.05rem', fontWeight: 600, marginBottom: 12 }}>E1 · Rules</h2>
           {assessment?.rules_locked && (
-            <div style={{ marginBottom: 12, padding: 10, borderRadius: 6, background: '#fff7ed', color: '#9a3412', fontSize: 13 }}>
+            <div style={{ marginBottom: 12, padding: 10, borderRadius: 6, background: 'var(--assist-tint, #fff7ed)', color: 'var(--assist, #9a3412)', fontSize: 13 }}>
               Rules are locked because question generation has started.
             </div>
           )}
@@ -955,7 +955,7 @@ export function AssessmentsStep({
             </button>
           </div>
           {unreviewedFlagCount > 0 && (
-            <div style={{ marginBottom: 12, padding: 10, borderRadius: 6, background: '#fff7ed', color: '#9a3412', fontSize: 13 }}>
+            <div style={{ marginBottom: 12, padding: 10, borderRadius: 6, background: 'var(--assist-tint, #fff7ed)', color: 'var(--assist, #9a3412)', fontSize: 13 }}>
               Review all {unreviewedFlagCount} flagged proctor event(s) before adding to the course file.
             </div>
           )}

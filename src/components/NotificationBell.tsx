@@ -384,7 +384,7 @@ export function NotificationBell({
           ) : null}
 
           {notifications.length === 0 ? (
-            <div style={{ fontSize: 12, color: '#6B6A63', padding: '8px 0' }}>No notifications yet.</div>
+            <div style={{ fontSize: 12, color: 'var(--muted)', padding: '8px 0' }}>No notifications yet.</div>
           ) : (
             notifications.map((n) => {
               const hasDest = Boolean(normalizeAppRoute(n.link));
@@ -429,7 +429,7 @@ export function NotificationBell({
                     style={{
                       border: 0,
                       background: 'transparent',
-                      color: '#6B6A63',
+                      color: 'var(--muted)',
                       fontSize: 14,
                       lineHeight: 1,
                       padding: '2px 4px',
