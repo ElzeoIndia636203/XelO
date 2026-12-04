@@ -824,41 +824,42 @@ export function PracticeStep({
           const iq = draftQs.find((x) => x.id === inspectQId);
           if (!iq) return null;
           return (
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 12, maxHeight: '72vh', overflowY: 'auto', fontSize: 13 }}>
-              <div>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 12, maxHeight: '72vh', overflowY: 'auto', paddingRight: 4, paddingBottom: 16, fontSize: 13 }}>
+              <div style={{ flexShrink: 0 }}>
                 <strong>Statement</strong>
                 <p style={{ margin: '4px 0 0', whiteSpace: 'pre-wrap' }}>{iq.statement}</p>
               </div>
-              <div>
+              <div style={{ flexShrink: 0 }}>
                 <strong>Visible tests ({iq.visible_tests.length})</strong>
                 {iq.visible_tests.map((tc, i) => (
                   <pre
                     key={i}
                     className="mono"
-                    style={{ margin: '4px 0', padding: 8, background: '#141413', color: '#E8E6DF', borderRadius: 6, fontSize: 12, overflowX: 'auto' }}
+                    style={{ flexShrink: 0, margin: '4px 0', padding: 8, background: '#141413', color: '#E8E6DF', borderRadius: 6, fontSize: 12, overflowX: 'auto', whiteSpace: 'pre-wrap' }}
                   >
                     {`In: ${tc.input}\nOut: ${tc.expected}`}
                   </pre>
                 ))}
               </div>
-              <div>
+              <div style={{ flexShrink: 0 }}>
                 <strong>Hidden tests ({iq.hidden_tests.length})</strong>
                 {iq.hidden_tests.map((tc, i) => (
                   <pre
                     key={i}
                     className="mono"
-                    style={{ margin: '4px 0', padding: 8, background: '#141413', color: '#E8E6DF', borderRadius: 6, fontSize: 12, overflowX: 'auto' }}
+                    style={{ flexShrink: 0, margin: '4px 0', padding: 8, background: '#141413', color: '#E8E6DF', borderRadius: 6, fontSize: 12, overflowX: 'auto', whiteSpace: 'pre-wrap' }}
                   >
                     {`In: ${tc.input}\nOut: ${tc.expected}`}
                   </pre>
                 ))}
               </div>
               {langs.map((lg) => (
-                <label key={lg} className="field-label">
+                <label key={lg} className="field-label" style={{ flexShrink: 0, display: 'flex', flexDirection: 'column', gap: 6 }}>
                   Reference solution ({lg})
                   <textarea
                     className="field mono"
-                    rows={5}
+                    rows={10}
+                    style={{ minHeight: 200, resize: 'vertical', background: '#141413', color: '#E8E6DF', borderColor: '#2C2B28', lineHeight: 1.5, fontSize: 12.5 }}
                     value={(iq.references ?? {})[lg] ?? ''}
                     onChange={(e) => {
                       const val = e.target.value;
