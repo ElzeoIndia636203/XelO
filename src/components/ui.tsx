@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
+import { useAppTheme } from '../lib/theme';
 
 export type Tone = 'good' | 'warn' | 'bad' | 'neutral';
 
@@ -31,9 +32,11 @@ export function Wordmark({ dark = false, sub }: { dark?: boolean; sub?: string }
 }
 
 export function Elzeo({ dark = false }: { dark?: boolean }) {
+  const [mode] = useAppTheme();
+  const isDark = dark || mode === 'dark';
   return (
     <img
-      src={dark ? '/brand/elzeo-dark.png' : '/brand/elzeo-light.png'}
+      src={isDark ? '/brand/elzeo-dark.png' : '/brand/elzeo-light.png'}
       alt="elzeo"
       style={{ height: 18, width: 'auto', display: 'inline-block', verticalAlign: 'middle' }}
     />
