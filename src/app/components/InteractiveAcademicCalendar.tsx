@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Card } from '../../components/ui';
+import { Link } from 'react-router-dom';
+import { Card, Modal } from '../../components/ui';
 import { errorMessage } from '../../lib/errors';
 import { formatDateTimeIst, todayIso } from '../../lib/format';
 import { useSession } from '../../lib/session';
@@ -39,6 +40,8 @@ export interface CalendarOverlayEvent {
   event_type?: string | null;
   label: string;
   no_attendance?: boolean;
+  href?: string;
+  ctaLabel?: string;
 }
 
 export type CalendarSaturdayRule = 'all' | 'odd' | 'even' | 'none';
@@ -560,121 +563,109 @@ export function InteractiveAcademicCalendar({
         })}
       </div>
 
-      {/* Mobile agenda list grouped by date (shown <= 640px instead of 7-column grid) */}
-      <div className="calendar-mobile-agenda" aria-label="Monthly agenda">
-        {(() => {
-          const monthDates = buildMonthGrid(month).filter((iso): iso is string => Boolean(iso));
-          const agendaDays = monthDates
-            .map((iso) => {
-              const dayEvs = events.filter((ev) => ev.day === iso);
-              const dayMts = [
-                ...meetings.filter((m) => m.scheduled_at.slice(0, 10) === iso),
-                ...(effectiveMode === 'meeting_request' && !viewUserId
-                  ? recipientMeetings.filter(
-                      (rm) => rm.scheduled_at.slice(0, 10) === iso && !meetings.some((m) => m.id === rm.id),
-                    )
-                  : []),
-              ];
-              const busyDay = myBusyDays.find((b) => b.day === iso);
-              const markers: string[] = [];
-              if (firstWorkingDay === iso) markers.push('First working day');
-              if (lastWorkingDay === iso) markers.push('Last working day');
-              if (expectedEndsemDate === iso) markers.push('Expected end-sem');
-              if (busyDay) markers.push(`Busy: ${busyDay.reason || 'Blocked'}`);
-              return { iso, dayEvs, dayMts, markers };
-            })
-            .filter((d) => d.dayEvs.length > 0 || d.dayMts.length > 0 || d.markers.length > 0);
-
-          if (agendaDays.length === 0) {
-            return (
-              <div style={{ fontSize: 13, color: 'var(--muted)', padding: '10px 0' }}>
-                No scheduled events or meetings this month.
+      <Modal
+        open={Boolean(selectedDay)}
+        title={`Schedule · ${selectedDay ?? ''}`}
+        onClose={() => setSelectedDay(null)}
+      >
+        {selectedDay && (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+                {firstWorkingDay === selectedDay && (
+                  <span className="cal-pill" data-tone="first">First working day</span>
+                )}
+                {lastWorkingDay === selectedDay && (
+                  <span className="cal-pill" data-tone="first">Last working day</span>
+                )}
+                {expectedEndsemDate === selectedDay && (
+                  <span className="cal-pill" data-tone="endsem">Expected end-sem</span>
+                )}
               </div>
-            );
-          }
-
-          return agendaDays.map((d) => (
-            <button
-              key={d.iso}
-              type="button"
-              onClick={() => {
-                setSelectedDay(d.iso);
-                setMsg(null);
-              }}
-              style={{
-                textAlign: 'left',
-                padding: '10px 12px',
-                borderRadius: 8,
-                border: selectedDay === d.iso ? '2px solid #0A84FF' : '1px solid var(--border)',
-                background: 'var(--surface)',
-                cursor: 'pointer',
-                display: 'flex',
-                flexDirection: 'column',
-                gap: 4,
-              }}
-            >
-              <div className="mono" style={{ fontSize: 12, fontWeight: 700, color: 'var(--ink)' }}>
-                {d.iso}
-              </div>
-              {d.markers.map((mk) => (
-                <div key={mk} style={{ fontSize: 12, color: '#047857', fontWeight: 600 }}>
-                  {mk}
-                </div>
-              ))}
-              {d.dayEvs.map((ev, i) => (
-                <div key={`${d.iso}-ev-${i}`} style={{ fontSize: 12, color: 'var(--ink)' }}>
-                  {ev.event_type ? `${ev.event_type}: ` : ''}
-                  {ev.label}
-                </div>
-              ))}
-              {d.dayMts.map((mt) => (
-                <div key={mt.id} style={{ fontSize: 12, color: '#0F766E', fontWeight: 600 }}>
-                  Meeting: {mt.title}
-                </div>
-              ))}
-            </button>
-          ));
-        })()}
-      </div>
-
-      {selectedDay && (
-        <div
-          style={{
-            marginTop: 14,
-            padding: 14,
-            borderRadius: 8,
-            border: '1px solid var(--border)',
-            background: 'var(--surface)',
-            display: 'flex',
-            flexDirection: 'column',
-            gap: 10,
-          }}
-        >
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
-            <strong className="mono" style={{ fontSize: 13 }}>
-              Selected date: {selectedDay}
-            </strong>
-            <div style={{ display: 'inline-flex', gap: 8 }}>
-              {onSelectDateForEvent && (
-                <button type="button" className="btn field-sm" onClick={() => onSelectDateForEvent(selectedDay)}>
-                  Add academic event on {selectedDay}
+              <div style={{ display: 'inline-flex', gap: 8, flexWrap: 'wrap' }}>
+                {onSelectDateForEvent && (
+                  <button
+                    type="button"
+                    className="btn field-sm"
+                    onClick={() => {
+                      const d = selectedDay;
+                      setSelectedDay(null);
+                      onSelectDateForEvent(d);
+                    }}
+                  >
+                    Add academic event on {selectedDay}
+                  </button>
+                )}
+                <button
+                  type="button"
+                  className="btn field-sm"
+                  onClick={() => {
+                    setSelectedDay(null);
+                    jumpNotifications();
+                  }}
+                >
+                  Jump to notifications
                 </button>
-              )}
-              <button type="button" className="btn field-sm" onClick={jumpNotifications}>
-                Jump to notifications
-              </button>
-              <button type="button" className="btn field-sm" onClick={() => setSelectedDay(null)}>
-                Close
-              </button>
+              </div>
             </div>
-          </div>
 
-          {dayEvents.length > 0 && (
-            <div style={{ fontSize: 12, color: '#9A3412' }}>
-              <strong>Events:</strong>{' '}
-              {dayEvents.map((e) => `${e.event_type ? `${e.event_type}: ` : ''}${e.label}`).join(' · ')}
-            </div>
-          )}
+            {dayEvents.length > 0 ? (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                <div style={{ fontSize: 12, fontWeight: 600, color: 'var(--muted)' }}>
+                  Tasks &amp; events on {selectedDay}
+                </div>
+                {dayEvents.map((e, idx) => {
+                  const titleText = `${e.event_type ? `${e.event_type}: ` : ''}${e.label}${e.no_attendance ? ' (No-att.)' : ''}`;
+                  if (e.href) {
+                    return (
+                      <Link
+                        key={`${selectedDay}-ev-${idx}`}
+                        to={e.href}
+                        onClick={() => setSelectedDay(null)}
+                        style={{
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: 'space-between',
+                          gap: 10,
+                          padding: '10px 12px',
+                          borderRadius: 10,
+                          border: '1px solid var(--border)',
+                          background: 'var(--surface-alt)',
+                          color: 'var(--ink)',
+                          textDecoration: 'none',
+                          fontSize: 13,
+                          fontWeight: 500,
+                        }}
+                      >
+                        <span style={{ minWidth: 0 }}>{titleText}</span>
+                        <span className="btn btn-primary field-sm" style={{ flexShrink: 0 }}>
+                          {e.ctaLabel ?? 'Open'}
+                        </span>
+                      </Link>
+                    );
+                  }
+                  return (
+                    <div
+                      key={`${selectedDay}-ev-${idx}`}
+                      style={{
+                        padding: '8px 12px',
+                        borderRadius: 10,
+                        border: '1px solid var(--border)',
+                        background: 'var(--surface-alt)',
+                        fontSize: 13,
+                        color: 'var(--ink)',
+                      }}
+                    >
+                      {titleText}
+                    </div>
+                  );
+                })}
+              </div>
+            ) : (
+              <div style={{ fontSize: 12.5, color: 'var(--muted)' }}>
+                No scheduled labs or academic events on {selectedDay}.
+              </div>
+            )}
 
           {dayMeetings.length > 0 && (
             <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
@@ -792,10 +783,11 @@ export function InteractiveAcademicCalendar({
           )}
 
           {msg && (
-            <div style={{ fontSize: 12, color: msg.ok ? '#0E5E52' : 'var(--bad)' }}>{msg.text}</div>
+            <div style={{ fontSize: 12, color: msg.ok ? 'var(--teal)' : 'var(--bad)' }}>{msg.text}</div>
           )}
-        </div>
-      )}
+          </div>
+        )}
+      </Modal>
     </Card>
   );
 }

@@ -283,6 +283,8 @@ export function StudentHomePage() {
         kind: 'academic_event',
         event_type: 'Lab',
         label: `${co?.code ?? 'Lab'} S${s.n}: ${s.topic}`,
+        href: `/student/lab/${s.id}`,
+        ctaLabel: 'Open lab',
       };
     });
 
