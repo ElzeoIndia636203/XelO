@@ -779,7 +779,7 @@ export function StudentClassroomPage() {
                                     style={{
                                       margin: 0,
                                       padding: 10,
-                                      background: '#F6F5F1',
+                                      background: 'var(--surface-alt)',
                                       border: '1px solid var(--border-soft)',
                                       borderRadius: 5,
                                       fontSize: 12,

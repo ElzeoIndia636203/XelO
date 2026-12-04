@@ -670,7 +670,7 @@ export function InteractiveAcademicCalendar({
                 </div>
               ))}
               {d.dayEvs.map((ev, i) => (
-                <div key={`${d.iso}-ev-${i}`} style={{ fontSize: 12, color: '#2E2D2A' }}>
+                <div key={`${d.iso}-ev-${i}`} style={{ fontSize: 12, color: 'var(--ink)' }}>
                   {ev.event_type ? `${ev.event_type}: ` : ''}
                   {ev.label}
                 </div>
@@ -728,7 +728,7 @@ export function InteractiveAcademicCalendar({
             <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
               <div style={{ fontSize: 12, fontWeight: 600 }}>Approved / scheduled meetings on {selectedDay}:</div>
               {dayMeetings.map((mt) => (
-                <div key={mt.id} style={{ padding: 8, borderRadius: 6, background: '#FFFFFF', border: '1px solid var(--border)', fontSize: 12 }}>
+                <div key={mt.id} style={{ padding: 8, borderRadius: 6, background: 'var(--surface)', border: '1px solid var(--border)', fontSize: 12 }}>
                   <div>
                     <strong>{mt.title}</strong> · {formatDateTimeIst(mt.scheduled_at)} · <span className="mono">{mt.duration_minutes} min</span>
                   </div>

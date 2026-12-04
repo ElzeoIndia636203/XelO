@@ -399,7 +399,7 @@ function LabFileDocument({
                             style={{
                               marginTop: 8,
                               padding: 10,
-                              background: '#F6F5F1',
+                              background: 'var(--surface-alt)',
                               border: '1px solid var(--border-soft)',
                               borderRadius: 4,
                               fontSize: 11,
