@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type JSX, type ReactNode } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { FeedbackGateModal } from '../../components/FeedbackGateModal';
 import { NotificationBell } from '../../../components/NotificationBell';
+import { ThemeToggle } from '../../../components/ThemeToggle';
 import { Elzeo, OfflineBanner, Wordmark } from '../../../components/ui';
 import { errorMessage } from '../../../lib/errors';
 import { enterFullscreen } from '../../../lib/fullscreen';
@@ -178,6 +179,7 @@ export function StudentShell({
           </nav>
 
           <div className="student-header-actions st-row">
+            <ThemeToggle darkHeader />
             <NotificationBell variant="dark" align="right" />
             <span className="mono student-user-label st-text-sm">
               {profile?.full_name}
