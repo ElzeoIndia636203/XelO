@@ -15,7 +15,7 @@
 - `supabase/functions/_shared/loginOtp.ts`, `supabase/functions/login-otp/index.ts`, `supabase/functions/send-whatsapp/index.ts`, `supabase/functions/send-notification-whatsapp/index.ts`: Added `whatsappReason`, conditional `cooldownSeconds` (120 only when `whatsappSent` is true, else 0), `action: 'status'` (`{ whatsappAvailable }`), and health tracking on every send.
 
 ## Frontend
-- `src/app/pages/LoginPage.tsx`: Specific user messages per `whatsappReason`, no cooldown when nothing was sent, hides WhatsApp OTP button when `whatsappAvailable === false`, and clarifies that XeIO App OTP requires an already signed-in device.
+- `src/app/pages/LoginPage.tsx`: Specific user messages per `whatsappReason`, no cooldown when nothing was sent, keeps the WhatsApp OTP button always visible (showing a fallback hint when `whatsappAvailable === false`), and clarifies that XeIO App OTP requires an already signed-in device.
 - `src/app/pages/admin/AdminConsole.tsx`: Added **WhatsApp gateway health** status card for super admins.
 
 ## Docs & Tests

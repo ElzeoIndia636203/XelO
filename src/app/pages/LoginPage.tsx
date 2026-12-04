@@ -507,32 +507,30 @@ export function LoginPage() {
             >
               {busy === 'app_otp' ? 'Sending…' : 'XeIO App OTP'}
             </button>
-            {whatsappAvailable ? (
-              <button
-                type="button"
-                className="btn btn-ghost"
-                disabled={busy !== null || waCooldownSec > 0}
-                onClick={() => void handleInAppLoginOtp('whatsapp')}
-                style={{
-                  flex: 1,
-                  height: 38,
-                  fontSize: 12.5,
-                  border: '1px solid var(--border)',
-                  background: 'var(--surface-alt)',
-                }}
-              >
-                {busy === 'whatsapp_otp'
-                  ? 'Sending…'
-                  : waCooldownSec > 0
-                    ? `WhatsApp OTP (${waCooldownSec}s)`
-                    : 'WhatsApp OTP'}
-              </button>
-            ) : null}
+            <button
+              type="button"
+              className="btn btn-ghost"
+              disabled={busy !== null || waCooldownSec > 0}
+              onClick={() => void handleInAppLoginOtp('whatsapp')}
+              style={{
+                flex: 1,
+                height: 38,
+                fontSize: 12.5,
+                border: '1px solid var(--border)',
+                background: 'var(--surface-alt)',
+              }}
+            >
+              {busy === 'whatsapp_otp'
+                ? 'Sending…'
+                : waCooldownSec > 0
+                  ? `WhatsApp OTP (${waCooldownSec}s)`
+                  : 'WhatsApp OTP'}
+            </button>
           </div>
           <div style={{ fontSize: 12, color: 'var(--muted)' }}>
             {whatsappAvailable
               ? 'XeIO App OTP works only if you are already signed in on another device.'
-              : 'WhatsApp OTP is temporarily unavailable. Please use Email OTP above (or XeIO App OTP if already signed in on another device).'}
+              : 'WhatsApp OTP may be temporarily unavailable — if it fails, use Email OTP above (or XeIO App OTP if already signed in on another device).'}
           </div>
         </form>
 
