@@ -549,7 +549,17 @@ export function Workbench({
       >
         <strong style={{ fontSize: 14, color: '#FFFFFF' }}>{title}</strong>
 
-        <div style={{ display: 'flex', gap: 4, marginLeft: 4 }}>
+        <div
+          style={{
+            display: 'flex',
+            gap: 4,
+            marginLeft: 4,
+            overflowX: 'auto',
+            minWidth: 0,
+            maxWidth: '100%',
+            paddingBottom: 2,
+          }}
+        >
           {questions.map((item, idx) => {
             const st = questionStatus(item.question.id, item.hiddenCount);
             const dotColor =
@@ -579,6 +589,8 @@ export function Workbench({
                   fontSize: 13,
                   background: selected ? '#2C2B28' : 'transparent',
                   color: selected ? '#FFFFFF' : '#A8A69E',
+                  whiteSpace: 'nowrap',
+                  flexShrink: 0,
                 }}
               >
                 <span
