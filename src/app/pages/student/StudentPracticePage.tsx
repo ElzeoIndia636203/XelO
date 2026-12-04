@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { useNavigate, useParams } from 'react-router-dom';
+import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { Banner, Card, Chip, Empty, ErrorState, Skeleton } from '../../../components/ui';
 import { Workbench, type WorkbenchQuestion } from '../../../components/Workbench';
 import { errorMessage } from '../../../lib/errors';
@@ -52,8 +52,10 @@ interface PracticeSetDetail {
 
 export function StudentPracticePage() {
   const { setId } = useParams<{ setId?: string }>();
+  const [searchParams, setSearchParams] = useSearchParams();
   const navigate = useNavigate();
   const [list, setList] = useState<PracticeSetSummary[]>([]);
+  const [detailsBySetId, setDetailsBySetId] = useState<Record<string, PracticeSetDetail>>({});
   const [detail, setDetail] = useState<PracticeSetDetail | null>(null);
   const [loading, setLoading] = useState(true);
   const [err, setErr] = useState('');
@@ -68,7 +70,18 @@ export function StudentPracticePage() {
       } else {
         setDetail(null);
         const rows = await rpc<PracticeSetSummary[]>('student_list_practice_sets');
-        setList(rows ?? []);
+        const safeRows = rows ?? [];
+        setList(safeRows);
+        const details = await Promise.all(
+          safeRows.map((s) =>
+            rpc<PracticeSetDetail>('student_get_practice_set', { p_set_id: s.id }).catch(() => null),
+          ),
+        );
+        const byId: Record<string, PracticeSetDetail> = {};
+        for (const d of details) {
+          if (d) byId[d.id] = d;
+        }
+        setDetailsBySetId(byId);
       }
     } catch (e) {
       setErr(errorMessage(e));
@@ -162,6 +175,10 @@ export function StudentPracticePage() {
         </StudentShell>
       );
     }
+    const rawQ = Number(searchParams.get('q') ?? '0');
+    const activeIdx =
+      Number.isInteger(rawQ) && rawQ >= 0 && rawQ < workbenchQuestions.length ? rawQ : 0;
+
     return (
       <StudentShell activeTab="practice">
         <Workbench
@@ -171,6 +188,8 @@ export function StudentPracticePage() {
           title={`Practice · ${detail.course_code} · ${detail.title}`}
           allowedLangs={detail.allowed_langs}
           questions={workbenchQuestions}
+          activeIdx={activeIdx}
+          onActiveIdxChange={(idx) => setSearchParams({ q: String(idx) }, { replace: true })}
           initialDrafts={initialDrafts}
           initialSubmissions={emptySubmissions}
           sessionEndsLabel={`Solved ${detail.solved_count}/${detail.questions.length} · Ungraded`}
@@ -242,6 +261,89 @@ export function StudentPracticePage() {
                 </div>
               </Card>
             ))}
+
+            {(() => {
+              const pathNodes = list.flatMap((s) => {
+                const det = detailsBySetId[s.id];
+                return (det?.questions ?? []).map((q, qIdx) => {
+                  const ans = det?.answers?.[q.id];
+                  const solved = Boolean(ans?.solved);
+                  const started = !solved && Boolean(ans?.code?.trim());
+                  return {
+                    key: `${s.id}:${q.id}`,
+                    setId: s.id,
+                    setTitle: s.title,
+                    courseCode: s.course_code,
+                    qIdx,
+                    title: q.title,
+                    difficulty: q.difficulty,
+                    coCode: q.co_code || s.co_code || 'CO1',
+                    solved,
+                    started,
+                  };
+                });
+              });
+              if (pathNodes.length === 0) return null;
+              const solvedTotal = pathNodes.filter((n) => n.solved).length;
+              return (
+                <Card
+                  title="Learning path"
+                  actions={
+                    <Chip tone={solvedTotal === pathNodes.length ? 'good' : 'neutral'}>
+                      {solvedTotal}/{pathNodes.length} solved
+                    </Chip>
+                  }
+                >
+                  <div className="lp-track">
+                    {pathNodes.map((node, idx) => {
+                      const prev = idx > 0 ? pathNodes[idx - 1] : null;
+                      const prevSolved = Boolean(prev?.solved);
+                      const connectorClass =
+                        prevSolved && node.solved ? 'is-connected' : prevSolved ? 'is-active' : '';
+                      return (
+                        <div key={node.key} className="lp-step">
+                          {idx > 0 ? (
+                            <div className={`lp-connector ${connectorClass}`} aria-hidden="true" />
+                          ) : null}
+                          <button
+                            type="button"
+                            className={`lp-tile ${idx % 2 === 0 ? 'lp-tile--left' : 'lp-tile--right'} ${node.solved ? 'is-solved' : node.started ? 'is-started' : ''}`}
+                            style={{ animationDelay: `${(idx % 4) * 0.55}s`, textAlign: 'left', cursor: 'pointer' }}
+                            onClick={() => {
+                              void enterFullscreen();
+                              navigate(`/student/practice/${node.setId}?q=${node.qIdx}`);
+                            }}
+                          >
+                            <div style={{ display: 'flex', alignItems: 'center', gap: 12, minWidth: 0 }}>
+                              <span className="lp-node mono">
+                                {node.solved ? '✓' : idx + 1}
+                              </span>
+                              <div style={{ minWidth: 0 }}>
+                                <div style={{ fontWeight: 600, fontSize: 13.5 }}>{node.title}</div>
+                                <div style={{ fontSize: 12, color: 'var(--muted)' }}>
+                                  {node.courseCode} · {node.setTitle} · {node.difficulty} · {node.coCode}
+                                </div>
+                              </div>
+                            </div>
+                            <span
+                              className="mono"
+                              style={{
+                                fontSize: 12,
+                                fontWeight: 600,
+                                flexShrink: 0,
+                                color: node.solved ? '#137333' : node.started ? '#9A3412' : 'var(--ink)',
+                              }}
+                            >
+                              {node.solved ? 'Solved' : node.started ? 'In progress' : 'Solve →'}
+                            </span>
+                          </button>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </Card>
+              );
+            })()}
           </div>
         )}
       </div>
