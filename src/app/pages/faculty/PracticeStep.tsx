@@ -84,9 +84,7 @@ export function PracticeStep({
   const [title, setTitle] = useState('');
   const [topic, setTopic] = useState('');
   const [coCode, setCoCode] = useState(outcomes[0]?.code ?? 'CO1');
-  const [langs, setLangs] = useState<string[]>(
-    course.allowed_langs.length > 0 ? [...course.allowed_langs] : ['c', 'python'],
-  );
+  const [langs, setLangs] = useState<string[]>([]);
   const [published, setPublished] = useState(false);
   const [draftQs, setDraftQs] = useState<PracticeQuestion[]>([]);
   const [busySave, setBusySave] = useState(false);
@@ -135,7 +133,7 @@ export function PracticeStep({
     setTitle('');
     setTopic('');
     setCoCode(outcomes[0]?.code ?? 'CO1');
-    setLangs(course.allowed_langs.length > 0 ? [...course.allowed_langs] : ['c', 'python']);
+    setLangs([]);
     setPublished(false);
     setDraftQs([]);
   }
@@ -154,6 +152,10 @@ export function PracticeStep({
     const cleanTopic = (topic || title).trim();
     if (!cleanTopic) {
       onNotify('Enter a title or topic first so Assist knows what to draft.', false);
+      return;
+    }
+    if (langs.length === 0) {
+      onNotify('Select at least one allowed language first.', false);
       return;
     }
     setBusyAi(true);
@@ -312,6 +314,10 @@ export function PracticeStep({
   async function validateDraftQuestion(qId: string) {
     const q = draftQs.find((x) => x.id === qId);
     if (!q) return;
+    if (langs.length === 0) {
+      onNotify('Select at least one allowed language first.', false);
+      return;
+    }
     if (!q.title.trim() || !q.statement.trim() || (q.visible_tests.length === 0 && q.hidden_tests.length === 0)) {
       onNotify('Question needs title, statement, and at least 1 test case to validate.', false);
       return;
@@ -374,6 +380,10 @@ export function PracticeStep({
     e.preventDefault();
     if (!title.trim()) {
       onNotify('Practice set title is required.', false);
+      return;
+    }
+    if (langs.length === 0) {
+      onNotify('Select at least one allowed language.', false);
       return;
     }
     if (draftQs.length === 0) {
