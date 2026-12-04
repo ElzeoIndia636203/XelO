@@ -1118,9 +1118,11 @@ th {
   }
 }
 
+.st-main-area.student-main-immersive,
 .student-main-immersive {
-  padding: 12px;
+  padding: 0;
   max-width: none;
+  width: 100%;
 }
 
 /* ── Skeleton, ErrorState & OfflineBanner (no shimmer per product rule) ── */
@@ -1335,8 +1337,9 @@ th {
     padding: 14px 10px calc(64px + env(safe-area-inset-bottom));
   }
 
+  .st-main-area.student-main-immersive,
   .student-main-immersive {
-    padding: 8px;
+    padding: 0;
   }
 
   .student-footer {
