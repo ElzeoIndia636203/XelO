@@ -176,7 +176,7 @@ export function AlertsAndOtpModal({
         {/* 1. Built-in XeIO Authenticator (Incoming requests from other devices) */}
         <section style={{ display: 'flex', flexDirection: 'column', gap: 8, padding: 12, border: '1px solid var(--border)', borderRadius: 6 }}>
           <div>
-            <div style={{ fontSize: 13.5, fontWeight: 700, color: '#141413' }}>XeIO Built-in Authenticator</div>
+            <div style={{ fontSize: 13.5, fontWeight: 700, color: 'var(--ink)' }}>XeIO Built-in Authenticator</div>
             <div style={{ fontSize: 12, color: 'var(--muted)' }}>
               When you sign in on another PC using <strong>XeIO App OTP</strong>, your 6-digit code and 1-tap Approve prompt appear here and in the Bell.
             </div>
@@ -246,7 +246,7 @@ export function AlertsAndOtpModal({
         {/* 2. XeIO Device Push Notifications */}
         <section style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, flexWrap: 'wrap', padding: 12, border: '1px solid var(--border)', borderRadius: 6 }}>
           <div>
-            <div style={{ fontSize: 13.5, fontWeight: 700, color: '#141413' }}>XeIO Critical Push Notifications</div>
+            <div style={{ fontSize: 13.5, fontWeight: 700, color: 'var(--ink)' }}>XeIO Critical Push Notifications</div>
             <div style={{ fontSize: 12, color: 'var(--muted)' }}>
               Receive instant exam, attendance, and OTP alerts on this device.
             </div>
@@ -265,7 +265,7 @@ export function AlertsAndOtpModal({
         {/* 3. WhatsApp Notifications */}
         <form onSubmit={(e) => void saveContactPrefs(e)} style={{ display: 'flex', flexDirection: 'column', gap: 10, padding: 12, border: '1px solid var(--border)', borderRadius: 6 }}>
           <div>
-            <div style={{ fontSize: 13.5, fontWeight: 700, color: '#141413' }}>WhatsApp Critical Alerts &amp; OTP</div>
+            <div style={{ fontSize: 13.5, fontWeight: 700, color: 'var(--ink)' }}>WhatsApp Critical Alerts &amp; OTP</div>
             <div style={{ fontSize: 12, color: 'var(--muted)' }}>
               Get critical exam schedules, join codes, and OTPs on WhatsApp.
             </div>
@@ -280,7 +280,7 @@ export function AlertsAndOtpModal({
               placeholder="+919876543210"
             />
           </label>
-          <label style={{ display: 'inline-flex', alignItems: 'center', gap: 8, fontSize: 13, fontWeight: 700, color: '#141413' }}>
+          <label style={{ display: 'inline-flex', alignItems: 'center', gap: 8, fontSize: 13, fontWeight: 700, color: 'var(--ink)' }}>
             <input
               type="checkbox"
               checked={whatsappOptIn}

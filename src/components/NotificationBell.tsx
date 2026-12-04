@@ -264,9 +264,9 @@ export function NotificationBell({
                   minHeight: 28,
                   padding: '0 8px',
                   borderRadius: 4,
-                  border: '1px solid #D6D3C9',
-                  background: '#FBFAF7',
-                  color: '#0E5E52',
+                  border: '1px solid var(--border)',
+                  background: 'var(--surface-alt)',
+                  color: 'var(--teal)',
                   fontSize: 11.5,
                   fontWeight: 600,
                   cursor: 'pointer',
@@ -282,9 +282,9 @@ export function NotificationBell({
                   minHeight: 28,
                   padding: '0 8px',
                   borderRadius: 4,
-                  border: '1px solid #D6D3C9',
-                  background: '#FBFAF7',
-                  color: unreadCount === 0 ? '#8F8D85' : '#141413',
+                  border: '1px solid var(--border)',
+                  background: 'var(--surface-alt)',
+                  color: unreadCount === 0 ? 'var(--muted)' : 'var(--ink)',
                   fontSize: 11.5,
                   cursor: unreadCount === 0 ? 'default' : 'pointer',
                 }}
@@ -299,9 +299,9 @@ export function NotificationBell({
                   minHeight: 28,
                   padding: '0 8px',
                   borderRadius: 4,
-                  border: '1px solid #D6D3C9',
-                  background: '#FBFAF7',
-                  color: notifications.length === 0 ? '#8F8D85' : '#991B1B',
+                  border: '1px solid var(--border)',
+                  background: 'var(--surface-alt)',
+                  color: notifications.length === 0 ? 'var(--muted)' : 'var(--danger)',
                   fontSize: 11.5,
                   cursor: notifications.length === 0 ? 'default' : 'pointer',
                 }}
@@ -312,8 +312,8 @@ export function NotificationBell({
           </div>
 
           {pendingOtps.length > 0 ? (
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 6, padding: 8, borderRadius: 6, border: '1px solid #0E5E52', background: '#E6F0EC' }}>
-              <div style={{ fontSize: 11.5, fontWeight: 700, color: '#0E5E52' }}>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 6, padding: 8, borderRadius: 6, border: '1px solid var(--teal)', background: 'var(--teal-tint)' }}>
+              <div style={{ fontSize: 11.5, fontWeight: 700, color: 'var(--teal)' }}>
                 XeIO Authenticator Request
               </div>
               {pendingOtps.map((otp) => (
@@ -324,7 +324,7 @@ export function NotificationBell({
                         {otp.display_code}
                       </div>
                     ) : null}
-                    <div style={{ fontSize: 11, color: '#55544F' }}>
+                    <div style={{ fontSize: 11, color: 'var(--muted)' }}>
                       {otp.context_label || otp.purpose} · #{otp.id.slice(0, 8)} · {formatTimeIst(otp.created_at)}
                     </div>
                   </div>
@@ -397,8 +397,8 @@ export function NotificationBell({
                     gap: 6,
                     padding: 8,
                     borderRadius: 5,
-                    border: '1px solid #EFEDE6',
-                    background: n.read_at ? '#FFFFFF' : '#FFF4EC',
+                    border: '1px solid var(--border-soft)',
+                    background: n.read_at ? 'var(--surface)' : 'var(--assist-tint)',
                   }}
                 >
                   <button
@@ -410,14 +410,14 @@ export function NotificationBell({
                       background: 'transparent',
                       border: 0,
                       padding: 0,
-                      color: '#141413',
+                      color: 'var(--ink)',
                       fontSize: 12,
                       cursor: hasDest ? 'pointer' : 'default',
                     }}
                   >
-                    <div style={{ fontWeight: 600, color: '#141413' }}>{n.title}</div>
-                    {n.body ? <div style={{ marginTop: 2, color: '#3D3C38' }}>{n.body}</div> : null}
-                    <div className="mono" style={{ marginTop: 4, fontSize: 10, color: '#6B6A63' }}>
+                    <div style={{ fontWeight: 600, color: 'var(--ink)' }}>{n.title}</div>
+                    {n.body ? <div style={{ marginTop: 2, color: 'var(--muted)' }}>{n.body}</div> : null}
+                    <div className="mono" style={{ marginTop: 4, fontSize: 10, color: 'var(--muted)' }}>
                       {formatTimeIst(n.created_at)}
                     </div>
                   </button>

@@ -525,7 +525,7 @@ export function FeedbackLoopTab({ departmentId }: { departmentId: string | null 
                       }
                       const avg = cnt > 0 ? (sum / cnt).toFixed(2) : '—';
                       return (
-                        <div key={cat} style={{ padding: 10, border: '1px solid var(--border)', borderRadius: 6, background: '#FFFFFF' }}>
+                        <div key={cat} style={{ padding: 10, border: '1px solid var(--border)', borderRadius: 6, background: 'var(--surface)' }}>
                           <div style={{ fontSize: 11, color: 'var(--muted)', textTransform: 'uppercase' }}>{cat.replace('_', ' ')}</div>
                           <div className="mono" style={{ fontSize: '1.05rem', fontWeight: 700, marginTop: 2 }}>{avg} / 5.00</div>
                         </div>

@@ -874,8 +874,8 @@ export function Workbench({
                     padding: 10,
                     borderRadius: 5,
                     border: '1px solid #C2410C',
-                    background: '#FFF1E8',
-                    color: '#7A3410',
+                    background: 'var(--assist-tint, #FFF1E8)',
+                    color: 'var(--ink, #7A3410)',
                     fontSize: 12,
                   }}
                 >
@@ -888,7 +888,7 @@ export function Workbench({
                 {activeQ.statement}
               </p>
 
-              <div style={{ fontSize: 12, lineHeight: 1.6, color: '#3D3C38' }}>
+              <div style={{ fontSize: 12, lineHeight: 1.6, color: 'var(--muted, #3D3C38)' }}>
                 {activeQ.input_spec ? (
                   <div>
                     <strong>Input:</strong> {activeQ.input_spec}

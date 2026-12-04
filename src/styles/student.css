@@ -459,6 +459,34 @@
   border-color: rgba(255, 69, 58, 0.35);
 }
 
+:root.app-theme-dark .banner,
+.student-theme-dark .banner {
+  background: var(--surface);
+  color: var(--ink);
+  border-color: var(--border);
+}
+
+:root.app-theme-dark .banner-ok,
+.student-theme-dark .banner-ok {
+  background: var(--teal-tint);
+  color: #6EE7B7;
+  border-color: rgba(48, 209, 88, 0.35);
+}
+
+:root.app-theme-dark .banner-err,
+.student-theme-dark .banner-err {
+  background: var(--danger-tint);
+  color: #FCA5A5;
+  border-color: rgba(255, 69, 58, 0.35);
+}
+
+:root.app-theme-dark .banner-info,
+.student-theme-dark .banner-info {
+  background: rgba(10, 132, 255, 0.14);
+  color: #93C5FD;
+  border-color: rgba(10, 132, 255, 0.32);
+}
+
 /* Apple Calendar Dark Mode */
 :root.app-theme-dark .calendar-empty-cell,
 .student-theme-dark .calendar-empty-cell {
