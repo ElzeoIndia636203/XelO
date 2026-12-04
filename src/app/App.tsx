@@ -91,6 +91,11 @@ const StudentInstantTest = lazyRetry(() =>
     default: m.StudentInstantTestPage,
   })),
 );
+const StudentPractice = lazyRetry(() =>
+  import('./pages/student/StudentPracticePage').then((m) => ({
+    default: m.StudentPracticePage,
+  })),
+);
 const FacultyStudentLabFile = lazyRetry(() =>
   import('./pages/student/StudentLabFilePage').then((m) => ({
     default: m.FacultyStudentLabFilePage,
@@ -351,6 +356,26 @@ const router = createBrowserRouter(
         <RequireRole allow={['student']}>
           <LazyWrap>
             <StudentHome />
+          </LazyWrap>
+        </RequireRole>
+      ),
+    },
+    {
+      path: '/student/practice',
+      element: (
+        <RequireRole allow={['student']}>
+          <LazyWrap>
+            <StudentPractice />
+          </LazyWrap>
+        </RequireRole>
+      ),
+    },
+    {
+      path: '/student/practice/:setId',
+      element: (
+        <RequireRole allow={['student']}>
+          <LazyWrap>
+            <StudentPractice />
           </LazyWrap>
         </RequireRole>
       ),

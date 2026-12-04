@@ -9,7 +9,7 @@ import { safeGetItem, safeSetItem } from '../../../lib/safeStorage';
 import { useSession } from '../../../lib/session';
 import { STUDENT_ASSESSMENT_ONLY } from '../../../lib/studentMode';
 
-export type StudentTabId = 'home' | 'classroom' | 'lab' | 'file' | 'endsem';
+export type StudentTabId = 'home' | 'classroom' | 'lab' | 'practice' | 'file' | 'endsem';
 export type StudentThemeMode = 'light' | 'dark' | 'system';
 
 const THEME_STORAGE_KEY = 'xeio_student_theme';
@@ -34,6 +34,11 @@ const NAV_ICONS: Record<StudentTabId, JSX.Element> = {
   lab: (
     <svg viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
       <path d="M7 2v7L3.5 15A1.5 1.5 0 005 17h10a1.5 1.5 0 001.5-2L13 9V2H7zm2 0h2v6.17l3.17 5.83H5.83L9 8.17V2z" />
+    </svg>
+  ),
+  practice: (
+    <svg viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
+      <path d="M6.7 5.3a1 1 0 010 1.4L3.4 10l3.3 3.3a1 1 0 11-1.4 1.4l-4-4a1 1 0 010-1.4l4-4a1 1 0 011.4 0zm6.6 0a1 1 0 011.4 0l4 4a1 1 0 010 1.4l-4 4a1 1 0 01-1.4-1.4L16.6 10l-3.3-3.3a1 1 0 010-1.4z" />
     </svg>
   ),
   file: (
@@ -87,6 +92,7 @@ export function StudentShell({
 
   const hideChrome =
     /^\/student\/lab(\/|$)/.test(location.pathname) ||
+    /^\/student\/practice\/.+/.test(location.pathname) ||
     /^\/student\/endsem\/exam(\/|$)/.test(location.pathname) ||
     /^\/student\/instant-test(\/|$)/.test(location.pathname);
 
@@ -119,6 +125,7 @@ export function StudentShell({
           to: todaySessionId ? `/student/lab/${todaySessionId}` : '/student/lab',
           visible: hasTodayLab || activeTab === 'lab',
         },
+        { id: 'practice', label: 'Practice', to: '/student/practice', visible: true },
         { id: 'file', label: 'Lab file', to: '/student/lab-file', visible: true },
         { id: 'endsem', label: 'End-sem', to: '/student/endsem', visible: hasScheduledExam || activeTab === 'endsem' },
       ];

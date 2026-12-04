@@ -33,6 +33,7 @@ import { LabQuestionsStep } from './LabQuestionsStep';
 import { ReportsStep } from './ReportsStep';
 import { AssessmentsStep } from './AssessmentsStep';
 import { InstantTestStep } from './InstantTestStep';
+import { PracticeStep } from './PracticeStep';
 import { SessionPlanStep } from './SessionPlanStep';
 import { SessionsStep } from './SessionsStep';
 import { TestBanksStep } from './TestBanksStep';
@@ -46,6 +47,7 @@ const VALID_STEPS: readonly FacultyStepId[] = [
   'sessions',
   'classroom',
   'instant',
+  'practice',
   'assessments',
   'reports',
 ];
@@ -396,6 +398,16 @@ export function FacultyWorkspace() {
           batches={data.batches}
           enrollments={data.enrollments}
           studentProfiles={data.studentProfiles}
+          onNotify={(text, ok) => setNotice({ text, ok })}
+        />
+      ) : null}
+
+      {activeStep === 'practice' ? (
+        <PracticeStep
+          course={data.course}
+          outcomes={data.outcomes}
+          courseQuestions={data.questions}
+          testCases={data.testCases}
           onNotify={(text, ok) => setNotice({ text, ok })}
         />
       ) : null}

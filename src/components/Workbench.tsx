@@ -115,7 +115,7 @@ export function Workbench({
   autoSubmitTrigger = 0,
 }: {
   mode: 'lab' | 'preview';
-  runContext?: 'lab' | 'exam' | 'instant';
+  runContext?: 'lab' | 'exam' | 'instant' | 'practice';
   paperId?: string;
   title: string;
   allowedLangs: readonly string[];

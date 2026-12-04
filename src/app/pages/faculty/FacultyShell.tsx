@@ -59,6 +59,11 @@ const STEP_META: Record<FacultyStepId, { kicker: string; title: string; lead: st
     title: 'Instant coding test',
     lead: 'Create a quick coding assessment with topic, marks, CO mapping, visible/hidden tests, and a student join code.',
   },
+  practice: {
+    kicker: 'Practice sets',
+    title: 'Practice',
+    lead: 'Unproctored, ungraded coding practice sets for students. Draft with Assist, add manually, or reuse course questions.',
+  },
   assessments: {
     kicker: 'Step 8 · Run',
     title: 'Assessments',
@@ -189,8 +194,17 @@ export function FacultyShell({
       meta: 'code',
     },
     {
-      id: 'assessments',
+      id: 'practice',
       num: 9,
+      label: 'Practice',
+      phase: 'Run',
+      done: false,
+      locked: false,
+      meta: 'ungraded',
+    },
+    {
+      id: 'assessments',
+      num: 10,
       label: 'Assessments',
       phase: 'Run',
       done: false,
@@ -199,7 +213,7 @@ export function FacultyShell({
     },
     {
       id: 'reports',
-      num: 10,
+      num: 11,
       label: 'Reports',
       phase: 'Complete',
       done: false,

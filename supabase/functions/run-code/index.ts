@@ -17,7 +17,7 @@ const BodySchema = z.object({
   lang: z.enum(['c', 'cpp', 'java', 'python', 'rust', 'go']),
   code: z.string().min(1).max(50_000),
   mode: z.enum(['run', 'submit']),
-  context: z.enum(['lab', 'exam', 'instant']),
+  context: z.enum(['lab', 'exam', 'instant', 'practice']),
   paper_id: z.string().uuid().nullable().optional(),
 });
 
@@ -206,6 +206,109 @@ Deno.serve(withHandler(async (req: Request, { origin }) => {
           visible_marks_earned: scored.visibleMarksEarned,
           hidden_marks_earned: scored.hiddenMarksEarned,
           marks_awarded: scored.marksAwarded,
+        },
+      });
+      if (recErr) {
+        return json({ error: 'submission_failed' }, 500, origin);
+      }
+    }
+
+    return json(result, 200, origin);
+  }
+
+  if (zodRes.data.context === 'practice') {
+    const setId = zodRes.data.paper_id;
+    if (!setId) {
+      return json({ error: 'invalid_input' }, 400, origin);
+    }
+
+    const { data: pSet } = await admin
+      .from('practice_sets')
+      .select('id, course_id, published, allowed_langs, questions')
+      .eq('id', setId)
+      .maybeSingle<{
+        id: string;
+        course_id: string;
+        published: boolean;
+        allowed_langs: string[];
+        questions: Array<{
+          id: string;
+          visible_tests?: Array<{ input: string; expected: string }>;
+          hidden_tests?: Array<{ input: string; expected: string }>;
+        }>;
+      }>();
+
+    if (!pSet || !pSet.published) {
+      return json({ error: 'not_found' }, 404, origin);
+    }
+
+    const { data: enrolled } = await admin
+      .from('enrollments')
+      .select('id')
+      .eq('course_id', pSet.course_id)
+      .eq('student_id', authData.user.id)
+      .maybeSingle();
+
+    if (!enrolled) {
+      return json({ error: 'forbidden' }, 403, origin);
+    }
+
+    if (!(pSet.allowed_langs ?? []).includes(zodRes.data.lang)) {
+      return json({ error: 'lang_not_allowed' }, 400, origin);
+    }
+
+    const q = (pSet.questions ?? []).find((x) => x.id === zodRes.data.question_id);
+    if (!q) {
+      return json({ error: 'not_found' }, 404, origin);
+    }
+
+    let cfg;
+    try {
+      cfg = resolveLanguageIds();
+    } catch {
+      return json({ error: 'judge_unavailable' }, 503, origin);
+    }
+
+    const visSpecs: TestCaseSpec[] = (q.visible_tests ?? []).map((t, i) => ({
+      ord: i + 1,
+      input: t.input,
+      expected: t.expected,
+    }));
+    const hidSpecs: TestCaseSpec[] = (q.hidden_tests ?? []).map((t, i) => ({
+      ord: i + 1,
+      input: t.input,
+      expected: t.expected,
+    }));
+
+    let visibleOutcomes: ExecutedTestOutcome[];
+    let hiddenOutcomes: ExecutedTestOutcome[] = [];
+    try {
+      visibleOutcomes = await runCasesWithConcurrency(cfg, zodRes.data.lang, zodRes.data.code, visSpecs, 3);
+      if (zodRes.data.mode === 'submit') {
+        hiddenOutcomes = await runCasesWithConcurrency(cfg, zodRes.data.lang, zodRes.data.code, hidSpecs, 3);
+      }
+    } catch {
+      return json({ error: 'judge_unavailable' }, 503, origin);
+    }
+
+    const result = toResult(zodRes.data.mode, visibleOutcomes, hiddenOutcomes, hidSpecs.length);
+
+    if (zodRes.data.mode === 'submit') {
+      const visPassed = visibleOutcomes.filter((o) => o.passed).length;
+      const hidPassed = hiddenOutcomes.filter((o) => o.passed).length;
+      const solved = hidSpecs.length > 0 ? hidPassed >= hidSpecs.length : visPassed >= visSpecs.length;
+      const { error: recErr } = await admin.rpc('record_practice_submission', {
+        p_set_id: pSet.id,
+        p_student_id: authData.user.id,
+        p_question_id: q.id,
+        p_patch: {
+          lang: zodRes.data.lang,
+          code: zodRes.data.code,
+          visible_passed: visPassed,
+          visible_total: visSpecs.length,
+          hidden_passed: hidPassed,
+          hidden_total: hidSpecs.length,
+          solved,
         },
       });
       if (recErr) {

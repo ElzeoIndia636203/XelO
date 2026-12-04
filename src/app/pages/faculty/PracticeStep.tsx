@@ -1,0 +1,622 @@
+import { useCallback, useEffect, useState, type FormEvent } from 'react';
+import { Banner, Card, Chip, Empty, Modal } from '../../../components/ui';
+import { errorMessage } from '../../../lib/errors';
+import { formatDateTimeIst } from '../../../lib/format';
+import { fn, rpc, supabase } from '../../../lib/supabase';
+import type { Course, CourseOutcome, QuestionRow, TestCaseRow } from '../../../lib/types';
+
+interface PracticeTestCase {
+  input: string;
+  expected: string;
+}
+
+interface PracticeQuestion {
+  id: string;
+  title: string;
+  statement: string;
+  input_spec?: string;
+  output_spec?: string;
+  constraints?: string;
+  sample_input?: string;
+  sample_output?: string;
+  difficulty: 'easy' | 'medium' | 'hard';
+  co_code: string;
+  visible_tests: PracticeTestCase[];
+  hidden_tests: PracticeTestCase[];
+}
+
+interface PracticeSetRow {
+  id: string;
+  course_id: string;
+  title: string;
+  topic: string;
+  co_code: string;
+  allowed_langs: string[];
+  published: boolean;
+  questions: PracticeQuestion[];
+  created_at: string;
+  updated_at: string;
+}
+
+interface PracticeProgressRow {
+  student_id: string;
+  full_name: string;
+  roll_no: string;
+  solved_count: number;
+  updated_at: string | null;
+}
+
+const ALL_LANGS = [
+  { id: 'c', label: 'C' },
+  { id: 'cpp', label: 'C++' },
+  { id: 'java', label: 'Java' },
+  { id: 'python', label: 'Python' },
+  { id: 'rust', label: 'Rust' },
+  { id: 'go', label: 'Go' },
+];
+
+export function PracticeStep({
+  course,
+  outcomes,
+  courseQuestions,
+  testCases,
+  onNotify,
+}: {
+  course: Course;
+  outcomes: readonly CourseOutcome[];
+  courseQuestions: readonly QuestionRow[];
+  testCases: readonly TestCaseRow[];
+  onNotify: (msg: string, ok: boolean) => void;
+}) {
+  const [sets, setSets] = useState<PracticeSetRow[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [title, setTitle] = useState('');
+  const [topic, setTopic] = useState('');
+  const [coCode, setCoCode] = useState(outcomes[0]?.code ?? 'CO1');
+  const [langs, setLangs] = useState<string[]>(
+    course.allowed_langs.length > 0 ? [...course.allowed_langs] : ['c', 'python'],
+  );
+  const [published, setPublished] = useState(true);
+  const [draftQs, setDraftQs] = useState<PracticeQuestion[]>([]);
+  const [busySave, setBusySave] = useState(false);
+  const [busyAi, setBusyAi] = useState(false);
+
+  // Manual question form
+  const [qTitle, setQTitle] = useState('');
+  const [qStmt, setQStmt] = useState('');
+  const [qDiff, setQDiff] = useState<'easy' | 'medium' | 'hard'>('easy');
+  const [qVisIn, setQVisIn] = useState('');
+  const [qVisOut, setQVisOut] = useState('');
+  const [qHidIn, setQHidIn] = useState('');
+  const [qHidOut, setQHidOut] = useState('');
+
+  // Reuse modal & Progress modal
+  const [reuseOpen, setReuseOpen] = useState(false);
+  const [progressSet, setProgressSet] = useState<PracticeSetRow | null>(null);
+  const [progressRows, setProgressRows] = useState<PracticeProgressRow[]>([]);
+
+  const loadSets = useCallback(async () => {
+    setLoading(true);
+    const { data, error } = await supabase
+      .from('practice_sets')
+      .select('*')
+      .eq('course_id', course.id)
+      .order('created_at', { ascending: false });
+    if (error) {
+      onNotify(errorMessage(error), false);
+    } else {
+      setSets((data ?? []) as PracticeSetRow[]);
+    }
+    setLoading(false);
+  }, [course.id, onNotify]);
+
+  useEffect(() => {
+    const t = window.setTimeout(() => {
+      void loadSets();
+    }, 0);
+    return () => window.clearTimeout(t);
+  }, [loadSets]);
+
+  function resetForm() {
+    setEditingId(null);
+    setTitle('');
+    setTopic('');
+    setCoCode(outcomes[0]?.code ?? 'CO1');
+    setLangs(course.allowed_langs.length > 0 ? [...course.allowed_langs] : ['c', 'python']);
+    setPublished(true);
+    setDraftQs([]);
+  }
+
+  function loadForEdit(s: PracticeSetRow) {
+    setEditingId(s.id);
+    setTitle(s.title);
+    setTopic(s.topic);
+    setCoCode(s.co_code || outcomes[0]?.code || 'CO1');
+    setLangs(s.allowed_langs.length > 0 ? [...s.allowed_langs] : ['c']);
+    setPublished(s.published);
+    setDraftQs([...(s.questions ?? [])]);
+  }
+
+  async function handleDraftWithAssist() {
+    const cleanTopic = (topic || title).trim();
+    if (!cleanTopic) {
+      onNotify('Enter a title or topic first so Assist knows what to draft.', false);
+      return;
+    }
+    setBusyAi(true);
+    try {
+      const res = await fn<{
+        questions: Array<{
+          title: string;
+          statement: string;
+          input_spec?: string;
+          output_spec?: string;
+          constraints?: string;
+          sample_input?: string;
+          sample_output?: string;
+          difficulty?: 'easy' | 'medium' | 'hard';
+          visible_tests: PracticeTestCase[];
+          hidden_tests: PracticeTestCase[];
+        }>;
+      }>('ai-generate', {
+        kind: 'instant_test_bucket',
+        course_id: course.id,
+        topic: cleanTopic,
+        slot: 1,
+        bucket_size: 3,
+        difficulty: 'medium',
+        co_code: coCode,
+        visible_count: 2,
+        hidden_count: 3,
+        allowed_langs: langs,
+        avoid_titles: draftQs.map((q) => q.title),
+      });
+      const added: PracticeQuestion[] = (res.questions ?? []).map((q, idx) => ({
+        id: `pq_${Date.now()}_${idx}`,
+        title: q.title,
+        statement: q.statement,
+        input_spec: q.input_spec ?? '',
+        output_spec: q.output_spec ?? '',
+        constraints: q.constraints ?? '',
+        sample_input: q.sample_input ?? '',
+        sample_output: q.sample_output ?? '',
+        difficulty: q.difficulty ?? 'medium',
+        co_code: coCode,
+        visible_tests: q.visible_tests ?? [],
+        hidden_tests: q.hidden_tests ?? [],
+      }));
+      setDraftQs((prev) => [...prev, ...added]);
+      onNotify(`Assist drafted ${added.length} practice questions.`, true);
+    } catch (err) {
+      onNotify(errorMessage(err), false);
+    } finally {
+      setBusyAi(false);
+    }
+  }
+
+  function handleAddManualQuestion() {
+    if (!qTitle.trim() || !qStmt.trim()) {
+      onNotify('Enter question title and problem statement.', false);
+      return;
+    }
+    const vis = qVisOut.trim() ? [{ input: qVisIn, expected: qVisOut }] : [];
+    const hid = qHidOut.trim() ? [{ input: qHidIn, expected: qHidOut }] : [];
+    if (vis.length === 0 && hid.length === 0) {
+      onNotify('Add at least one visible or hidden test case.', false);
+      return;
+    }
+    setDraftQs((prev) => [
+      ...prev,
+      {
+        id: `pq_${Date.now()}`,
+        title: qTitle.trim(),
+        statement: qStmt.trim(),
+        difficulty: qDiff,
+        co_code: coCode,
+        visible_tests: vis,
+        hidden_tests: hid,
+      },
+    ]);
+    setQTitle('');
+    setQStmt('');
+    setQVisIn('');
+    setQVisOut('');
+    setQHidIn('');
+    setQHidOut('');
+  }
+
+  function handleReuseCourseQuestion(q: QuestionRow) {
+    const qCases = testCases.filter((tc) => tc.question_id === q.id);
+    const vis = qCases.filter((tc) => !tc.hidden).map((tc) => ({ input: tc.input, expected: tc.expected }));
+    const hid = qCases.filter((tc) => tc.hidden).map((tc) => ({ input: tc.input, expected: tc.expected }));
+    setDraftQs((prev) => [
+      ...prev,
+      {
+        id: `pq_reuse_${q.id.slice(0, 8)}_${Date.now()}`,
+        title: q.title,
+        statement: q.statement,
+        input_spec: q.input_spec,
+        output_spec: q.output_spec,
+        constraints: q.constraints,
+        difficulty: q.difficulty,
+        co_code: q.co_code || coCode,
+        visible_tests: vis,
+        hidden_tests: hid,
+      },
+    ]);
+    onNotify(`Added "${q.title}" to practice set.`, true);
+  }
+
+  async function handleSaveSet(e: FormEvent) {
+    e.preventDefault();
+    if (!title.trim()) {
+      onNotify('Practice set title is required.', false);
+      return;
+    }
+    if (draftQs.length === 0) {
+      onNotify('Add at least 1 question before saving.', false);
+      return;
+    }
+    setBusySave(true);
+    try {
+      await rpc('faculty_upsert_practice_set', {
+        p_course_id: course.id,
+        p_title: title.trim(),
+        p_topic: topic.trim(),
+        p_co_code: coCode,
+        p_allowed_langs: langs.length > 0 ? langs : ['c'],
+        p_questions: draftQs,
+        p_published: published,
+        p_set_id: editingId,
+      });
+      onNotify(editingId ? 'Practice set updated.' : 'Practice set saved.', true);
+      resetForm();
+      await loadSets();
+    } catch (err) {
+      onNotify(errorMessage(err), false);
+    } finally {
+      setBusySave(false);
+    }
+  }
+
+  async function openProgress(s: PracticeSetRow) {
+    setProgressSet(s);
+    try {
+      const rows = await rpc<PracticeProgressRow[]>('faculty_list_practice_progress', { p_set_id: s.id });
+      setProgressRows(rows ?? []);
+    } catch (err) {
+      onNotify(errorMessage(err), false);
+    }
+  }
+
+  const reusableQuestions = courseQuestions.filter((q) => q.status === 'approved' || q.valid);
+
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+      <Banner tone="info">
+        Practice sets are unproctored and ungraded. They track completion only and never affect internal or end-sem marks.
+      </Banner>
+
+      <Card
+        title={editingId ? 'Edit practice set' : 'Create practice set'}
+        actions={
+          editingId ? (
+            <button type="button" className="btn field-sm" onClick={resetForm}>
+              Cancel edit
+            </button>
+          ) : null
+        }
+      >
+        <form onSubmit={(e) => void handleSaveSet(e)} style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+          <div className="grid-3">
+            <label className="field-label">
+              Title
+              <input
+                type="text"
+                className="field"
+                value={title}
+                onChange={(e) => setTitle(e.target.value)}
+                placeholder="e.g. Week 3 Array Practice"
+                required
+              />
+            </label>
+            <label className="field-label">
+              Topic
+              <input
+                type="text"
+                className="field"
+                value={topic}
+                onChange={(e) => setTopic(e.target.value)}
+                placeholder="e.g. Arrays, Searching"
+              />
+            </label>
+            <label className="field-label">
+              Course outcome
+              <select className="field" value={coCode} onChange={(e) => setCoCode(e.target.value)}>
+                {outcomes.length > 0 ? (
+                  outcomes.map((o) => (
+                    <option key={o.id} value={o.code}>
+                      {o.code}
+                    </option>
+                  ))
+                ) : (
+                  <option value="CO1">CO1</option>
+                )}
+              </select>
+            </label>
+          </div>
+
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 14, alignItems: 'center', fontSize: 13 }}>
+            <span style={{ color: 'var(--muted)' }}>Allowed languages:</span>
+            {ALL_LANGS.map((lg) => (
+              <label key={lg.id} style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
+                <input
+                  type="checkbox"
+                  checked={langs.includes(lg.id)}
+                  onChange={(e) =>
+                    setLangs((prev) =>
+                      e.target.checked ? [...prev, lg.id] : prev.filter((x) => x !== lg.id),
+                    )
+                  }
+                />
+                <span>{lg.label}</span>
+              </label>
+            ))}
+            <label style={{ display: 'inline-flex', alignItems: 'center', gap: 6, marginLeft: 'auto' }}>
+              <input type="checkbox" checked={published} onChange={(e) => setPublished(e.target.checked)} />
+              <span>Publish to students immediately</span>
+            </label>
+          </div>
+
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+            <button
+              type="button"
+              className="btn btn-assist"
+              disabled={busyAi}
+              onClick={() => void handleDraftWithAssist()}
+            >
+              {busyAi ? 'Drafting…' : 'Draft 3 questions with Assist'}
+            </button>
+            <button type="button" className="btn" onClick={() => setReuseOpen(true)}>
+              Reuse from course questions ({reusableQuestions.length})
+            </button>
+          </div>
+
+          <div style={{ padding: 12, border: '1px solid var(--border)', borderRadius: 8, display: 'flex', flexDirection: 'column', gap: 8 }}>
+            <strong style={{ fontSize: 13 }}>Add manual question</strong>
+            <div className="grid-2">
+              <input
+                type="text"
+                className="field"
+                placeholder="Question title"
+                value={qTitle}
+                onChange={(e) => setQTitle(e.target.value)}
+              />
+              <select
+                className="field"
+                value={qDiff}
+                onChange={(e) => setQDiff(e.target.value as 'easy' | 'medium' | 'hard')}
+              >
+                <option value="easy">Easy</option>
+                <option value="medium">Medium</option>
+                <option value="hard">Hard</option>
+              </select>
+            </div>
+            <textarea
+              className="field"
+              rows={2}
+              placeholder="Problem statement"
+              value={qStmt}
+              onChange={(e) => setQStmt(e.target.value)}
+            />
+            <div className="grid-2">
+              <input
+                type="text"
+                className="field mono"
+                placeholder="Visible test input"
+                value={qVisIn}
+                onChange={(e) => setQVisIn(e.target.value)}
+              />
+              <input
+                type="text"
+                className="field mono"
+                placeholder="Visible test expected output"
+                value={qVisOut}
+                onChange={(e) => setQVisOut(e.target.value)}
+              />
+              <input
+                type="text"
+                className="field mono"
+                placeholder="Hidden test input"
+                value={qHidIn}
+                onChange={(e) => setQHidIn(e.target.value)}
+              />
+              <input
+                type="text"
+                className="field mono"
+                placeholder="Hidden test expected output"
+                value={qHidOut}
+                onChange={(e) => setQHidOut(e.target.value)}
+              />
+            </div>
+            <div>
+              <button type="button" className="btn field-sm" onClick={handleAddManualQuestion}>
+                Add question to set
+              </button>
+            </div>
+          </div>
+
+          {draftQs.length > 0 ? (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+              <strong style={{ fontSize: 13 }}>Questions in set ({draftQs.length})</strong>
+              {draftQs.map((q, idx) => (
+                <div
+                  key={q.id}
+                  style={{
+                    display: 'flex',
+                    justifyContent: 'space-between',
+                    alignItems: 'center',
+                    gap: 8,
+                    padding: '8px 10px',
+                    border: '1px solid var(--border)',
+                    borderRadius: 6,
+                    fontSize: 13,
+                  }}
+                >
+                  <span>
+                    <strong>Q{idx + 1}. {q.title}</strong> · {q.difficulty} · {q.visible_tests.length} visible / {q.hidden_tests.length} hidden
+                  </span>
+                  <button
+                    type="button"
+                    className="btn field-sm"
+                    onClick={() => setDraftQs((prev) => prev.filter((x) => x.id !== q.id))}
+                  >
+                    Remove
+                  </button>
+                </div>
+              ))}
+            </div>
+          ) : null}
+
+          <div>
+            <button type="submit" className="btn btn-primary" disabled={busySave || draftQs.length === 0}>
+              {busySave ? 'Saving…' : editingId ? 'Update practice set' : 'Save practice set'}
+            </button>
+          </div>
+        </form>
+      </Card>
+
+      <Card title="Published & draft practice sets">
+        {loading ? (
+          <div style={{ fontSize: 13, color: 'var(--muted)' }}>Loading practice sets…</div>
+        ) : sets.length === 0 ? (
+          <Empty title="No practice sets yet" body="Create a practice set above for students to solve anytime." />
+        ) : (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+            {sets.map((s) => (
+              <div
+                key={s.id}
+                style={{
+                  display: 'flex',
+                  flexWrap: 'wrap',
+                  justifyContent: 'space-between',
+                  alignItems: 'center',
+                  gap: 10,
+                  padding: 12,
+                  border: '1px solid var(--border)',
+                  borderRadius: 8,
+                }}
+              >
+                <div>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                    <strong>{s.title}</strong>
+                    <Chip tone={s.published ? 'good' : 'neutral'}>
+                      {s.published ? 'Published' : 'Draft'}
+                    </Chip>
+                  </div>
+                  <div style={{ fontSize: 12.5, color: 'var(--muted)', marginTop: 2 }}>
+                    {s.topic || 'General'} · {s.co_code || 'CO1'} · {(s.questions ?? []).length} questions · Updated {formatDateTimeIst(s.updated_at)}
+                  </div>
+                </div>
+                <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                  <button type="button" className="btn field-sm" onClick={() => void openProgress(s)}>
+                    Progress
+                  </button>
+                  <button type="button" className="btn field-sm" onClick={() => loadForEdit(s)}>
+                    Edit
+                  </button>
+                  <button
+                    type="button"
+                    className="btn field-sm"
+                    onClick={async () => {
+                      await rpc('faculty_toggle_practice_publish', { p_set_id: s.id, p_published: !s.published });
+                      await loadSets();
+                    }}
+                  >
+                    {s.published ? 'Unpublish' : 'Publish'}
+                  </button>
+                  <button
+                    type="button"
+                    className="btn field-sm"
+                    onClick={async () => {
+                      if (!window.confirm(`Delete "${s.title}"?`)) return;
+                      await rpc('faculty_delete_practice_set', { p_set_id: s.id });
+                      await loadSets();
+                    }}
+                  >
+                    Delete
+                  </button>
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+      </Card>
+
+      <Modal open={reuseOpen} title="Reuse course questions" onClose={() => setReuseOpen(false)}>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 8, maxHeight: '65vh', overflowY: 'auto' }}>
+          {reusableQuestions.length === 0 ? (
+            <Empty title="No course questions yet" body="Add or approve lab questions in Step 4 first." />
+          ) : (
+            reusableQuestions.map((q) => (
+              <div
+                key={q.id}
+                style={{
+                  display: 'flex',
+                  justifyContent: 'space-between',
+                  alignItems: 'center',
+                  gap: 8,
+                  padding: 8,
+                  border: '1px solid var(--border)',
+                  borderRadius: 6,
+                  fontSize: 13,
+                }}
+              >
+                <span>
+                  <strong>{q.title}</strong> · {q.co_code} · {q.difficulty}
+                </span>
+                <button type="button" className="btn btn-primary field-sm" onClick={() => handleReuseCourseQuestion(q)}>
+                  Add
+                </button>
+              </div>
+            ))
+          )}
+        </div>
+      </Modal>
+
+      <Modal
+        open={progressSet !== null}
+        title={progressSet ? `Practice progress · ${progressSet.title}` : 'Practice progress'}
+        onClose={() => setProgressSet(null)}
+      >
+        <div style={{ maxHeight: '65vh', overflowY: 'auto' }}>
+          <table style={{ width: '100%', fontSize: 13, borderCollapse: 'collapse' }}>
+            <thead>
+              <tr style={{ textAlign: 'left', borderBottom: '1px solid var(--border)' }}>
+                <th style={{ padding: 6 }}>Roll No</th>
+                <th style={{ padding: 6 }}>Student</th>
+                <th style={{ padding: 6 }}>Solved</th>
+                <th style={{ padding: 6 }}>Last activity</th>
+              </tr>
+            </thead>
+            <tbody>
+              {progressRows.map((r) => (
+                <tr key={r.student_id} style={{ borderBottom: '1px solid var(--border)' }}>
+                  <td className="mono" style={{ padding: 6 }}>{r.roll_no || '—'}</td>
+                  <td style={{ padding: 6 }}>{r.full_name}</td>
+                  <td className="mono" style={{ padding: 6 }}>
+                    {r.solved_count}/{(progressSet?.questions ?? []).length}
+                  </td>
+                  <td style={{ padding: 6, color: 'var(--muted)' }}>
+                    {r.updated_at ? formatDateTimeIst(r.updated_at) : 'Not started'}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </Modal>
+    </div>
+  );
+}
