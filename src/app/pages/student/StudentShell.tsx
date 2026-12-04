@@ -124,12 +124,7 @@ export function StudentShell({
         { id: 'endsem', label: 'End-sem', to: '/student/endsem', visible: hasScheduledExam || activeTab === 'endsem' },
       ];
 
-  const themeClass =
-    themeMode === 'dark'
-      ? ' student-theme-dark'
-      : themeMode === 'system'
-        ? ' student-theme-system'
-        : '';
+  const themeClass = themeMode === 'dark' ? ' student-theme-dark' : '';
 
   return (
     <div className={`student-shell-root${themeClass}`}>
@@ -201,7 +196,7 @@ export function StudentShell({
                   <div className="st-bold st-text-md">{profile?.full_name || 'Student'}</div>
                   <div className="mono st-muted-sm">{profile?.roll_no || profile?.email || ''}</div>
                   <div className="st-theme-seg" role="group" aria-label="Theme">
-                    {(['light', 'dark', 'system'] as const).map((mode) => (
+                    {(['light', 'dark'] as const).map((mode) => (
                       <button
                         key={mode}
                         type="button"
@@ -211,7 +206,7 @@ export function StudentShell({
                           setThemeMode(mode);
                         }}
                       >
-                        {mode === 'light' ? 'Light' : mode === 'dark' ? 'Dark' : 'Auto'}
+                        {mode === 'light' ? 'Light' : 'Dark'}
                       </button>
                     ))}
                   </div>

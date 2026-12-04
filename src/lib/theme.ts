@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { safeGetItem, safeSetItem } from './safeStorage';
 
-export type AppThemeMode = 'light' | 'dark' | 'system';
+export type AppThemeMode = 'light' | 'dark';
 
 const THEME_KEY = 'xeio_theme';
 const LEGACY_STUDENT_THEME_KEY = 'xeio_student_theme';
@@ -9,7 +9,7 @@ const THEME_EVENT = 'xeio-theme-change';
 
 export function readAppTheme(): AppThemeMode {
   const v = safeGetItem(THEME_KEY) || safeGetItem(LEGACY_STUDENT_THEME_KEY);
-  return v === 'dark' || v === 'system' ? v : 'light';
+  return v === 'dark' ? 'dark' : 'light';
 }
 
 export function applyAppTheme(mode: AppThemeMode): void {
@@ -38,7 +38,7 @@ export function useAppTheme(): [AppThemeMode, (mode: AppThemeMode) => void] {
   useEffect(() => {
     const onChange = (ev: Event) => {
       const next = (ev as CustomEvent<AppThemeMode>).detail;
-      if (next === 'light' || next === 'dark' || next === 'system') {
+      if (next === 'light' || next === 'dark') {
         setMode(next);
       }
     };

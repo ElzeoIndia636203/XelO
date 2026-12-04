@@ -3,7 +3,6 @@ import { useAppTheme, type AppThemeMode } from '../lib/theme';
 const MODES: Array<{ id: AppThemeMode; label: string }> = [
   { id: 'light', label: 'Light' },
   { id: 'dark', label: 'Dark' },
-  { id: 'system', label: 'Auto' },
 ];
 
 export function ThemeToggle({ darkHeader = false }: { darkHeader?: boolean }) {
