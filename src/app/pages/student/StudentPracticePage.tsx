@@ -4,6 +4,7 @@ import { Banner, Card, Chip, Empty, ErrorState, Skeleton } from '../../../compon
 import { Workbench, type WorkbenchQuestion } from '../../../components/Workbench';
 import { errorMessage } from '../../../lib/errors';
 import { formatDateTimeIst } from '../../../lib/format';
+import { enterFullscreen, exitFullscreen } from '../../../lib/fullscreen';
 import type { SupportedLang } from '../../../lib/logic/starters';
 import { rpc } from '../../../lib/supabase';
 import { StudentShell } from './StudentShell';
@@ -82,6 +83,14 @@ export function StudentPracticePage() {
     }, 0);
     return () => window.clearTimeout(t);
   }, [load]);
+
+  useEffect(() => {
+    if (!setId) return;
+    void enterFullscreen();
+    return () => {
+      void exitFullscreen();
+    };
+  }, [setId]);
 
   const workbenchQuestions: WorkbenchQuestion[] = useMemo(
     () =>
@@ -175,7 +184,10 @@ export function StudentPracticePage() {
           }}
           onRunCompleted={load}
           exitLabel="Back to practice"
-          onExit={() => navigate('/student/practice')}
+          onExit={() => {
+            void exitFullscreen();
+            navigate('/student/practice');
+          }}
         />
       </StudentShell>
     );
@@ -220,7 +232,10 @@ export function StudentPracticePage() {
                   <button
                     type="button"
                     className="btn btn-primary field-sm"
-                    onClick={() => navigate(`/student/practice/${s.id}`)}
+                    onClick={() => {
+                      void enterFullscreen();
+                      navigate(`/student/practice/${s.id}`);
+                    }}
                   >
                     Open practice IDE
                   </button>
