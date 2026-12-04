@@ -584,8 +584,7 @@ export function Workbench({
               overflowX: 'auto',
               minWidth: 0,
               flex: 1,
-              paddingBottom: 2,
-              scrollbarWidth: 'thin',
+              scrollbarWidth: 'none',
             }}
           >
             {questions.map((item, idx) => {
