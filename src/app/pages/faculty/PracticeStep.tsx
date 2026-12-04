@@ -102,8 +102,10 @@ export function PracticeStep({
   const [qHidIn, setQHidIn] = useState('');
   const [qHidOut, setQHidOut] = useState('');
 
-  // Reuse modal & Progress modal
+  // Reuse modal, Progress modal & Assist count modal
   const [reuseOpen, setReuseOpen] = useState(false);
+  const [assistOpen, setAssistOpen] = useState(false);
+  const [assistCount, setAssistCount] = useState('3');
   const [progressSet, setProgressSet] = useState<PracticeSetRow | null>(null);
   const [progressRows, setProgressRows] = useState<PracticeProgressRow[]>([]);
 
@@ -149,7 +151,7 @@ export function PracticeStep({
     setDraftQs([...(s.questions ?? [])]);
   }
 
-  async function handleDraftWithAssist() {
+  function openAssistPrompt() {
     const cleanTopic = (topic || title).trim();
     if (!cleanTopic) {
       onNotify('Enter a title or topic first so Assist knows what to draft.', false);
@@ -159,6 +161,25 @@ export function PracticeStep({
       onNotify('Select at least one allowed language first.', false);
       return;
     }
+    setAssistOpen(true);
+  }
+
+  async function handleDraftWithAssist(requestedCount: number) {
+    const cleanTopic = (topic || title).trim();
+    if (!cleanTopic) {
+      onNotify('Enter a title or topic first so Assist knows what to draft.', false);
+      return;
+    }
+    if (langs.length === 0) {
+      onNotify('Select at least one allowed language first.', false);
+      return;
+    }
+    const count = Math.trunc(requestedCount);
+    if (!Number.isFinite(count) || count < 1 || count > 15) {
+      onNotify('Enter a number of questions between 1 and 15.', false);
+      return;
+    }
+    setAssistOpen(false);
     setBusyAi(true);
     try {
       const res = await fn<{
@@ -180,7 +201,7 @@ export function PracticeStep({
         course_id: course.id,
         topic: cleanTopic,
         slot: 1,
-        bucket_size: 3,
+        bucket_size: count,
         difficulty: 'medium',
         co_code: coCode,
         visible_count: 2,
@@ -207,7 +228,10 @@ export function PracticeStep({
         references: q.references ?? {},
       }));
       setDraftQs((prev) => [...prev, ...added]);
-      onNotify(`Assist drafted ${added.length} practice questions. Validate and approve each before publishing.`, true);
+      onNotify(
+        `Assist drafted ${added.length} practice ${added.length === 1 ? 'question' : 'questions'}. Validate and approve each before publishing.`,
+        true,
+      );
     } catch (err) {
       onNotify(errorMessage(err), false);
     } finally {
@@ -514,9 +538,9 @@ export function PracticeStep({
               type="button"
               className="btn btn-assist"
               disabled={busyAi}
-              onClick={() => void handleDraftWithAssist()}
+              onClick={openAssistPrompt}
             >
-              {busyAi ? 'Drafting…' : 'Draft 3 questions with Assist'}
+              {busyAi ? 'Drafting…' : 'Draft with Assist'}
             </button>
             <button type="button" className="btn" onClick={() => setReuseOpen(true)}>
               Reuse from course questions ({reusableQuestions.length})
@@ -882,6 +906,40 @@ export function PracticeStep({
             </div>
           );
         })()}
+      </Modal>
+      <Modal
+        open={assistOpen}
+        title="Draft with Assist"
+        onClose={() => setAssistOpen(false)}
+      >
+        <form
+          style={{ display: 'flex', flexDirection: 'column', gap: 12 }}
+          onSubmit={(e) => {
+            e.preventDefault();
+            void handleDraftWithAssist(Number(assistCount));
+          }}
+        >
+          <label className="field-label">
+            How many questions do you want to draft? (1–15)
+            <input
+              type="number"
+              className="field"
+              min={1}
+              max={15}
+              value={assistCount}
+              onChange={(e) => setAssistCount(e.target.value)}
+              autoFocus
+            />
+          </label>
+          <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
+            <button type="button" className="btn" onClick={() => setAssistOpen(false)}>
+              Cancel
+            </button>
+            <button type="submit" className="btn btn-assist" disabled={busyAi}>
+              {busyAi ? 'Drafting…' : 'Draft'}
+            </button>
+          </div>
+        </form>
       </Modal>
     </div>
   );
