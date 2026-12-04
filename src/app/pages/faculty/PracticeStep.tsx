@@ -7,6 +7,7 @@ import {
   parsePracticeQuestionsFromRows,
   readSpreadsheetRows,
 } from '../../../lib/logic/questionSheet';
+import { comparePrnLast4 } from '../../../lib/logic/roster';
 import { fn, rpc, supabase } from '../../../lib/supabase';
 import type { Course, CourseOutcome, QuestionRow, TestCaseRow } from '../../../lib/types';
 
@@ -420,7 +421,10 @@ export function PracticeStep({
     setProgressSet(s);
     try {
       const rows = await rpc<PracticeProgressRow[]>('faculty_list_practice_progress', { p_set_id: s.id });
-      setProgressRows(rows ?? []);
+      const sorted = [...(rows ?? [])].sort(
+        (a, b) => comparePrnLast4(a.roll_no ?? '', b.roll_no ?? '') || a.full_name.localeCompare(b.full_name),
+      );
+      setProgressRows(sorted);
     } catch (err) {
       onNotify(errorMessage(err), false);
     }
