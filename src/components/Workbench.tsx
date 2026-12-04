@@ -550,7 +550,7 @@ export function Workbench({
       >
         <strong style={{ fontSize: 14, color: '#FFFFFF' }}>{title}</strong>
 
-        <div style={{ display: 'flex', alignItems: 'center', gap: 4, marginLeft: 4, minWidth: 0, maxWidth: '100%', flex: '1 1 280px' }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 4, marginLeft: 4, minWidth: 0, maxWidth: '100%', flex: '0 1 680px' }}>
           {questions.length > 6 ? (
             <button
               type="button"
@@ -583,7 +583,8 @@ export function Workbench({
               gap: 4,
               overflowX: 'auto',
               minWidth: 0,
-              flex: 1,
+              maxWidth: 616,
+              flex: '1 1 auto',
               scrollbarWidth: 'none',
             }}
           >
