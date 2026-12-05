@@ -169,7 +169,7 @@ export interface ComputedCourseReport {
 
 export async function loadCourseData(
   courseId: string,
-  opts?: { studentId?: string },
+  opts?: { studentId?: string; studentProfile?: Profile },
 ): Promise<CourseReportDataset> {
   const { data: course, error: coErr } = await supabase
     .from('courses')
@@ -245,14 +245,16 @@ export async function loadCourseData(
   const sessionIds = sessions.map((s) => s.id);
 
   const [students, sessionRuns, attempts, sessionQuestions, vivas] = await Promise.all([
-    opts?.studentId
-      ? supabase
-          .from('profiles')
-          .select('*')
-          .eq('id', opts.studentId)
-          .maybeSingle<Profile>()
-          .then((r) => (r.data ? [r.data] : []))
-      : studentIds.length > 0
+    opts?.studentProfile
+      ? Promise.resolve([opts.studentProfile])
+      : opts?.studentId
+        ? supabase
+            .from('profiles')
+            .select('*')
+            .eq('id', opts.studentId)
+            .maybeSingle<Profile>()
+            .then((r) => (r.data ? [r.data] : []))
+        : studentIds.length > 0
         ? rpc<Profile[]>('faculty_list_course_students', { p_course_id: courseId })
         : Promise.resolve<Profile[]>([]),
     sessionIds.length > 0
