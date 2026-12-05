@@ -1294,7 +1294,33 @@ html .btn-teal {
 
 .st-labfile-toolbar { max-width: 780px; width: 100%; margin: 0 auto; display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 10px; }
 .st-labfile-h1 { font-size: 22px; font-weight: 600; }
-.st-labfile-page { max-width: 780px; width: 100%; margin: 0 auto; background: #FFFFFF; border: 1px solid var(--border); border-radius: 6px; padding: 44px 42px; color: #141413; }
+.st-labfile-page,
+.lab-file-page,
+.printable-report-root,
+:root.app-theme-dark .st-labfile-page,
+:root.app-theme-dark .lab-file-page,
+:root.app-theme-dark .printable-report-root,
+.student-theme-dark .st-labfile-page {
+  --ink: #141413;
+  --text: #141413;
+  --muted: #55544F;
+  --ink-2: #55544F;
+  --faint: #6B6A63;
+  --ink-3: #6B6A63;
+  --surface: #FFFFFF;
+  --surface-alt: #F6F5F1;
+  --border: #D6D3C9;
+  --border-soft: #E8E6DF;
+  --teal: #0E5E52;
+  --teal-tint: #E6F0EC;
+  --assist: #C2410C;
+  --assist-tint: #FFF1E8;
+  --danger: #9F1D1D;
+  --danger-tint: #FBEAEA;
+  background: #FFFFFF;
+  color: #141413;
+}
+.st-labfile-page { max-width: 780px; width: 100%; margin: 0 auto; border: 1px solid var(--border); border-radius: 6px; padding: 44px 42px; }
 .st-labfile-titlepage { min-height: 760px; display: flex; flex-direction: column; align-items: center; text-align: center; gap: 14px; font-family: 'IBM Plex Serif', Georgia, serif; }
 .st-labfile-inst { font-size: 13px; letter-spacing: 2px; text-transform: uppercase; color: var(--muted); font-family: var(--font-sans); }
 .st-labfile-dept { font-size: 15px; }
