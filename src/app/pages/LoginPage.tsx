@@ -39,7 +39,7 @@ export function LoginPage() {
   const [localError, setLocalError] = useState<string | null>(null);
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
   const [otpSentEmail, setOtpSentEmail] = useState<string | null>(null);
-  const [inAppOtpCtx, setInAppOtpCtx] = useState<{ otpId: string; email: string; channel: 'app' | 'whatsapp' } | null>(null);
+  const [inAppOtpCtx, setInAppOtpCtx] = useState<{ otpId: string; email: string; channel: 'app' | 'whatsapp'; matchCode?: string | null } | null>(null);
   const [otpCode, setOtpCode] = useState('');
   const [turnstileToken, setTurnstileToken] = useState('');
   const [whatsappAvailable, setWhatsappAvailable] = useState(true);
@@ -238,6 +238,7 @@ export function LoginPage() {
       const res = await fn<{
         otpId: string;
         expiresAt: string;
+        matchCode?: string | null;
         whatsappSent: boolean;
         whatsappReason?: string | null;
         cooldownSeconds?: number;
@@ -248,7 +249,7 @@ export function LoginPage() {
         turnstileToken,
       });
       setOtpSentEmail(null);
-      setInAppOtpCtx({ otpId: res.otpId, email: validEmail, channel });
+      setInAppOtpCtx({ otpId: res.otpId, email: validEmail, channel, matchCode: res.matchCode ?? null });
       setOtpCode('');
       if (channel === 'whatsapp') {
         const waitSec = res.whatsappSent ? (res.cooldownSeconds ?? WA_OTP_COOLDOWN_SEC) : 0;
@@ -557,6 +558,26 @@ export function LoginPage() {
                 ? 'Enter the 6-digit OTP from XeIO App / WhatsApp'
                 : 'Enter the 8-digit verification code from your email'}
             </div>
+            {inAppOtpCtx?.matchCode ? (
+              <div
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  gap: 10,
+                  padding: '8px 10px',
+                  borderRadius: 6,
+                  border: '1px solid var(--teal)',
+                  background: 'var(--teal-tint)',
+                  fontSize: 12.5,
+                }}
+              >
+                <span>Enter this number in XeIO App to tap Approve:</span>
+                <strong className="mono" style={{ fontSize: 18, letterSpacing: 2, color: 'var(--teal)' }}>
+                  {inAppOtpCtx.matchCode}
+                </strong>
+              </div>
+            ) : null}
             <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
               <div
                 role="group"
