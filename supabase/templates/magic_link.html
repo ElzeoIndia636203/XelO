@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Verify your XeIO sign-in</title>
+  </head>
+  <body style="margin:0;padding:0;background-color:#f5f5f7;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;color:#1d1d1f;-webkit-font-smoothing:antialiased;">
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background-color:#f5f5f7;padding:40px 16px;">
+      <tr>
+        <td align="center">
+          <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width:520px;background-color:#ffffff;border:1px solid #e5e5ea;border-radius:14px;overflow:hidden;">
+            <tr>
+              <td style="padding:36px 36px 28px 36px;">
+                <div style="font-size:20px;font-weight:700;letter-spacing:-0.02em;color:#0E5E52;margin-bottom:4px;">
+                  XeIO
+                </div>
+                <div style="font-size:12px;color:#6e6e73;margin-bottom:28px;">
+                  Academic Lab Workspace
+                </div>
+
+                <h1 style="margin:0 0 12px 0;font-size:22px;line-height:1.25;font-weight:600;letter-spacing:-0.015em;color:#1d1d1f;">
+                  Verify your sign-in
+                </h1>
+                <p style="margin:0 0 24px 0;font-size:15px;line-height:1.55;color:#424245;">
+                  Enter this verification code on the XeIO sign-in page to continue:
+                </p>
+
+                <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin-bottom:24px;">
+                  <tr>
+                    <td align="center" style="background-color:#f5f5f7;border:1px solid #e5e5ea;border-radius:10px;padding:18px 16px;">
+                      <span style="font-family:'SF Mono',SFMono-Regular,Menlo,Monaco,Consolas,'Liberation Mono',monospace;font-size:32px;font-weight:700;letter-spacing:6px;color:#1d1d1f;display:inline-block;">
+                        {{ .Token }}
+                      </span>
+                    </td>
+                  </tr>
+                </table>
+
+                <p style="margin:0 0 18px 0;font-size:14px;line-height:1.5;color:#6e6e73;">
+                  Or sign in directly from this device:
+                </p>
+
+                <table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin-bottom:28px;">
+                  <tr>
+                    <td align="center" bgcolor="#0E5E52" style="border-radius:8px;">
+                      <a href="{{ .ConfirmationURL }}" target="_blank" style="display:inline-block;padding:12px 24px;font-size:14px;font-weight:600;color:#ffffff;text-decoration:none;border-radius:8px;">
+                        Sign in to XeIO
+                      </a>
+                    </td>
+                  </tr>
+                </table>
+
+                <div style="border-top:1px solid #e5e5ea;padding-top:20px;font-size:12.5px;line-height:1.55;color:#6e6e73;">
+                  This verification code and sign-in link can only be used once and will expire shortly. If you didn’t request to sign in to XeIO, you can safely ignore this email.
+                </div>
+              </td>
+            </tr>
+          </table>
+
+          <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width:520px;">
+            <tr>
+              <td align="center" style="padding:18px 16px 0 16px;font-size:11.5px;line-height:1.5;color:#86868b;">
+                XeIO · Designed and maintained by Elzeo Future Technologies Pvt Ltd, India.
+              </td>
+            </tr>
+          </table>
+        </td>
+      </tr>
+    </table>
+  </body>
+</html>
