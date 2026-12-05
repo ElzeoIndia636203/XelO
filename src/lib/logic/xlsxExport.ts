@@ -105,40 +105,65 @@ function xmlEsc(val: string): string {
     .replace(/"/g, '&quot;');
 }
 
-function cellXml(ref: string, value: string, styleIdx: number): string {
-  return `<c r="${ref}" t="inlineStr" s="${styleIdx}"><is><t>${xmlEsc(value)}</t></is></c>`;
+function colLetter(idx: number): string {
+  let n = idx + 1;
+  let s = '';
+  while (n > 0) {
+    const rem = (n - 1) % 26;
+    s = String.fromCharCode(65 + rem) + s;
+    n = Math.floor((n - 1) / 26);
+  }
+  return s;
 }
 
-export function buildRosterTemplateXlsx(institutionDomain: string): Uint8Array {
-  const dom = institutionDomain.trim().replace(/^@+/, '') || 'sanjivani.edu.in';
-  const rows: Array<[string, string, string]> = [
-    ['PRN', 'Full Name', 'Email'],
-    ['2126PMIF1001', 'Aarav Patil', `aarav.patil@${dom}`],
-    ['2126PMIF1002', 'Diya Sharma', `diya.sharma@${dom}`],
-    ['2126PMIF1003', 'Rohan Kulkarni', 'rohan.kulkarni@gmail.com'],
-  ];
+function cellXml(ref: string, value: string | number, styleIdx: number): string {
+  if (typeof value === 'number' && Number.isFinite(value)) {
+    return `<c r="${ref}" t="n" s="${styleIdx}"><v>${value}</v></c>`;
+  }
+  return `<c r="${ref}" t="inlineStr" s="${styleIdx}"><is><t>${xmlEsc(String(value ?? ''))}</t></is></c>`;
+}
 
-  const colLetters = ['A', 'B', 'C'] as const;
-  const rowsXml = rows
+export function buildTableXlsx(
+  sheetName: string,
+  headers: readonly string[],
+  rows: ReadonlyArray<ReadonlyArray<string | number>>,
+  customWidths?: readonly number[],
+): Uint8Array {
+  const allRows: Array<ReadonlyArray<string | number>> = [headers, ...rows];
+  const colCount = Math.max(1, headers.length);
+  const colWidths = Array.from({ length: colCount }, (_, cIdx) => {
+    if (customWidths && customWidths[cIdx] && customWidths[cIdx]! > 0) {
+      return customWidths[cIdx]!;
+    }
+    let maxLen = String(headers[cIdx] ?? '').length;
+    for (const r of rows) {
+      const len = String(r[cIdx] ?? '').length;
+      if (len > maxLen) maxLen = len;
+    }
+    return Math.min(60, Math.max(14, maxLen + 6));
+  });
+
+  const colsXml = colWidths
+    .map((w, idx) => `<col min="${idx + 1}" max="${idx + 1}" width="${w}" customWidth="1"/>`)
+    .join('');
+
+  const rowsXml = allRows
     .map((cols, rIdx) => {
       const rowNum = rIdx + 1;
       const styleIdx = rIdx === 0 ? 1 : 2;
-      const ht = rIdx === 0 ? 24 : 20;
-      const cells = cols
-        .map((val, cIdx) => cellXml(`${colLetters[cIdx]}${rowNum}`, val, styleIdx))
-        .join('');
+      const ht = rIdx === 0 ? 26 : 22;
+      const cells = Array.from({ length: colCount }, (_, cIdx) =>
+        cellXml(`${colLetter(cIdx)}${rowNum}`, cols[cIdx] ?? '', styleIdx),
+      ).join('');
       return `<row r="${rowNum}" ht="${ht}" customHeight="1">${cells}</row>`;
     })
     .join('');
 
+  const safeSheetName = xmlEsc((sheetName.trim() || 'Sheet1').replace(/[\\/*?:[\]]/g, '').slice(0, 31) || 'Sheet1');
   const sheetXml =
     `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>` +
     `<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">` +
-    `<cols>` +
-    `<col min="1" max="1" width="22" customWidth="1"/>` +
-    `<col min="2" max="2" width="28" customWidth="1"/>` +
-    `<col min="3" max="3" width="38" customWidth="1"/>` +
-    `</cols>` +
+    `<cols>${colsXml}</cols>` +
     `<sheetData>${rowsXml}</sheetData>` +
     `</worksheet>`;
 
@@ -185,7 +210,7 @@ export function buildRosterTemplateXlsx(institutionDomain: string): Uint8Array {
   const workbookXml =
     `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>` +
     `<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">` +
-    `<sheets><sheet name="Students" sheetId="1" r:id="rId1"/></sheets>` +
+    `<sheets><sheet name="${safeSheetName}" sheetId="1" r:id="rId1"/></sheets>` +
     `</workbook>`;
 
   const wbRelsXml =
@@ -204,4 +229,18 @@ export function buildRosterTemplateXlsx(institutionDomain: string): Uint8Array {
     { name: 'xl/styles.xml', data: enc.encode(stylesXml) },
     { name: 'xl/worksheets/sheet1.xml', data: enc.encode(sheetXml) },
   ]);
+}
+
+export function buildRosterTemplateXlsx(institutionDomain: string): Uint8Array {
+  const dom = institutionDomain.trim().replace(/^@+/, '') || 'sanjivani.edu.in';
+  return buildTableXlsx(
+    'Students',
+    ['PRN', 'Full Name', 'Email'],
+    [
+      ['2126PMIF1001', 'Aarav Patil', `aarav.patil@${dom}`],
+      ['2126PMIF1002', 'Diya Sharma', `diya.sharma@${dom}`],
+      ['2126PMIF1003', 'Rohan Kulkarni', 'rohan.kulkarni@gmail.com'],
+    ],
+    [22, 28, 38],
+  );
 }

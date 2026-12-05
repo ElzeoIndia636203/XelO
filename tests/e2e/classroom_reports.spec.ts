@@ -216,12 +216,12 @@ test('F9a-F9d faculty reports: 14-section course file, internal report, student 
   await expect(page.getByText('Saved course file summaries and BoS suggestions.')).toBeVisible();
 
   const dlMarkList = page.waitForEvent('download');
-  await page.getByRole('button', { name: 'Mark list (CSV)' }).click();
-  expect((await dlMarkList).suggestedFilename()).toBe('CSL-101-mark-list.csv');
+  await page.getByRole('button', { name: 'Mark list (Excel)' }).click();
+  expect((await dlMarkList).suggestedFilename()).toBe('CSL-101-mark-list.xlsx');
 
   const dlActualLog = page.waitForEvent('download');
-  await page.getByRole('button', { name: 'Actual log (CSV)' }).click();
-  expect((await dlActualLog).suggestedFilename()).toBe('CSL-101-actual-log.csv');
+  await page.getByRole('button', { name: 'Actual log (Excel)' }).click();
+  expect((await dlActualLog).suggestedFilename()).toBe('CSL-101-actual-log.xlsx');
 
   // F9b: Internal report KPIs, CO attainment, histogram/bell curve, manual flag, snapshot
   await page.getByRole('button', { name: 'Internal report' }).click();

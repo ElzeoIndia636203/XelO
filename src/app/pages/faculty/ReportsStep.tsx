@@ -6,7 +6,8 @@ import { computeReport, loadCourseData } from '../../../lib/api/report';
 import { errorMessage } from '../../../lib/errors';
 import { formatDateTimeIst, formatTimeIst } from '../../../lib/format';
 import { useLoad } from '../../../lib/hooks';
-import { histogram10, mean, normalPdf, sd, toCsv, downloadTextFile } from '../../../lib/logic/stats';
+import { histogram10, mean, normalPdf, sd } from '../../../lib/logic/stats';
+import { buildTableXlsx } from '../../../lib/logic/xlsxExport';
 import { buildZip } from '../../../lib/logic/zip';
 import { useSession } from '../../../lib/session';
 import { fn, rpc, supabase } from '../../../lib/supabase';
@@ -74,9 +75,29 @@ export function ReportsStep({
     .map((p, k) => `${k === 0 ? 'M' : 'L'}${p.x} ${(100 - (100 * p.y) / maxChartY).toFixed(2)}`)
     .join(' ');
 
-  function exportMarkListCsv() {
+  function downloadXlsx(
+    filename: string,
+    sheetName: string,
+    headers: readonly string[],
+    rows: ReadonlyArray<ReadonlyArray<string | number>>,
+  ) {
+    const bytes = buildTableXlsx(sheetName, headers, rows);
+    const copy = new Uint8Array(bytes.byteLength);
+    copy.set(bytes);
+    const blob = new Blob([copy], {
+      type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = filename;
+    a.click();
+    URL.revokeObjectURL(url);
+  }
+
+  function exportMarkListXlsx() {
     const headers = ['Roll', 'Name', 'Batch', 'Attendance %', 'Internal /100', 'Overall %', 'Last submitted'];
-    const csvRows = report.rows.map((r) => [
+    const rows = report.rows.map((r) => [
       r.student.roll_no ?? '',
       r.student.full_name,
       r.batch?.name ?? '',
@@ -85,12 +106,12 @@ export function ReportsStep({
       r.overallPct,
       r.lastSubmittedAt ? formatTimeIst(r.lastSubmittedAt) : '',
     ]);
-    downloadTextFile(`${course.code}-mark-list.csv`, toCsv(headers, csvRows, true));
+    downloadXlsx(`${course.code}-mark-list.xlsx`, 'Mark List', headers, rows);
   }
 
-  function exportActualLogCsv() {
+  function exportActualLogXlsx() {
     const headers = ['Session', 'Topic', 'Planned date', 'Batches run', 'Status', 'Remarks'];
-    const csvRows = report.actualLogRows.map((lg) => [
+    const rows = report.actualLogRows.map((lg) => [
       `S${lg.sessionNumber}`,
       lg.topic,
       lg.plannedDate ?? '—',
@@ -98,10 +119,10 @@ export function ReportsStep({
       lg.status,
       lg.remark,
     ]);
-    downloadTextFile(`${course.code}-actual-log.csv`, toCsv(headers, csvRows, true));
+    downloadXlsx(`${course.code}-actual-log.xlsx`, 'Actual Log', headers, rows);
   }
 
-  function exportInternalSheetCsv() {
+  function exportInternalSheetXlsx() {
     const headers = [
       'Roll',
       'Name',
@@ -109,14 +130,14 @@ export function ReportsStep({
       'Internal /100',
       ...currentDataset.outcomes.map((co) => `${co.code} %`),
     ];
-    const csvRows = report.rows.map((r) => [
+    const rows = report.rows.map((r) => [
       r.student.roll_no ?? '',
       r.student.full_name,
       r.attendancePct,
       r.internalPct,
       ...currentDataset.outcomes.map((co) => r.coInternal.get(co.id) ?? 0),
     ]);
-    downloadTextFile(`${course.code}-internal-sheet.csv`, toCsv(headers, csvRows, true));
+    downloadXlsx(`${course.code}-internal-sheet.xlsx`, 'Internal Sheet', headers, rows);
   }
 
   function downloadAllZip() {
@@ -300,11 +321,11 @@ export function ReportsStep({
             title="Course file (14 NBA/NAAC sections)"
             actions={
               <div className="no-print" style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
-                <button type="button" className="btn field-sm" onClick={exportMarkListCsv}>
-                  Mark list (CSV)
+                <button type="button" className="btn field-sm" onClick={exportMarkListXlsx}>
+                  Mark list (Excel)
                 </button>
-                <button type="button" className="btn field-sm" onClick={exportActualLogCsv}>
-                  Actual log (CSV)
+                <button type="button" className="btn field-sm" onClick={exportActualLogXlsx}>
+                  Actual log (Excel)
                 </button>
                 <button type="button" className="btn btn-primary field-sm" onClick={() => window.print()}>
                   Print / save as PDF
@@ -682,8 +703,8 @@ export function ReportsStep({
           </div>
 
           <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
-            <button type="button" className="btn" onClick={exportInternalSheetCsv}>
-              Mark sheet (CSV)
+            <button type="button" className="btn" onClick={exportInternalSheetXlsx}>
+              Mark sheet (Excel)
             </button>
             <button
               type="button"
