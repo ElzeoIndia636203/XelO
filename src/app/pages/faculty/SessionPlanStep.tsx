@@ -1,12 +1,13 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { CalendarLinkCard } from '../../../components/CalendarLinkCard';
-import { Banner, Card, Chip } from '../../../components/ui';
+import { Banner, Card, Chip, statusTone } from '../../../components/ui';
 import { errorMessage } from '../../../lib/errors';
 import { formatDateIst } from '../../../lib/format';
 import { applyMerge, planDates, suggestMerge, type SaturdayRule } from '../../../lib/logic/flows';
+import { DEFAULT_MARKING_SCHEME, generateFaScheduleWindows, normalizeMarkingScheme } from '../../../lib/logic/markingScheme';
 import { rpc } from '../../../lib/supabase';
-import type { Course, CourseOutcome, HolidayRow, SessionRow } from '../../../lib/types';
+import type { Course, CourseOutcome, HolidayRow, SessionPlanSchedule, SessionRow } from '../../../lib/types';
 
 const WEEKDAYS = [
   { day: 1, label: 'Mon' },
@@ -102,6 +103,11 @@ export function SessionPlanStep({
     sessions.length > 0 ? sessions.map((s) => s.topic) : DEFAULT_TOPICS,
   );
   const [busy, setBusy] = useState(false);
+  const [examSchedule, setExamSchedule] = useState<SessionPlanSchedule>(() =>
+    course.session_plan_schedule && Array.isArray(course.session_plan_schedule.fa_windows) && course.session_plan_schedule.fa_windows.length > 0
+      ? course.session_plan_schedule
+      : { sessions_per_co: 3, fa_windows: [], model_date: '', endsem_date: departmentCalendar?.expected_endsem_date ?? '' },
+  );
 
   const allHolidays = [
     ...institutionHolidays.map((h) => ({ day: h.day, label: h.label })),
@@ -478,6 +484,178 @@ export function SessionPlanStep({
             </table>
           </div>
         )}
+      </Card>
+
+      <Card
+        title="FA, Model & End-Sem Assessment Schedule"
+        actions={
+          <Chip tone={statusTone(course.session_plan_status ?? 'draft')}>
+            {course.session_plan_status ?? 'draft'}
+          </Chip>
+        }
+      >
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+          <div style={{ fontSize: 13, color: 'var(--muted)' }}>
+            After each CO&apos;s lab sessions complete (typically {Math.max(1, Math.floor((sessions.length || 15) / Math.max(1, outcomes.length)))} sessions per CO), the upcoming week is allotted as the FA window. Pick any instructional date in the window, then schedule Model and End-Sem exams before sending to HOD.
+          </div>
+
+          {course.session_plan_status === 'declined' && course.session_plan_remark ? (
+            <Banner tone="err">HOD remark: {course.session_plan_remark}</Banner>
+          ) : null}
+
+          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+            <button
+              type="button"
+              className="btn"
+              disabled={busy || course.session_plan_status === 'sent' || course.session_plan_status === 'approved'}
+              onClick={() => {
+                const dates = sessions.map((s) => s.scheduled_date).filter((d): d is string => Boolean(d));
+                if (dates.length === 0) {
+                  onNotify('Save the lab session plan dates first before auto-scheduling FA windows.', false);
+                  return;
+                }
+                const scheme = normalizeMarkingScheme(course.marking_scheme ?? DEFAULT_MARKING_SCHEME, outcomes);
+                const generated = generateFaScheduleWindows({
+                  sessionDates: dates,
+                  outcomes,
+                  markingScheme: scheme,
+                  holidays: allHolidays,
+                  saturdayRule: departmentCalendar?.saturday_rule ?? 'none',
+                  expectedEndsemDate: departmentCalendar?.expected_endsem_date ?? null,
+                });
+                setExamSchedule(generated);
+                onNotify('Auto-scheduled FA windows, Model exam, and End-Sem dates.', true);
+              }}
+            >
+              Auto-schedule FA, Model & End-Sem
+            </button>
+
+            <button
+              type="button"
+              className="btn btn-primary"
+              disabled={
+                busy ||
+                course.plan_status !== 'approved' ||
+                course.session_plan_status === 'sent' ||
+                course.session_plan_status === 'approved' ||
+                (examSchedule.fa_windows ?? []).length === 0
+              }
+              onClick={() => {
+                void (async () => {
+                  setBusy(true);
+                  try {
+                    await rpc('send_session_plan', {
+                      p_course_id: course.id,
+                      p_schedule: examSchedule,
+                    });
+                    onNotify('Final session plan sent to HOD for approval.', true);
+                    onRefresh();
+                  } catch (err) {
+                    onNotify(errorMessage(err), false);
+                  } finally {
+                    setBusy(false);
+                  }
+                })();
+              }}
+            >
+              {course.session_plan_status === 'sent'
+                ? 'Waiting for HOD approval'
+                : course.session_plan_status === 'approved'
+                  ? 'HOD approved'
+                  : 'Send final session plan to HOD'}
+            </button>
+          </div>
+
+          {(examSchedule.fa_windows ?? []).length > 0 ? (
+            <div style={{ overflowX: 'auto' }}>
+              <table>
+                <thead>
+                  <tr>
+                    <th>Assessment</th>
+                    <th>CO</th>
+                    <th>After session</th>
+                    <th>Allotted week window</th>
+                    <th>Scheduled date</th>
+                    <th style={{ textAlign: 'right' }}>Marks</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {(examSchedule.fa_windows ?? []).map((w, idx) => (
+                    <tr key={w.fa_index}>
+                      <td style={{ fontWeight: 600 }}>{w.fa_label}</td>
+                      <td className="mono">{w.co_code}</td>
+                      <td className="mono">S{w.after_session}</td>
+                      <td className="mono" style={{ fontSize: 12, color: 'var(--muted)' }}>
+                        {w.window_start} to {w.window_end}
+                      </td>
+                      <td>
+                        <select
+                          aria-label={`${w.fa_label} date`}
+                          className="field field-sm mono"
+                          disabled={course.session_plan_status === 'sent' || course.session_plan_status === 'approved'}
+                          value={w.scheduled_date}
+                          onChange={(e) =>
+                            setExamSchedule((prev) => ({
+                              ...prev,
+                              fa_windows: (prev.fa_windows ?? []).map((item, i) =>
+                                i === idx ? { ...item, scheduled_date: e.target.value } : item,
+                              ),
+                            }))
+                          }
+                        >
+                          {w.allowed_dates.map((d) => (
+                            <option key={d} value={d}>
+                              {d}
+                            </option>
+                          ))}
+                        </select>
+                      </td>
+                      <td className="mono" style={{ textAlign: 'right' }}>{w.marks}</td>
+                    </tr>
+                  ))}
+                  <tr>
+                    <td style={{ fontWeight: 600 }}>Model Exam</td>
+                    <td className="mono">All COs</td>
+                    <td className="mono">After last FA</td>
+                    <td style={{ fontSize: 12, color: 'var(--muted)' }}>Post-FA revision</td>
+                    <td>
+                      <input
+                        type="date"
+                        aria-label="Model exam date"
+                        className="field field-sm mono"
+                        disabled={course.session_plan_status === 'sent' || course.session_plan_status === 'approved'}
+                        value={examSchedule.model_date ?? ''}
+                        onChange={(e) => setExamSchedule((prev) => ({ ...prev, model_date: e.target.value }))}
+                      />
+                    </td>
+                    <td className="mono" style={{ textAlign: 'right' }}>
+                      {course.marking_scheme?.model_marks ?? 10}
+                    </td>
+                  </tr>
+                  <tr>
+                    <td style={{ fontWeight: 600 }}>End-Semester</td>
+                    <td className="mono">All COs</td>
+                    <td className="mono">After Model</td>
+                    <td style={{ fontSize: 12, color: 'var(--muted)' }}>20 test + 10 viva</td>
+                    <td>
+                      <input
+                        type="date"
+                        aria-label="End-semester exam date"
+                        className="field field-sm mono"
+                        disabled={course.session_plan_status === 'sent' || course.session_plan_status === 'approved'}
+                        value={examSchedule.endsem_date ?? ''}
+                        onChange={(e) => setExamSchedule((prev) => ({ ...prev, endsem_date: e.target.value }))}
+                      />
+                    </td>
+                    <td className="mono" style={{ textAlign: 'right' }}>
+                      {(course.marking_scheme?.endsem_test_marks ?? 20) + (course.marking_scheme?.endsem_viva_marks ?? 10)}
+                    </td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          ) : null}
+        </div>
       </Card>
 
       <CalendarLinkCard />

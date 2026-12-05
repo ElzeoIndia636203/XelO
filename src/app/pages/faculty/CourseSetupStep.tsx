@@ -4,11 +4,19 @@ import { errorMessage } from '../../../lib/errors';
 import { useLoad } from '../../../lib/hooks';
 import { inferBloomLevel, inferCoPoLevels } from '../../../lib/logic/bloom';
 import { planChecks, rubricSum } from '../../../lib/logic/checks';
+import {
+  buildEqualCoSplit,
+  coRubricSum,
+  markingSchemeTotal,
+  normalizeMarkingScheme,
+  validateMarkingScheme,
+} from '../../../lib/logic/markingScheme';
 import { pdfToText } from '../../../lib/pdf';
 import { fn, rpc, supabase } from '../../../lib/supabase';
 import type {
   CoPoMapRow,
   Course,
+  CourseMarkingScheme,
   CourseOutcome,
   CourseSyllabus,
   RubricWeights,
@@ -102,6 +110,10 @@ export function CourseSetupStep({
   });
 
   const [rubric, setRubric] = useState<RubricWeights>(course.rubric);
+  const [markingScheme, setMarkingScheme] = useState<CourseMarkingScheme>(() =>
+    normalizeMarkingScheme(course.marking_scheme, outcomes),
+  );
+  const effectiveMarkingScheme = normalizeMarkingScheme(markingScheme, outcomes);
   const [newCoCode, setNewCoCode] = useState(`CO${outcomes.length + 1}`);
   const [newCoStmt, setNewCoStmt] = useState('');
   const [newCoUnit, setNewCoUnit] = useState(1);
@@ -515,14 +527,19 @@ export function CourseSetupStep({
 
   async function saveRubric() {
     if (locked) return;
+    const schemeErr = validateMarkingScheme(effectiveMarkingScheme);
+    if (schemeErr) {
+      onNotify(schemeErr, false);
+      return;
+    }
     setBusy(true);
     try {
       const { error } = await supabase
         .from('courses')
-        .update({ rubric })
+        .update({ rubric, marking_scheme: effectiveMarkingScheme })
         .eq('id', course.id);
       if (error) throw new Error(error.message);
-      onNotify('Rubric saved.', true);
+      onNotify('Program rubrics and course marking scheme saved.', true);
       onRefresh();
     } catch (err) {
       onNotify(errorMessage(err), false);
@@ -536,11 +553,16 @@ export function CourseSetupStep({
       onNotify('Select at least one HOD for course plan approval.', false);
       return;
     }
+    const schemeErr = validateMarkingScheme(effectiveMarkingScheme);
+    if (schemeErr) {
+      onNotify(schemeErr, false);
+      return;
+    }
     setBusy(true);
     try {
       const { error: rubErr } = await supabase
         .from('courses')
-        .update({ rubric })
+        .update({ rubric, marking_scheme: effectiveMarkingScheme })
         .eq('id', course.id);
       if (rubErr) throw new Error(rubErr.message);
 
@@ -1281,7 +1303,7 @@ export function CourseSetupStep({
       <div style={{ display: 'flex', flexWrap: 'wrap', gap: 16, alignItems: 'flex-start' }}>
         <div style={{ flex: '3 1 420px' }}>
           <Card
-            title="Marking rubric (internal)"
+            title="Program Rubrics (50 marks per session)"
             actions={
               <Chip tone={totalRubric === 50 ? 'good' : 'bad'}>
                 {totalRubric === 50 ? '50 / 50 valid' : `${totalRubric} / 50 (must equal 50)`}
@@ -1336,11 +1358,208 @@ export function CourseSetupStep({
             {!locked ? (
               <div style={{ padding: '12px 16px', borderTop: '1px solid var(--border-soft)' }}>
                 <button type="button" className="btn" disabled={busy} onClick={() => void saveRubric()}>
-                  Save rubric
+                  Save program rubrics & marking scheme
                 </button>
               </div>
             ) : null}
           </Card>
+
+          <div style={{ marginTop: 16 }}>
+            <Card
+              title="Course marking scheme"
+              actions={
+                <Chip tone={validateMarkingScheme(markingScheme) === null ? 'good' : 'bad'}>
+                  Total: {markingSchemeTotal(markingScheme)} marks
+                </Chip>
+              }
+            >
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(170px, 1fr))', gap: 10 }}>
+                  <div>
+                    <label style={{ display: 'block', fontSize: 12, color: 'var(--muted)', marginBottom: 4 }}>
+                      Internal coding marks (FA total)
+                    </label>
+                    <input
+                      type="number"
+                      min={1}
+                      max={200}
+                      disabled={locked}
+                      className="field field-sm mono"
+                      value={markingScheme.internal_marks}
+                      onChange={(e) => {
+                        const nextVal = Math.max(1, Math.min(200, Number(e.target.value) || 0));
+                        setMarkingScheme((prev) => ({
+                          ...prev,
+                          internal_marks: nextVal,
+                          co_rubric: buildEqualCoSplit(outcomes, nextVal),
+                        }));
+                      }}
+                    />
+                  </div>
+                  <div>
+                    <label style={{ display: 'block', fontSize: 12, color: 'var(--muted)', marginBottom: 4 }}>
+                      Model exam marks
+                    </label>
+                    <input
+                      type="number"
+                      min={0}
+                      max={100}
+                      disabled={locked}
+                      className="field field-sm mono"
+                      value={markingScheme.model_marks}
+                      onChange={(e) =>
+                        setMarkingScheme((prev) => ({
+                          ...prev,
+                          model_marks: Math.max(0, Math.min(100, Number(e.target.value) || 0)),
+                        }))
+                      }
+                    />
+                  </div>
+                  <div>
+                    <label style={{ display: 'block', fontSize: 12, color: 'var(--muted)', marginBottom: 4 }}>
+                      Lab internals (scaled from experiments)
+                    </label>
+                    <input
+                      type="number"
+                      min={0}
+                      max={100}
+                      disabled={locked}
+                      className="field field-sm mono"
+                      value={markingScheme.lab_internals_marks}
+                      onChange={(e) =>
+                        setMarkingScheme((prev) => ({
+                          ...prev,
+                          lab_internals_marks: Math.max(0, Math.min(100, Number(e.target.value) || 0)),
+                        }))
+                      }
+                    />
+                  </div>
+                  <div>
+                    <label style={{ display: 'block', fontSize: 12, color: 'var(--muted)', marginBottom: 4 }}>
+                      End-sem test cases (20) + Viva (10)
+                    </label>
+                    <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
+                      <input
+                        type="number"
+                        min={0}
+                        max={30}
+                        disabled={locked}
+                        aria-label="End-sem test case marks"
+                        className="field field-sm mono"
+                        value={markingScheme.endsem_test_marks}
+                        onChange={(e) =>
+                          setMarkingScheme((prev) => ({
+                            ...prev,
+                            endsem_test_marks: Math.max(0, Math.min(30, Number(e.target.value) || 0)),
+                          }))
+                        }
+                        style={{ width: 64 }}
+                      />
+                      <span style={{ fontSize: 12, color: 'var(--muted)' }}>+</span>
+                      <input
+                        type="number"
+                        min={0}
+                        max={30}
+                        disabled={locked}
+                        aria-label="End-sem viva marks"
+                        className="field field-sm mono"
+                        value={markingScheme.endsem_viva_marks}
+                        onChange={(e) =>
+                          setMarkingScheme((prev) => ({
+                            ...prev,
+                            endsem_viva_marks: Math.max(0, Math.min(30, Number(e.target.value) || 0)),
+                          }))
+                        }
+                        style={{ width: 64 }}
+                      />
+                      <span className="mono" style={{ fontSize: 12, fontWeight: 600 }}>
+                        = {markingScheme.endsem_test_marks + markingScheme.endsem_viva_marks}
+                      </span>
+                    </div>
+                  </div>
+                </div>
+
+                <div style={{ borderTop: '1px solid var(--border-soft)', paddingTop: 10 }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8, flexWrap: 'wrap', gap: 8 }}>
+                    <div style={{ fontSize: 13, fontWeight: 600 }}>
+                      Internal coding exam CO rubric ({coRubricSum(effectiveMarkingScheme)} / {effectiveMarkingScheme.internal_marks})
+                    </div>
+                    {!locked && outcomes.length > 0 ? (
+                      <button
+                        type="button"
+                        className="btn field-sm"
+                        onClick={() =>
+                          setMarkingScheme((prev) => ({
+                            ...prev,
+                            co_rubric: buildEqualCoSplit(outcomes, prev.internal_marks),
+                          }))
+                        }
+                      >
+                        Reset equal CO split
+                      </button>
+                    ) : null}
+                  </div>
+                  {effectiveMarkingScheme.co_rubric.length === 0 ? (
+                    <div style={{ fontSize: 12.5, color: 'var(--muted)' }}>
+                      Add Course Outcomes above to auto-split internal coding exam marks equally across COs.
+                    </div>
+                  ) : (
+                    <table style={{ width: '100%', fontSize: 13 }}>
+                      <thead>
+                        <tr>
+                          <th style={{ textAlign: 'left' }}>CO</th>
+                          <th style={{ textAlign: 'left' }}>Internal coding exam (FA)</th>
+                          <th style={{ textAlign: 'right' }}>Marks</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {effectiveMarkingScheme.co_rubric.map((row, idx) => (
+                          <tr key={row.co_id}>
+                            <td className="mono" style={{ fontWeight: 600 }}>{row.co_code}</td>
+                            <td>
+                              <input
+                                type="text"
+                                disabled={locked}
+                                className="field field-sm"
+                                value={row.exam_name}
+                                onChange={(e) =>
+                                  setMarkingScheme((prev) => ({
+                                    ...prev,
+                                    co_rubric: normalizeMarkingScheme(prev, outcomes).co_rubric.map((item, i) =>
+                                      i === idx ? { ...item, exam_name: e.target.value } : item,
+                                    ),
+                                  }))
+                                }
+                              />
+                            </td>
+                            <td style={{ textAlign: 'right' }}>
+                              <input
+                                type="number"
+                                min={0}
+                                max={200}
+                                disabled={locked}
+                                className="field field-sm mono"
+                                value={row.marks}
+                                onChange={(e) =>
+                                  setMarkingScheme((prev) => ({
+                                    ...prev,
+                                    co_rubric: normalizeMarkingScheme(prev, outcomes).co_rubric.map((item, i) =>
+                                      i === idx ? { ...item, marks: Math.max(0, Number(e.target.value) || 0) } : item,
+                                    ),
+                                  }))
+                                }
+                                style={{ width: 68, textAlign: 'right' }}
+                              />
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  )}
+                </div>
+              </div>
+            </Card>
+          </div>
         </div>
 
         <div style={{ flex: '2 1 280px', display: 'flex', flexDirection: 'column', gap: 12 }}>

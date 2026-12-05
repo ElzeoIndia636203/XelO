@@ -150,6 +150,42 @@ export interface CourseSyllabus {
   updated_at?: string;
 }
 
+export interface CoInternalRubricItem {
+  co_id: string;
+  co_code: string;
+  exam_name: string;
+  marks: number;
+}
+
+export interface CourseMarkingScheme {
+  internal_marks: number;
+  co_rubric: CoInternalRubricItem[];
+  model_marks: number;
+  lab_internals_marks: number;
+  endsem_test_marks: number;
+  endsem_viva_marks: number;
+}
+
+export interface FaScheduleWindow {
+  fa_index: number;
+  fa_label: string;
+  co_id: string;
+  co_code: string;
+  after_session: number;
+  window_start: string;
+  window_end: string;
+  allowed_dates: string[];
+  scheduled_date: string;
+  marks: number;
+}
+
+export interface SessionPlanSchedule {
+  sessions_per_co?: number;
+  fa_windows?: FaScheduleWindow[];
+  model_date?: string;
+  endsem_date?: string;
+}
+
 export interface Course {
   id: string;
   institution_id: string;
@@ -166,6 +202,10 @@ export interface Course {
   plan_status: PlanApprovalStatus;
   plan_remark: string | null;
   rubric: RubricWeights;
+  marking_scheme?: CourseMarkingScheme | null;
+  session_plan_schedule?: SessionPlanSchedule | null;
+  session_plan_status?: PlanApprovalStatus;
+  session_plan_remark?: string | null;
   allowed_langs: string[];
   attainment_target: number;
   final_status: string;

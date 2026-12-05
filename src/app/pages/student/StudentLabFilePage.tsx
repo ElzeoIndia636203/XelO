@@ -4,6 +4,7 @@ import { Link, useParams, useSearchParams } from 'react-router-dom';
 import { Card, Chip, Empty, ErrorNote, ErrorState, Loading, Skeleton } from '../../../components/ui';
 import { DigitalReportFooter } from '../../../components/DigitalReportFooter';
 import { loadCourseData, computeReport, type ComputedStudentReportRow } from '../../../lib/api/report';
+import { computeStudentPerformanceAnalysis, normalizeMarkingScheme } from '../../../lib/logic/markingScheme';
 import { errorMessage } from '../../../lib/errors';
 import { formatDateIst, formatDateTimeIst, formatTimeIst } from '../../../lib/format';
 import { useLoad } from '../../../lib/hooks';
@@ -343,6 +344,66 @@ function LabFileDocument({
             </tr>
           </tbody>
         </table>
+
+        {(() => {
+          const scheme = normalizeMarkingScheme(course.marking_scheme, []);
+          const coScoresPct = Array.from(row.coInternal.entries()).map(([coCode, pct]) => ({ coCode, pct }));
+          const perf = computeStudentPerformanceAnalysis({
+            scheme,
+            avgSessionOutOf100: row.internalPct,
+            attendancePct: row.attendancePct,
+            coScoresPct,
+            endsemPct: row.endsemPct,
+          });
+          return (
+            <div style={{ marginTop: 18, padding: 14, borderRadius: 8, border: '1px solid var(--border)', background: 'var(--bg-subtle)' }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8, marginBottom: 10 }}>
+                <strong style={{ fontSize: 14 }}>Performance Card &amp; Strength Analysis</strong>
+                <span className="mono" style={{ fontSize: 13, fontWeight: 700 }}>
+                  Final: {perf.totalObtained} / {perf.totalMax} ({perf.overallPct}%)
+                </span>
+              </div>
+              <table className="responsive-table st-text-13" style={{ marginBottom: 10 }}>
+                <thead>
+                  <tr>
+                    <th>Assessment component</th>
+                    <th className="st-num">Marks</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <td data-label="Component">Lab internals (scaled from all experiments)</td>
+                    <td data-label="Marks" className="mono st-num">{perf.labInternalsObtained} / {perf.labInternalsMax}</td>
+                  </tr>
+                  <tr>
+                    <td data-label="Component">Internal coding exams (CO-wise FAs)</td>
+                    <td data-label="Marks" className="mono st-num">{perf.internalTestsObtained} / {perf.internalTestsMax}</td>
+                  </tr>
+                  <tr>
+                    <td data-label="Component">Model exam</td>
+                    <td data-label="Marks" className="mono st-num">{perf.modelObtained} / {perf.modelMax}</td>
+                  </tr>
+                  <tr>
+                    <td data-label="Component">End-semester (test cases {perf.endsemTestMax} + viva {perf.endsemVivaMax})</td>
+                    <td data-label="Marks" className="mono st-num">
+                      {row.endsemPct !== null
+                        ? `${perf.endsemTestObtained} + ${perf.endsemVivaObtained} / ${perf.endsemTestMax + perf.endsemVivaMax}`
+                        : `Pending / ${perf.endsemTestMax + perf.endsemVivaMax}`}
+                    </td>
+                  </tr>
+                </tbody>
+              </table>
+              <div style={{ fontSize: 12.5 }}>
+                <strong>Strengths &amp; analysis:</strong>
+                <ul style={{ margin: '6px 0 0 18px', padding: 0 }}>
+                  {perf.strengthHighlights.map((h, i) => (
+                    <li key={i}>{h}</li>
+                  ))}
+                </ul>
+              </div>
+            </div>
+          );
+        })()}
 
         <div style={{ marginTop: 'auto', width: '100%' }}>
           <DigitalReportFooter

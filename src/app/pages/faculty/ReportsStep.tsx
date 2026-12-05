@@ -7,6 +7,7 @@ import { errorMessage } from '../../../lib/errors';
 import { formatDateTimeIst, formatTimeIst } from '../../../lib/format';
 import { useLoad } from '../../../lib/hooks';
 import { histogram10, mean, normalPdf, sd } from '../../../lib/logic/stats';
+import { markingSchemeTotal, normalizeMarkingScheme, scaleLabInternals } from '../../../lib/logic/markingScheme';
 import { buildTableXlsx } from '../../../lib/logic/xlsxExport';
 import { buildZip } from '../../../lib/logic/zip';
 import { useSession } from '../../../lib/session';
@@ -609,6 +610,72 @@ export function ReportsStep({
             </Card>
           </div>
 
+          {(() => {
+            const scheme = normalizeMarkingScheme(dataset.course.marking_scheme, dataset.outcomes);
+            const scaledLab = scaleLabInternals(report.internalMean, scheme.lab_internals_marks);
+            return (
+              <Card
+                title="Course marking scheme & scaled attainment"
+                actions={<Chip tone="neutral">Total: {markingSchemeTotal(scheme)} marks</Chip>}
+                flush
+              >
+                <div style={{ overflowX: 'auto' }}>
+                  <table>
+                    <thead>
+                      <tr>
+                        <th>Component</th>
+                        <th>Rule / CO split</th>
+                        <th style={{ textAlign: 'right' }}>Max marks</th>
+                        <th style={{ textAlign: 'right' }}>Class mean / status</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      <tr>
+                        <td style={{ fontWeight: 600 }}>Lab internals</td>
+                        <td style={{ fontSize: 12, color: 'var(--muted)' }}>
+                          Scaled down from total of all lab experiments (Program Rubrics /50)
+                        </td>
+                        <td className="mono" style={{ textAlign: 'right' }}>{scheme.lab_internals_marks}</td>
+                        <td className="mono" style={{ textAlign: 'right' }}>{scaledLab} / {scheme.lab_internals_marks}</td>
+                      </tr>
+                      {scheme.co_rubric.map((item) => {
+                        const coRow = report.coInternal.find((c) => c.co.id === item.co_id);
+                        return (
+                          <tr key={item.co_id}>
+                            <td style={{ fontWeight: 500 }}>{item.exam_name}</td>
+                            <td className="mono" style={{ fontSize: 12, color: 'var(--muted)' }}>{item.co_code}</td>
+                            <td className="mono" style={{ textAlign: 'right' }}>{item.marks}</td>
+                            <td className="mono" style={{ textAlign: 'right' }}>
+                              {coRow ? `${coRow.meanPct}% (L${coRow.internal.level})` : '—'}
+                            </td>
+                          </tr>
+                        );
+                      })}
+                      <tr>
+                        <td style={{ fontWeight: 600 }}>Model exam</td>
+                        <td style={{ fontSize: 12, color: 'var(--muted)' }}>Scheduled after last FA</td>
+                        <td className="mono" style={{ textAlign: 'right' }}>{scheme.model_marks}</td>
+                        <td className="mono" style={{ textAlign: 'right' }}>—</td>
+                      </tr>
+                      <tr>
+                        <td style={{ fontWeight: 600 }}>End-semester</td>
+                        <td style={{ fontSize: 12, color: 'var(--muted)' }}>
+                          {scheme.endsem_test_marks} test cases + {scheme.endsem_viva_marks} viva
+                        </td>
+                        <td className="mono" style={{ textAlign: 'right' }}>
+                          {scheme.endsem_test_marks + scheme.endsem_viva_marks}
+                        </td>
+                        <td className="mono" style={{ textAlign: 'right' }}>
+                          {report.hasEndsem ? 'Included in overall attainment' : 'Pending end-sem'}
+                        </td>
+                      </tr>
+                    </tbody>
+                  </table>
+                </div>
+              </Card>
+            );
+          })()}
+
           <div className="grid-2" style={{ alignItems: 'start' }}>
             <Card title="Gaps & insights">
               <div style={{ display: 'flex', flexDirection: 'column', gap: 8, fontSize: 13 }}>
@@ -701,6 +768,72 @@ export function ReportsStep({
               </div>
             </Card>
           </div>
+
+          {(() => {
+            const scheme = normalizeMarkingScheme(dataset.course.marking_scheme, dataset.outcomes);
+            const scaledLab = scaleLabInternals(report.internalMean, scheme.lab_internals_marks);
+            return (
+              <Card
+                title="Course marking scheme & scaled attainment"
+                actions={<Chip tone="neutral">Total: {markingSchemeTotal(scheme)} marks</Chip>}
+                flush
+              >
+                <div style={{ overflowX: 'auto' }}>
+                  <table>
+                    <thead>
+                      <tr>
+                        <th>Component</th>
+                        <th>Rule / CO split</th>
+                        <th style={{ textAlign: 'right' }}>Max marks</th>
+                        <th style={{ textAlign: 'right' }}>Class mean / status</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      <tr>
+                        <td style={{ fontWeight: 600 }}>Lab internals</td>
+                        <td style={{ fontSize: 12, color: 'var(--muted)' }}>
+                          Scaled down from total of all lab experiments (Program Rubrics /50)
+                        </td>
+                        <td className="mono" style={{ textAlign: 'right' }}>{scheme.lab_internals_marks}</td>
+                        <td className="mono" style={{ textAlign: 'right' }}>{scaledLab} / {scheme.lab_internals_marks}</td>
+                      </tr>
+                      {scheme.co_rubric.map((item) => {
+                        const coRow = report.coInternal.find((c) => c.co.id === item.co_id);
+                        return (
+                          <tr key={item.co_id}>
+                            <td style={{ fontWeight: 500 }}>{item.exam_name}</td>
+                            <td className="mono" style={{ fontSize: 12, color: 'var(--muted)' }}>{item.co_code}</td>
+                            <td className="mono" style={{ textAlign: 'right' }}>{item.marks}</td>
+                            <td className="mono" style={{ textAlign: 'right' }}>
+                              {coRow ? `${coRow.meanPct}% (L${coRow.internal.level})` : '—'}
+                            </td>
+                          </tr>
+                        );
+                      })}
+                      <tr>
+                        <td style={{ fontWeight: 600 }}>Model exam</td>
+                        <td style={{ fontSize: 12, color: 'var(--muted)' }}>Scheduled after last FA</td>
+                        <td className="mono" style={{ textAlign: 'right' }}>{scheme.model_marks}</td>
+                        <td className="mono" style={{ textAlign: 'right' }}>—</td>
+                      </tr>
+                      <tr>
+                        <td style={{ fontWeight: 600 }}>End-semester</td>
+                        <td style={{ fontSize: 12, color: 'var(--muted)' }}>
+                          {scheme.endsem_test_marks} test cases + {scheme.endsem_viva_marks} viva
+                        </td>
+                        <td className="mono" style={{ textAlign: 'right' }}>
+                          {scheme.endsem_test_marks + scheme.endsem_viva_marks}
+                        </td>
+                        <td className="mono" style={{ textAlign: 'right' }}>
+                          {report.hasEndsem ? 'Included in overall attainment' : 'Pending end-sem'}
+                        </td>
+                      </tr>
+                    </tbody>
+                  </table>
+                </div>
+              </Card>
+            );
+          })()}
 
           <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
             <button type="button" className="btn" onClick={exportInternalSheetXlsx}>

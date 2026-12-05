@@ -828,6 +828,29 @@ export default function HodConsole() {
     { label: 'Waiting for you', value: pendingCount },
   ];
 
+  async function decideSessionPlan(courseId: string, code: string, approve: boolean) {
+    const text = (planRemark[courseId] ?? '').trim();
+    if (!approve && !text) {
+      setErr('A remark is required to decline a session plan.');
+      return;
+    }
+    setApprovingId(courseId);
+    setErr('');
+    const { error } = await supabase.rpc('decide_session_plan', {
+      p_course_id: courseId,
+      p_approve: approve,
+      p_remark: text || null,
+    });
+    setApprovingId(null);
+    if (error) {
+      setErr(errorMessage(error.message));
+      return;
+    }
+    setNotice(`${code} session plan ${approve ? 'approved' : 'declined'}.`);
+    setPlanRemark((prev) => ({ ...prev, [courseId]: '' }));
+    await loadAll();
+  }
+
   async function openEndsemPreview(assessmentId: string) {
     setEndsemPreviewId(assessmentId);
     setEndsemPreviewData(null);
@@ -1623,7 +1646,36 @@ export default function HodConsole() {
                               </div>
                             </div>
                           )}
-                          {!isFinal && a.kind !== 'End-sem set' && (
+                          {!isFinal && a.kind === 'Session plan' && (
+                            <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+                              <input
+                                type="text"
+                                placeholder="Remark (required to decline)"
+                                value={planRemark[a.entity_id] ?? ''}
+                                onChange={(e) => setPlanRemark((prev) => ({ ...prev, [a.entity_id]: e.target.value }))}
+                                style={{ borderRadius: 4, border: '1px solid var(--border)', padding: '4px 8px', fontSize: '0.8rem' }}
+                              />
+                              <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                                <button
+                                  onClick={() => void decideSessionPlan(a.entity_id, a.course_code, true)}
+                                  disabled={approvingId === a.entity_id}
+                                  className="btn-primary"
+                                  style={{ fontSize: '0.8rem', padding: '4px 12px' }}
+                                >
+                                  {approvingId === a.entity_id ? 'Approving…' : 'Approve session plan'}
+                                </button>
+                                <button
+                                  onClick={() => void decideSessionPlan(a.entity_id, a.course_code, false)}
+                                  disabled={approvingId === a.entity_id}
+                                  className="btn-outline"
+                                  style={{ fontSize: '0.8rem', padding: '4px 12px' }}
+                                >
+                                  Decline with remarks
+                                </button>
+                              </div>
+                            </div>
+                          )}
+                          {!isFinal && a.kind !== 'End-sem set' && a.kind !== 'Session plan' && (
                             <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
                               <input
                                 type="text"
