@@ -272,8 +272,8 @@ export function SessionPlanStep({
                   aria-pressed={on}
                   onClick={() => toggleWeekday(w.day)}
                   style={{
-                    border: `1px solid ${on ? 'var(--ink)' : 'var(--border)'}`,
-                    background: on ? 'var(--ink)' : 'var(--surface)',
+                    border: `1px solid ${on ? 'var(--brand-light, #007AFF)' : 'var(--border)'}`,
+                    background: on ? 'var(--brand-light, #007AFF)' : 'var(--surface)',
                     color: on ? '#FFFFFF' : 'var(--ink)',
                   }}
                 >
@@ -370,7 +370,7 @@ export function SessionPlanStep({
                     p.kind === 'blocked'
                       ? {
                           background:
-                            'repeating-linear-gradient(135deg,#FFFFFF,#FFFFFF 6px,#F6F5F1 6px,#F6F5F1 12px)',
+                            'repeating-linear-gradient(135deg, var(--surface) 0, var(--surface) 6px, var(--surface-alt) 6px, var(--surface-alt) 12px)',
                         }
                       : undefined
                   }

@@ -440,7 +440,7 @@ export function ClassroomStep({
                         justifyContent: 'center',
                         fontSize: 12,
                         fontWeight: 600,
-                        background: s.status === 'conducted' || s.status === 'active' ? 'var(--ink)' : 'var(--surface-alt)',
+                        background: s.status === 'conducted' || s.status === 'active' ? 'var(--brand-light, #007AFF)' : 'var(--surface-alt)',
                         color: s.status === 'conducted' || s.status === 'active' ? '#FFFFFF' : 'var(--muted)',
                       }}
                     >

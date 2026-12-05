@@ -825,7 +825,7 @@ function LiveSessionPanel({
                         onClick={() => setInspectSessionId(s.id)}
                         style={{
                           border: `1px solid ${s.id === inspectSessionId ? 'var(--ink)' : 'var(--border)'}`,
-                          background: s.id === inspectSessionId ? 'var(--ink)' : 'var(--surface)',
+                          background: s.id === inspectSessionId ? 'var(--brand-light, #007AFF)' : 'var(--surface)',
                           color: s.id === inspectSessionId ? '#FFFFFF' : 'var(--ink)',
                         }}
                       >
