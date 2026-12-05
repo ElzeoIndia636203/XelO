@@ -548,20 +548,22 @@ export function LoginPage() {
           </div>
         ) : null}
 
-        {otpSentEmail || inAppOtpCtx ? (
+        {otpSentEmail || inAppOtpCtx ? (() => {
+          const otpLen = inAppOtpCtx ? 6 : 8;
+          return (
           <form onSubmit={(e) => void handleVerifyAnyOtp(e)} style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
             <div style={{ fontSize: 12, color: 'var(--muted)' }}>
               {inAppOtpCtx
                 ? 'Enter the 6-digit OTP from XeIO App / WhatsApp'
-                : 'Enter the 6-digit verification code from your email'}
+                : 'Enter the 8-digit verification code from your email'}
             </div>
             <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
               <div
                 role="group"
-                aria-label="6-digit OTP code"
+                aria-label={`${otpLen}-digit OTP code`}
                 style={{ display: 'flex', gap: 6, flex: '1 1 auto' }}
               >
-                {Array.from({ length: 6 }, (_, idx) => {
+                {Array.from({ length: otpLen }, (_, idx) => {
                   const digit = otpCode[idx] ?? '';
                   return (
                     <input
@@ -576,18 +578,18 @@ export function LoginPage() {
                       value={digit}
                       onChange={(e) => {
                         const raw = e.target.value.replace(/\D/g, '');
-                        const chars = otpCode.padEnd(6, ' ').slice(0, 6).split('');
+                        const chars = otpCode.padEnd(otpLen, ' ').slice(0, otpLen).split('');
                         if (raw.length > 1) {
-                          const pasted = raw.slice(0, 6);
+                          const pasted = raw.slice(0, otpLen);
                           setOtpCode(pasted);
-                          const focusIdx = Math.min(pasted.length - 1, 5);
+                          const focusIdx = Math.min(pasted.length - 1, otpLen - 1);
                           document.getElementById(`otp-digit-${focusIdx}`)?.focus();
                           return;
                         }
                         chars[idx] = raw || ' ';
                         const next = chars.join('').replace(/\s+$/g, '').replace(/ /g, '');
                         setOtpCode(next);
-                        if (raw && idx < 5) {
+                        if (raw && idx < otpLen - 1) {
                           document.getElementById(`otp-digit-${idx + 1}`)?.focus();
                         }
                       }}
@@ -600,20 +602,20 @@ export function LoginPage() {
                           document.getElementById(`otp-digit-${idx - 1}`)?.focus();
                         } else if (e.key === 'ArrowLeft' && idx > 0) {
                           document.getElementById(`otp-digit-${idx - 1}`)?.focus();
-                        } else if (e.key === 'ArrowRight' && idx < 5) {
+                        } else if (e.key === 'ArrowRight' && idx < otpLen - 1) {
                           document.getElementById(`otp-digit-${idx + 1}`)?.focus();
                         }
                       }}
                       onPaste={(e) => {
-                        const text = e.clipboardData.getData('text').replace(/\D/g, '').slice(0, 6);
+                        const text = e.clipboardData.getData('text').replace(/\D/g, '').slice(0, otpLen);
                         if (!text) return;
                         e.preventDefault();
                         setOtpCode(text);
-                        const focusIdx = Math.min(text.length - 1, 5);
+                        const focusIdx = Math.min(text.length - 1, otpLen - 1);
                         document.getElementById(`otp-digit-${focusIdx}`)?.focus();
                       }}
                       style={{
-                        width: 40,
+                        width: otpLen === 8 ? 36 : 40,
                         height: 44,
                         textAlign: 'center',
                         fontSize: 18,
@@ -635,7 +637,8 @@ export function LoginPage() {
               </button>
             </div>
           </form>
-        ) : null}
+          );
+        })() : null}
 
         {activeError ? (
           <div className="banner banner-err" role="alert">
