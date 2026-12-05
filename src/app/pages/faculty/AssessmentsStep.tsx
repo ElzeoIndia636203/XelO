@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
+import { Modal } from '../../../components/ui';
 import { errorMessage } from '../../../lib/errors';
 import {
   assistPickBest30,
@@ -7,6 +8,11 @@ import {
   validateAssessmentRules,
   type AssessmentRules,
 } from '../../../lib/logic/endsem';
+import {
+  buildPracticeSampleXlsx,
+  parsePracticeQuestionsFromRows,
+  readSpreadsheetRows,
+} from '../../../lib/logic/questionSheet';
 import { supabase } from '../../../lib/supabase';
 import type { Batch, Course, CourseOutcome, Enrollment, Profile } from '../../../lib/types';
 
@@ -118,6 +124,23 @@ export function AssessmentsStep({
   const [proctorCamera, setProctorCamera] = useState(false);
   const [proctorMic, setProctorMic] = useState(false);
   const [proctorReason, setProctorReason] = useState('Standard lab environment (Moderate default)');
+  const [manualOpen, setManualOpen] = useState(false);
+  const [manualTitle, setManualTitle] = useState('');
+  const [manualCo, setManualCo] = useState(outcomes[0]?.code ?? 'CO1');
+  const [manualDiff, setManualDiff] = useState<'easy' | 'medium' | 'hard'>('medium');
+  const [manualStatement, setManualStatement] = useState('');
+  const [manualVis1In, setManualVis1In] = useState('');
+  const [manualVis1Out, setManualVis1Out] = useState('');
+  const [manualVis2In, setManualVis2In] = useState('');
+  const [manualVis2Out, setManualVis2Out] = useState('');
+  const [manualHid1In, setManualHid1In] = useState('');
+  const [manualHid1Out, setManualHid1Out] = useState('');
+  const [manualHid2In, setManualHid2In] = useState('');
+  const [manualHid2Out, setManualHid2Out] = useState('');
+  const [manualHid3In, setManualHid3In] = useState('');
+  const [manualHid3Out, setManualHid3Out] = useState('');
+  const [manualRefLang, setManualRefLang] = useState(course.allowed_langs[0] ?? 'c');
+  const [manualRefCode, setManualRefCode] = useState('');
   const [selectedCos, setSelectedCos] = useState<string[]>(() => outcomes.map((o) => o.id));
   const [candidates, setCandidates] = useState<CandidateRow[]>([]);
   const [schedDate, setSchedDate] = useState('2026-12-10T10:00');
@@ -271,6 +294,129 @@ export function AssessmentsStep({
     setBusy(false);
     onNotify('Assessment rules and proctoring level saved.', true);
     await loadAssessment();
+  }
+
+  async function ensureAssessmentId(): Promise<string | null> {
+    if (assessment?.id) return assessment.id;
+    const { data: createdId, error: ce } = await supabase.rpc('create_assessment', {
+      p_course_id: course.id,
+      p_batch_id: batchId,
+      p_rules: rules,
+      p_cos: selectedCos,
+    });
+    if (ce || !createdId) {
+      onNotify(errorMessage(ce ?? 'create_failed'), false);
+      return null;
+    }
+    return createdId as string;
+  }
+
+  function downloadAssessmentTemplate() {
+    const bytes = buildPracticeSampleXlsx(outcomes[0]?.code ?? 'CO1');
+    const copy = new Uint8Array(bytes.byteLength);
+    copy.set(bytes);
+    const blob = new Blob([copy.buffer], {
+      type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `${course.code}-endsem-questions-template.xlsx`;
+    a.click();
+    URL.revokeObjectURL(url);
+  }
+
+  async function handleUploadExcel(file: File) {
+    setBusy(true);
+    try {
+      const rows = await readSpreadsheetRows(file);
+      const parsed = parsePracticeQuestionsFromRows(
+        rows,
+        outcomes[0]?.code ?? 'CO1',
+      );
+      if (parsed.length === 0) {
+        onNotify('No valid questions found in the spreadsheet. Check the Excel template columns.', false);
+        return;
+      }
+      const targetId = await ensureAssessmentId();
+      if (!targetId) return;
+      const { data: added, error } = await supabase.rpc('add_assessment_questions', {
+        p_assessment_id: targetId,
+        p_questions: parsed,
+      });
+      if (error) {
+        onNotify(errorMessage(error), false);
+        return;
+      }
+      onNotify(`Imported ${String(added ?? parsed.length)} end-sem question(s) from Excel.`, true);
+      await loadAssessment();
+    } catch (err) {
+      onNotify(errorMessage(err), false);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function handleAddManualQuestion() {
+    if (!manualTitle.trim() || !manualStatement.trim()) {
+      onNotify('Enter question title and problem statement.', false);
+      return;
+    }
+    const visibleTests = [
+      { input: manualVis1In, expected: manualVis1Out },
+      { input: manualVis2In, expected: manualVis2Out },
+    ].filter((t) => t.expected.trim().length > 0);
+    const hiddenTests = [
+      { input: manualHid1In, expected: manualHid1Out },
+      { input: manualHid2In, expected: manualHid2Out },
+      { input: manualHid3In, expected: manualHid3Out },
+    ].filter((t) => t.expected.trim().length > 0);
+    if (visibleTests.length === 0 || hiddenTests.length === 0) {
+      onNotify('Provide at least 1 visible test case and 1 hidden test case with expected output.', false);
+      return;
+    }
+    setBusy(true);
+    try {
+      const targetId = await ensureAssessmentId();
+      if (!targetId) return;
+      const payload = [
+        {
+          title: manualTitle.trim(),
+          statement: manualStatement.trim(),
+          co_code: manualCo || (outcomes[0]?.code ?? 'CO1'),
+          difficulty: manualDiff,
+          visible_tests: visibleTests,
+          hidden_tests: hiddenTests,
+          references: manualRefCode.trim() ? { [manualRefLang]: manualRefCode } : {},
+        },
+      ];
+      const { error } = await supabase.rpc('add_assessment_questions', {
+        p_assessment_id: targetId,
+        p_questions: payload,
+      });
+      if (error) {
+        onNotify(errorMessage(error), false);
+        return;
+      }
+      setManualOpen(false);
+      setManualTitle('');
+      setManualStatement('');
+      setManualVis1In('');
+      setManualVis1Out('');
+      setManualVis2In('');
+      setManualVis2Out('');
+      setManualHid1In('');
+      setManualHid1Out('');
+      setManualHid2In('');
+      setManualHid2Out('');
+      setManualHid3In('');
+      setManualHid3Out('');
+      setManualRefCode('');
+      onNotify('Manual end-sem question added.', true);
+      await loadAssessment();
+    } finally {
+      setBusy(false);
+    }
   }
 
   async function handleGenerate40() {
@@ -708,12 +854,32 @@ export function AssessmentsStep({
           </div>
 
           {!assessment?.rules_locked && (
-            <div style={{ display: 'flex', gap: 10 }}>
+            <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'center' }}>
               <button type="button" className="btn" disabled={busy} onClick={handleSaveRules}>
                 Save rules
               </button>
               <button type="button" className="btn-primary" disabled={busy} onClick={handleGenerate40}>
                 Generate 40 questions (1 AI run)
+              </button>
+              <button type="button" className="btn" disabled={busy} onClick={() => setManualOpen(true)}>
+                + Add manual question
+              </button>
+              <label className="btn" style={{ cursor: busy ? 'not-allowed' : 'pointer' }}>
+                Upload Excel
+                <input
+                  type="file"
+                  accept=".xlsx,.xls,.csv"
+                  disabled={busy}
+                  style={{ display: 'none' }}
+                  onChange={(e) => {
+                    const file = e.target.files?.[0];
+                    e.target.value = '';
+                    if (file) void handleUploadExcel(file);
+                  }}
+                />
+              </label>
+              <button type="button" className="btn" disabled={busy} onClick={downloadAssessmentTemplate}>
+                Excel template
               </button>
             </div>
           )}
@@ -723,10 +889,30 @@ export function AssessmentsStep({
       {/* E2: Generate & approve 30 */}
       {viewStage === 'generate' && (
         <div className="card" style={{ padding: 20 }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 12, flexWrap: 'wrap' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 12, flexWrap: 'wrap' }}>
             <h2 style={{ fontSize: '1.05rem', fontWeight: 600, margin: 0, marginRight: 'auto' }}>
               E2 · Select 30 of 40 ({approvedCount}/30 selected)
             </h2>
+            <button type="button" className="btn" disabled={busy} onClick={() => setManualOpen(true)}>
+              + Add manual question
+            </button>
+            <label className="btn" style={{ cursor: busy ? 'not-allowed' : 'pointer' }}>
+              Upload Excel
+              <input
+                type="file"
+                accept=".xlsx,.xls,.csv"
+                disabled={busy}
+                style={{ display: 'none' }}
+                onChange={(e) => {
+                  const file = e.target.files?.[0];
+                  e.target.value = '';
+                  if (file) void handleUploadExcel(file);
+                }}
+              />
+            </label>
+            <button type="button" className="btn" disabled={busy} onClick={downloadAssessmentTemplate}>
+              Excel template
+            </button>
             <button type="button" className="btn" disabled={busy} onClick={handleAssistPick30}>
               Assist pick best 30
             </button>
@@ -1046,6 +1232,103 @@ export function AssessmentsStep({
           )}
         </div>
       )}
+      <Modal
+        open={manualOpen}
+        title="Add manual end-sem question"
+        onClose={() => setManualOpen(false)}
+      >
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 10, maxHeight: '72vh', overflowY: 'auto', paddingRight: 4 }}>
+          <div style={{ display: 'grid', gridTemplateColumns: '2fr 1fr 1fr', gap: 8 }}>
+            <div>
+              <label style={{ fontSize: 12, color: 'var(--muted)' }}>Title</label>
+              <input
+                type="text"
+                className="field field-sm"
+                value={manualTitle}
+                onChange={(e) => setManualTitle(e.target.value)}
+                placeholder="e.g. Student Structure Sort"
+              />
+            </div>
+            <div>
+              <label style={{ fontSize: 12, color: 'var(--muted)' }}>CO</label>
+              <select className="field field-sm" value={manualCo} onChange={(e) => setManualCo(e.target.value)}>
+                {(outcomes.length > 0 ? outcomes : [{ id: 'co1', code: 'CO1' }]).map((o) => (
+                  <option key={o.id} value={o.code}>{o.code}</option>
+                ))}
+              </select>
+            </div>
+            <div>
+              <label style={{ fontSize: 12, color: 'var(--muted)' }}>Difficulty</label>
+              <select
+                className="field field-sm"
+                value={manualDiff}
+                onChange={(e) => setManualDiff(e.target.value as 'easy' | 'medium' | 'hard')}
+              >
+                <option value="easy">Easy</option>
+                <option value="medium">Medium</option>
+                <option value="hard">Hard</option>
+              </select>
+            </div>
+          </div>
+
+          <div>
+            <label style={{ fontSize: 12, color: 'var(--muted)' }}>Problem statement</label>
+            <textarea
+              rows={3}
+              className="field"
+              value={manualStatement}
+              onChange={(e) => setManualStatement(e.target.value)}
+              placeholder="Describe the problem, input format, and output format…"
+            />
+          </div>
+
+          <div style={{ fontSize: 12, fontWeight: 600 }}>Visible test cases (2)</div>
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
+            <input className="field field-sm mono" placeholder="Visible 1 input" value={manualVis1In} onChange={(e) => setManualVis1In(e.target.value)} />
+            <input className="field field-sm mono" placeholder="Visible 1 expected output" value={manualVis1Out} onChange={(e) => setManualVis1Out(e.target.value)} />
+            <input className="field field-sm mono" placeholder="Visible 2 input" value={manualVis2In} onChange={(e) => setManualVis2In(e.target.value)} />
+            <input className="field field-sm mono" placeholder="Visible 2 expected output" value={manualVis2Out} onChange={(e) => setManualVis2Out(e.target.value)} />
+          </div>
+
+          <div style={{ fontSize: 12, fontWeight: 600 }}>Hidden test cases (3)</div>
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
+            <input className="field field-sm mono" placeholder="Hidden 1 input" value={manualHid1In} onChange={(e) => setManualHid1In(e.target.value)} />
+            <input className="field field-sm mono" placeholder="Hidden 1 expected output" value={manualHid1Out} onChange={(e) => setManualHid1Out(e.target.value)} />
+            <input className="field field-sm mono" placeholder="Hidden 2 input" value={manualHid2In} onChange={(e) => setManualHid2In(e.target.value)} />
+            <input className="field field-sm mono" placeholder="Hidden 2 expected output" value={manualHid2Out} onChange={(e) => setManualHid2Out(e.target.value)} />
+            <input className="field field-sm mono" placeholder="Hidden 3 input" value={manualHid3In} onChange={(e) => setManualHid3In(e.target.value)} />
+            <input className="field field-sm mono" placeholder="Hidden 3 expected output" value={manualHid3Out} onChange={(e) => setManualHid3Out(e.target.value)} />
+          </div>
+
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: 4 }}>
+            <label style={{ fontSize: 12, fontWeight: 600 }}>Reference solution (optional)</label>
+            <select
+              className="field field-sm mono"
+              value={manualRefLang}
+              onChange={(e) => setManualRefLang(e.target.value)}
+              style={{ width: 110 }}
+            >
+              {(course.allowed_langs.length > 0 ? course.allowed_langs : ['c']).map((l) => (
+                <option key={l} value={l}>{l}</option>
+              ))}
+            </select>
+          </div>
+          <textarea
+            rows={4}
+            className="field mono"
+            value={manualRefCode}
+            onChange={(e) => setManualRefCode(e.target.value)}
+            placeholder="Paste reference solution code…"
+          />
+
+          <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, marginTop: 6 }}>
+            <button type="button" className="btn" onClick={() => setManualOpen(false)}>Cancel</button>
+            <button type="button" className="btn btn-primary" disabled={busy} onClick={() => void handleAddManualQuestion()}>
+              {busy ? 'Saving…' : 'Add question'}
+            </button>
+          </div>
+        </div>
+      </Modal>
     </div>
   );
 }
