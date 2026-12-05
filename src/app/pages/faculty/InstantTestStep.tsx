@@ -2325,7 +2325,14 @@ export function InstantTestStep({
 
             {scopeType === 'students' && (
               <div style={{ maxHeight: 150, overflowY: 'auto', display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(210px, 1fr))', gap: 6 }}>
-                {enrollments.map((e) => {
+                {[...enrollments]
+                  .sort((a, b) =>
+                    comparePrnLast4(
+                      studentMap.get(a.student_id)?.roll_no ?? '',
+                      studentMap.get(b.student_id)?.roll_no ?? '',
+                    ),
+                  )
+                  .map((e) => {
                   const sp = studentMap.get(e.student_id);
                   return (
                     <label key={e.id} style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 12 }}>
@@ -2711,6 +2718,7 @@ export function InstantTestStep({
                 <div style={{ maxHeight: '48vh', overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: 6 }}>
                   {available.map((e) => {
                     const sp = studentMap.get(e.student_id);
+                    const batchName = batches.find((b) => b.id === e.batch_id)?.name;
                     return (
                       <label key={e.id} style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 13 }}>
                         <input
@@ -2726,6 +2734,7 @@ export function InstantTestStep({
                         />
                         <span className="mono">{sp?.roll_no ?? '—'}</span>
                         <span>{sp?.full_name ?? e.student_id}</span>
+                        {batchName ? <span style={{ fontSize: 11, color: 'var(--muted)' }}>({batchName})</span> : null}
                       </label>
                     );
                   })}
