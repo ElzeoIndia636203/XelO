@@ -1019,11 +1019,11 @@ export function Workbench({
                 <div
                   style={{
                     padding: 12,
-                    borderRadius: 5,
+                    borderRadius: 8,
                     fontSize: 12,
-                    border: `1px solid ${allHiddenPassed ? '#0E5E52' : '#D6D3C9'}`,
-                    background: allHiddenPassed ? '#E6F0EC' : '#F1EFE9',
-                    color: allHiddenPassed ? '#0E5E52' : '#3D3C38',
+                    border: `1px solid ${allHiddenPassed ? 'var(--teal, #0E5E52)' : 'var(--border, #D6D3C9)'}`,
+                    background: allHiddenPassed ? 'var(--teal-tint, #E6F0EC)' : 'var(--surface, #F1EFE9)',
+                    color: allHiddenPassed ? 'var(--teal, #0E5E52)' : 'var(--ink, #3D3C38)',
                   }}
                 >
                   <strong>
