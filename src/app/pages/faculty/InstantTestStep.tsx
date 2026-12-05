@@ -805,6 +805,25 @@ export function InstantTestStep({
       return;
     }
     setQuestions((prev) => prev.map((x) => (x.id === qId ? { ...x, approved: true } : x)));
+
+    const slotQs = questions
+      .filter((x) => x.slot === q.slot && x.id !== qId)
+      .sort((a, b) => a.variant - b.variant);
+    const nextInSlot =
+      slotQs.find((x) => x.variant > q.variant && !x.approved) ??
+      slotQs.find((x) => !x.approved) ??
+      slotQs.find((x) => x.variant > q.variant);
+    if (nextInSlot) {
+      setActiveVariant(nextInSlot.variant);
+      return;
+    }
+    const nextOtherSlot = questions
+      .filter((x) => x.slot !== q.slot && !x.approved)
+      .sort((a, b) => a.slot - b.slot || a.variant - b.variant)[0];
+    if (nextOtherSlot) {
+      setActiveSlot(nextOtherSlot.slot);
+      setActiveVariant(nextOtherSlot.variant);
+    }
   }
 
   function discardQuestionDraft(qId: string) {
