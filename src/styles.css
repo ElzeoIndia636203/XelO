@@ -1467,19 +1467,26 @@ th {
     font-size: 13.5px;
   }
 
+  .workbench-root > header {
+    padding: 4px 10px !important;
+    gap: 6px !important;
+    min-height: 36px !important;
+  }
+
   .workbench-mobile-tabs {
     display: flex;
     border-bottom: 1px solid #2C2B28;
     background: #1B1B1A;
+    flex-shrink: 0;
   }
 
   .workbench-mobile-tab {
     flex: 1 1 0;
-    min-height: 44px;
+    min-height: 36px;
     border: 0;
     background: transparent;
     color: #A8A69E;
-    font-size: 13px;
+    font-size: 12.5px;
     font-weight: 600;
     cursor: pointer;
     border-bottom: 2px solid transparent;
@@ -1498,34 +1505,40 @@ th {
 
   .workbench-split {
     flex-direction: column;
+    min-height: 0;
   }
 
   .mobile-pane-hidden {
-    display: none;
+    display: none !important;
   }
 
   .mobile-pane-active {
-    display: flex;
-    flex: 1 1 auto;
-    width: 100%;
-    max-height: none;
-    min-height: 300px;
+    display: flex !important;
+    flex: 1 1 auto !important;
+    width: 100% !important;
+    max-height: none !important;
+    min-height: 0 !important;
   }
 
   .workbench-problem {
-    border-right: 0;
-    padding: 12px;
+    border-right: 0 !important;
+    padding: 12px !important;
   }
 
   .workbench-editor-pane {
     width: 100%;
     min-width: 0;
+    min-height: 0;
     flex: 1 1 auto;
+  }
+
+  .workbench-editor-pane:has(> .mobile-pane-hidden) {
+    flex: 0 0 auto;
   }
 
   .workbench-console-pane {
     height: auto;
-    min-height: 260px;
+    min-height: 0 !important;
   }
 
   .workbench-esc-hint {
@@ -1537,14 +1550,11 @@ th {
   }
 
   .workbench-mobile-bar {
-    position: fixed;
-    left: 0;
-    right: 0;
-    bottom: 0;
-    z-index: 45;
+    position: static;
+    flex-shrink: 0;
     display: flex;
     gap: 8px;
-    padding: 8px 10px calc(8px + env(safe-area-inset-bottom));
+    padding: 6px 10px calc(6px + env(safe-area-inset-bottom));
     background: #141413;
     border-top: 1px solid #2C2B28;
   }
