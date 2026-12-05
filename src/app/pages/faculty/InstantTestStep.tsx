@@ -2694,7 +2694,15 @@ export function InstantTestStep({
       >
         {addStudentTest ? (() => {
           const existingIds = new Set((participantsByTest[addStudentTest.id] ?? []).map((p) => p.student_id));
-          const available = enrollments.filter((e) => !existingIds.has(e.student_id));
+          const available = enrollments
+            .filter((e) => !existingIds.has(e.student_id))
+            .slice()
+            .sort((a, b) =>
+              comparePrnLast4(
+                studentMap.get(a.student_id)?.roll_no ?? '',
+                studentMap.get(b.student_id)?.roll_no ?? '',
+              ),
+            );
           return (
             <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
               {available.length === 0 ? (
