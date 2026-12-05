@@ -1546,7 +1546,7 @@ th {
   }
 
   .workbench-actions {
-    display: none;
+    display: none !important;
   }
 
   .workbench-mobile-bar {
