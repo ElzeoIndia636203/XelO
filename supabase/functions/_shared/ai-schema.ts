@@ -18,6 +18,24 @@ export interface OutcomesDraft {
   map: DraftCoPoEntry[];
 }
 
+export type StudentSyllabusLevel = 'ug_basic' | 'ug_advanced' | 'pg_advanced';
+
+export interface SyllabusUnitDraft {
+  unit: number;
+  co: string;
+  title: string;
+  topics: string[];
+  hours: number;
+}
+
+export interface CourseSyllabusDraft {
+  syllabus_title: string;
+  level_summary: string;
+  units: SyllabusUnitDraft[];
+  outcomes: DraftOutcome[];
+  map: DraftCoPoEntry[];
+}
+
 export interface DraftTestCase {
   input: string;
   expected: string;
@@ -171,6 +189,52 @@ export function validateOutcomesDraft(raw: unknown): OutcomesDraft {
   }
 
   return { outcomes, map };
+}
+
+export function validateCourseSyllabusDraft(raw: unknown): CourseSyllabusDraft {
+  if (!raw || typeof raw !== 'object') {
+    throw new Error('invalid_ai_shape');
+  }
+  const obj = raw as Record<string, unknown>;
+  const outcomesAndMap = validateOutcomesDraft(raw);
+
+  const syllabusTitle =
+    typeof obj.syllabus_title === 'string' && obj.syllabus_title.trim().length >= 3
+      ? obj.syllabus_title.trim()
+      : 'Course Syllabus';
+  const levelSummary =
+    typeof obj.level_summary === 'string' ? obj.level_summary.trim() : '';
+
+  if (!Array.isArray(obj.units) || obj.units.length === 0 || obj.units.length > 12) {
+    throw new Error('invalid_ai_shape');
+  }
+
+  const units: SyllabusUnitDraft[] = obj.units.map((u, idx) => {
+    if (!u || typeof u !== 'object') throw new Error('invalid_ai_shape');
+    const rec = u as Record<string, unknown>;
+    const unitNum = Number.isInteger(Number(rec.unit)) && Number(rec.unit) >= 1 ? Number(rec.unit) : idx + 1;
+    const co = typeof rec.co === 'string' && /^CO\d{1,2}$/.test(rec.co.trim().toUpperCase())
+      ? rec.co.trim().toUpperCase()
+      : outcomesAndMap.outcomes.at(idx)?.code ?? `CO${idx + 1}`;
+    const title = typeof rec.title === 'string' ? rec.title.trim() : '';
+    const rawTopics = Array.isArray(rec.topics) ? rec.topics : [];
+    const topics = rawTopics
+      .filter((t): t is string => typeof t === 'string' && t.trim().length > 0)
+      .map((t) => t.trim());
+    const hours = Number.isInteger(Number(rec.hours)) && Number(rec.hours) >= 1 ? Number(rec.hours) : 4;
+    if (title.length < 3 || topics.length === 0) {
+      throw new Error('invalid_ai_shape');
+    }
+    return { unit: unitNum, co, title, topics, hours };
+  });
+
+  return {
+    syllabus_title: syllabusTitle,
+    level_summary: levelSummary,
+    units,
+    outcomes: outcomesAndMap.outcomes,
+    map: outcomesAndMap.map,
+  };
 }
 
 function parseTests(raw: unknown, expectedCount: number): DraftTestCase[] {

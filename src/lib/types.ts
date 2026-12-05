@@ -132,6 +132,24 @@ export interface RubricWeights {
   viva: number;
 }
 
+export type StudentSyllabusLevel = 'ug_basic' | 'ug_advanced' | 'pg_advanced';
+
+export interface SyllabusUnit {
+  unit: number;
+  co: string;
+  title: string;
+  topics: string[];
+  hours: number;
+}
+
+export interface CourseSyllabus {
+  syllabus_title: string;
+  student_level: StudentSyllabusLevel;
+  level_summary: string;
+  units: SyllabusUnit[];
+  updated_at?: string;
+}
+
 export interface Course {
   id: string;
   institution_id: string;
@@ -151,6 +169,7 @@ export interface Course {
   allowed_langs: string[];
   attainment_target: number;
   final_status: string;
+  syllabus?: CourseSyllabus | null;
   created_at: string;
 }
 

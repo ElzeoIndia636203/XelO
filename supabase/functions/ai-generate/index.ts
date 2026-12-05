@@ -5,6 +5,7 @@ import {
   validateBankDraft,
   validateClassTaskDraft,
   validateCoursePlanReviewDraft,
+  validateCourseSyllabusDraft,
   validateFeedbackLoopDraft,
   validateInstantBucketDraft,
   validateLabCandidatesDraft,
@@ -25,6 +26,15 @@ const BodySchema = z.discriminatedUnion('kind', [
     kind: z.literal('outcomes'),
     course_id: z.string().uuid(),
     syllabus: z.string().min(20).max(50_000),
+  }),
+  z.object({
+    kind: z.literal('course_syllabus'),
+    course_id: z.string().uuid(),
+    course_title: z.string().min(2).max(240),
+    num_cos: z.number().int().min(2).max(8),
+    student_level: z.enum(['ug_basic', 'ug_advanced', 'pg_advanced']),
+    focus_notes: z.string().max(2000).optional(),
+    po_list: z.string().max(4000).optional(),
   }),
   z.object({
     kind: z.literal('lab_candidates'),
@@ -193,6 +203,46 @@ Deno.serve(withHandler(async (req: Request, { origin }) => {
       return json({ draft, run_id: runId }, 200, origin);
     }
 
+    if (parsed.data.kind === 'course_syllabus') {
+      const levelGuidance =
+        parsed.data.student_level === 'ug_basic'
+          ? 'UG level - Basic: keep topics simple, clear, and foundational with gradual progression and practical basics.'
+          : parsed.data.student_level === 'ug_advanced'
+            ? 'UG level - Advanced: keep moderate overall rigor and include at most 2-3 difficult/advanced topics across the syllabus.'
+            : 'PG level - Advanced: design an advanced graduate-level syllabus assuming UG level concepts as a prerequisite.';
+
+      const draft = await callLlmJson(
+        {
+          task: 'academic',
+          system:
+            'You are XeIO Assist, an NBA/NAAC curriculum and outcome-based education expert. Return ONLY valid JSON with shape {"syllabus_title":"...","level_summary":"...","units":[{"unit":1,"co":"CO1","title":"...","topics":["...","..."],"hours":4}],"outcomes":[{"code":"CO1","statement":"...","btl":3,"unit":1}],"map":[{"co":"CO1","po":"PO1","level":3}]}. Rules: (1) Generate the exact requested number of COs (CO1..CON) and matching syllabus units. (2) Strictly follow the student level difficulty guidance. (3) Assign realistic Bloom Taxonomy levels (btl 1..6) appropriate for the student level. (4) Map ONLY to the PO/PSO codes provided (or PO1..PO11, PSO1..PSO2 if none listed), with strengths 1 (low), 2 (moderate), 3 (high), omitting unrelated mappings.',
+          user:
+            `Course: ${course.code} — ${parsed.data.course_title}\n` +
+            `Number of COs & Units: ${parsed.data.num_cos}\n` +
+            `Student level: ${levelGuidance}\n` +
+            (parsed.data.focus_notes?.trim() ? `Focus / prerequisite notes: ${parsed.data.focus_notes.trim()}\n` : '') +
+            (parsed.data.po_list?.trim() ? `\nRegistered Department POs and PSOs:\n${parsed.data.po_list.trim()}` : ''),
+        },
+        validateCourseSyllabusDraft,
+      );
+
+      await admin.from('ai_runs').update({ status: 'completed' }).eq('id', runId);
+      await admin.rpc('audit', {
+        p_action: 'ai_generate_course_syllabus',
+        p_object_type: 'course',
+        p_object_id: course.id,
+        p_detail: {
+          run_id: runId,
+          student_level: parsed.data.student_level,
+          outcomes: draft.outcomes.length,
+          units: draft.units.length,
+        },
+        p_institution_id: course.institution_id,
+        p_actor_id: authData.user.id,
+      });
+      return json({ draft, run_id: runId }, 200, origin);
+    }
+
     if (parsed.data.kind === 'class_task') {
       const draft = await callLlmJson(
         {
@@ -210,6 +260,46 @@ Deno.serve(withHandler(async (req: Request, { origin }) => {
         p_object_type: 'course',
         p_object_id: course.id,
         p_detail: { run_id: runId, week: parsed.data.week, task_type: parsed.data.task_type },
+        p_institution_id: course.institution_id,
+        p_actor_id: authData.user.id,
+      });
+      return json({ draft, run_id: runId }, 200, origin);
+    }
+
+    if (parsed.data.kind === 'course_syllabus') {
+      const levelGuidance =
+        parsed.data.student_level === 'ug_basic'
+          ? 'UG level - Basic: keep topics simple, clear, and foundational with gradual progression and practical basics.'
+          : parsed.data.student_level === 'ug_advanced'
+            ? 'UG level - Advanced: keep moderate overall rigor and include at most 2-3 difficult/advanced topics across the syllabus.'
+            : 'PG level - Advanced: design an advanced graduate-level syllabus assuming UG level concepts as a prerequisite.';
+
+      const draft = await callLlmJson(
+        {
+          task: 'academic',
+          system:
+            'You are XeIO Assist, an NBA/NAAC curriculum and outcome-based education expert. Return ONLY valid JSON with shape {"syllabus_title":"...","level_summary":"...","units":[{"unit":1,"co":"CO1","title":"...","topics":["...","..."],"hours":4}],"outcomes":[{"code":"CO1","statement":"...","btl":3,"unit":1}],"map":[{"co":"CO1","po":"PO1","level":3}]}. Rules: (1) Generate the exact requested number of COs (CO1..CON) and matching syllabus units. (2) Strictly follow the student level difficulty guidance. (3) Assign realistic Bloom Taxonomy levels (btl 1..6) appropriate for the student level. (4) Map ONLY to the PO/PSO codes provided (or PO1..PO11, PSO1..PSO2 if none listed), with strengths 1 (low), 2 (moderate), 3 (high), omitting unrelated mappings.',
+          user:
+            `Course: ${course.code} — ${parsed.data.course_title}\n` +
+            `Number of COs & Units: ${parsed.data.num_cos}\n` +
+            `Student level: ${levelGuidance}\n` +
+            (parsed.data.focus_notes?.trim() ? `Focus / prerequisite notes: ${parsed.data.focus_notes.trim()}\n` : '') +
+            (parsed.data.po_list?.trim() ? `\nRegistered Department POs and PSOs:\n${parsed.data.po_list.trim()}` : ''),
+        },
+        validateCourseSyllabusDraft,
+      );
+
+      await admin.from('ai_runs').update({ status: 'completed' }).eq('id', runId);
+      await admin.rpc('audit', {
+        p_action: 'ai_generate_course_syllabus',
+        p_object_type: 'course',
+        p_object_id: course.id,
+        p_detail: {
+          run_id: runId,
+          student_level: parsed.data.student_level,
+          outcomes: draft.outcomes.length,
+          units: draft.units.length,
+        },
         p_institution_id: course.institution_id,
         p_actor_id: authData.user.id,
       });
@@ -239,6 +329,46 @@ Deno.serve(withHandler(async (req: Request, { origin }) => {
       return json({ draft, run_id: runId }, 200, origin);
     }
 
+    if (parsed.data.kind === 'course_syllabus') {
+      const levelGuidance =
+        parsed.data.student_level === 'ug_basic'
+          ? 'UG level - Basic: keep topics simple, clear, and foundational with gradual progression and practical basics.'
+          : parsed.data.student_level === 'ug_advanced'
+            ? 'UG level - Advanced: keep moderate overall rigor and include at most 2-3 difficult/advanced topics across the syllabus.'
+            : 'PG level - Advanced: design an advanced graduate-level syllabus assuming UG level concepts as a prerequisite.';
+
+      const draft = await callLlmJson(
+        {
+          task: 'academic',
+          system:
+            'You are XeIO Assist, an NBA/NAAC curriculum and outcome-based education expert. Return ONLY valid JSON with shape {"syllabus_title":"...","level_summary":"...","units":[{"unit":1,"co":"CO1","title":"...","topics":["...","..."],"hours":4}],"outcomes":[{"code":"CO1","statement":"...","btl":3,"unit":1}],"map":[{"co":"CO1","po":"PO1","level":3}]}. Rules: (1) Generate the exact requested number of COs (CO1..CON) and matching syllabus units. (2) Strictly follow the student level difficulty guidance. (3) Assign realistic Bloom Taxonomy levels (btl 1..6) appropriate for the student level. (4) Map ONLY to the PO/PSO codes provided (or PO1..PO11, PSO1..PSO2 if none listed), with strengths 1 (low), 2 (moderate), 3 (high), omitting unrelated mappings.',
+          user:
+            `Course: ${course.code} — ${parsed.data.course_title}\n` +
+            `Number of COs & Units: ${parsed.data.num_cos}\n` +
+            `Student level: ${levelGuidance}\n` +
+            (parsed.data.focus_notes?.trim() ? `Focus / prerequisite notes: ${parsed.data.focus_notes.trim()}\n` : '') +
+            (parsed.data.po_list?.trim() ? `\nRegistered Department POs and PSOs:\n${parsed.data.po_list.trim()}` : ''),
+        },
+        validateCourseSyllabusDraft,
+      );
+
+      await admin.from('ai_runs').update({ status: 'completed' }).eq('id', runId);
+      await admin.rpc('audit', {
+        p_action: 'ai_generate_course_syllabus',
+        p_object_type: 'course',
+        p_object_id: course.id,
+        p_detail: {
+          run_id: runId,
+          student_level: parsed.data.student_level,
+          outcomes: draft.outcomes.length,
+          units: draft.units.length,
+        },
+        p_institution_id: course.institution_id,
+        p_actor_id: authData.user.id,
+      });
+      return json({ draft, run_id: runId }, 200, origin);
+    }
+
     if (parsed.data.kind === 'report_narrative') {
       const draft = await callLlmJson(
         {
@@ -256,6 +386,46 @@ Deno.serve(withHandler(async (req: Request, { origin }) => {
         p_object_type: 'course',
         p_object_id: course.id,
         p_detail: { run_id: runId },
+        p_institution_id: course.institution_id,
+        p_actor_id: authData.user.id,
+      });
+      return json({ draft, run_id: runId }, 200, origin);
+    }
+
+    if (parsed.data.kind === 'course_syllabus') {
+      const levelGuidance =
+        parsed.data.student_level === 'ug_basic'
+          ? 'UG level - Basic: keep topics simple, clear, and foundational with gradual progression and practical basics.'
+          : parsed.data.student_level === 'ug_advanced'
+            ? 'UG level - Advanced: keep moderate overall rigor and include at most 2-3 difficult/advanced topics across the syllabus.'
+            : 'PG level - Advanced: design an advanced graduate-level syllabus assuming UG level concepts as a prerequisite.';
+
+      const draft = await callLlmJson(
+        {
+          task: 'academic',
+          system:
+            'You are XeIO Assist, an NBA/NAAC curriculum and outcome-based education expert. Return ONLY valid JSON with shape {"syllabus_title":"...","level_summary":"...","units":[{"unit":1,"co":"CO1","title":"...","topics":["...","..."],"hours":4}],"outcomes":[{"code":"CO1","statement":"...","btl":3,"unit":1}],"map":[{"co":"CO1","po":"PO1","level":3}]}. Rules: (1) Generate the exact requested number of COs (CO1..CON) and matching syllabus units. (2) Strictly follow the student level difficulty guidance. (3) Assign realistic Bloom Taxonomy levels (btl 1..6) appropriate for the student level. (4) Map ONLY to the PO/PSO codes provided (or PO1..PO11, PSO1..PSO2 if none listed), with strengths 1 (low), 2 (moderate), 3 (high), omitting unrelated mappings.',
+          user:
+            `Course: ${course.code} — ${parsed.data.course_title}\n` +
+            `Number of COs & Units: ${parsed.data.num_cos}\n` +
+            `Student level: ${levelGuidance}\n` +
+            (parsed.data.focus_notes?.trim() ? `Focus / prerequisite notes: ${parsed.data.focus_notes.trim()}\n` : '') +
+            (parsed.data.po_list?.trim() ? `\nRegistered Department POs and PSOs:\n${parsed.data.po_list.trim()}` : ''),
+        },
+        validateCourseSyllabusDraft,
+      );
+
+      await admin.from('ai_runs').update({ status: 'completed' }).eq('id', runId);
+      await admin.rpc('audit', {
+        p_action: 'ai_generate_course_syllabus',
+        p_object_type: 'course',
+        p_object_id: course.id,
+        p_detail: {
+          run_id: runId,
+          student_level: parsed.data.student_level,
+          outcomes: draft.outcomes.length,
+          units: draft.units.length,
+        },
         p_institution_id: course.institution_id,
         p_actor_id: authData.user.id,
       });
