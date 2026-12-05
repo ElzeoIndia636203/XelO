@@ -1393,7 +1393,12 @@ export function InstantTestStep({
       ) : null}
 
       {viewMode === 'detail' && selectedTest ? (() => {
-        const dParts = participantsByTest[selectedTest.id] ?? [];
+        const dParts = [...(participantsByTest[selectedTest.id] ?? [])].sort((a, b) =>
+          comparePrnLast4(
+            studentMap.get(a.student_id)?.roll_no ?? '',
+            studentMap.get(b.student_id)?.roll_no ?? '',
+          ),
+        );
         const dApprovedIds = new Set(
           dParts.filter((p) => (p.approval_status ?? 'approved') === 'approved').map((p) => p.student_id),
         );
@@ -2632,7 +2637,12 @@ export function InstantTestStep({
         onClose={() => setAttendanceTest(null)}
       >
         {attendanceTest ? (() => {
-          const parts = participantsByTest[attendanceTest.id] ?? [];
+          const parts = [...(participantsByTest[attendanceTest.id] ?? [])].sort((a, b) =>
+            comparePrnLast4(
+              studentMap.get(a.student_id)?.roll_no ?? '',
+              studentMap.get(b.student_id)?.roll_no ?? '',
+            ),
+          );
           return (
             <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
               <div style={{ fontSize: 13, color: 'var(--muted)' }}>
