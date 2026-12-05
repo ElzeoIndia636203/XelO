@@ -509,7 +509,7 @@ export function AssessmentsStep({
                 padding: '10px 12px',
                 borderRadius: 6,
                 border: active ? '2px solid var(--accent)' : '1px solid var(--border)',
-                background: locked ? '#f1f5f9' : 'var(--surface)',
+                background: locked ? 'var(--surface-alt)' : 'var(--surface)',
                 color: locked ? '#94a3b8' : 'var(--text)',
                 textAlign: 'left',
                 cursor: locked ? 'not-allowed' : 'pointer',

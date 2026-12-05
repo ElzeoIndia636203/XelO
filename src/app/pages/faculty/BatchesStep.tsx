@@ -722,7 +722,7 @@ export function BatchesStep({
               padding: 12,
               borderRadius: 8,
               border: dragActive ? '1.5px dashed var(--teal, #0E5E52)' : '1.5px dashed var(--border)',
-              background: dragActive ? '#EEF7F5' : '#FAF9F6',
+              background: dragActive ? 'var(--teal-tint)' : 'var(--surface-alt)',
               transition: 'border-color 150ms ease, background-color 150ms ease',
             }}
           >
