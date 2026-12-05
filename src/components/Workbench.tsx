@@ -550,7 +550,7 @@ export function Workbench({
       >
         <strong style={{ fontSize: 14, color: '#FFFFFF' }}>{title}</strong>
 
-        <div style={{ display: 'flex', alignItems: 'center', gap: 4, marginLeft: 4, minWidth: 0, maxWidth: '100%', flex: '0 1 680px' }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 4, marginLeft: 4, minWidth: 0, maxWidth: '100%', flex: '1 1 560px' }}>
           {questions.length > 6 ? (
             <button
               type="button"
@@ -583,7 +583,6 @@ export function Workbench({
               gap: 4,
               overflowX: 'auto',
               minWidth: 0,
-              maxWidth: 616,
               flex: '1 1 auto',
               scrollbarWidth: 'none',
             }}
@@ -652,6 +651,9 @@ export function Workbench({
           ) : null}
         </div>
 
+        <div style={{ flexBasis: '100%', height: 0 }} />
+
+        <div className="lab-status-row" style={{ display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center' }}>
         <label
           style={{
             display: 'flex',
@@ -687,10 +689,6 @@ export function Workbench({
             ))}
           </select>
         </label>
-
-        <span style={{ flex: 1 }} />
-
-        <div className="lab-status-row" style={{ display: 'flex', flexWrap: 'wrap', gap: 6, alignItems: 'center' }}>
         {!isPreview && preAttempt ? (
           <span
             className="mono"
