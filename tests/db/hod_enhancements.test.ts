@@ -154,4 +154,30 @@ describe('HOD enhancement RPCs (0109)', () => {
       await err(as(db, S1, () => db.query(`SELECT * FROM hod_department_question_bank($1)`, [DEPT_A]))),
     ).toMatch(/forbidden/);
   });
+
+  it('hod_student_performance returns yearwise/coursewise summaries and student rows, enforcing scope', async () => {
+    const perf = await as(db, HOD_A, async () => {
+      const r = await db.query<{ hod_student_performance: Record<string, unknown> }>(
+        `SELECT hod_student_performance($1, '2026-27', $2, '3')`,
+        [DEPT_A, COURSE_ID],
+      );
+      return r.rows[0]!.hod_student_performance;
+    });
+    expect(perf.years).toEqual(['2026-27']);
+    expect(perf.semesters).toEqual(['3']);
+    const summaries = perf.course_summaries as Array<{ course_code: string; enrolled: number }>;
+    expect(summaries).toHaveLength(1);
+    expect(summaries[0]!.course_code).toBe('CSL101');
+    expect(summaries[0]!.enrolled).toBe(1);
+    const students = perf.student_rows as Array<{ roll_no: string; full_name: string }>;
+    expect(students).toHaveLength(1);
+    expect(students[0]!.roll_no).toBe('R001');
+
+    expect(
+      await err(as(db, HOD_B, () => db.query(`SELECT hod_student_performance($1)`, [DEPT_A]))),
+    ).toMatch(/forbidden/);
+    expect(
+      await err(as(db, S1, () => db.query(`SELECT hod_student_performance($1)`, [DEPT_A]))),
+    ).toMatch(/forbidden/);
+  });
 });

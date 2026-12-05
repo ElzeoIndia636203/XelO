@@ -87,6 +87,34 @@ interface LiveExamRow {
   unreviewed_events: number;
 }
 
+interface PerformanceCourseSummary {
+  course_id: string;
+  academic_year: string;
+  semester: string;
+  course_code: string;
+  course_title: string;
+  faculty_name: string;
+  enrolled: number;
+  sessions_conducted: number;
+  attendance_pct: number;
+  completion_pct: number;
+  avg_viva: number;
+  below_att_count: number;
+}
+
+interface PerformanceStudentRow {
+  student_id: string;
+  roll_no: string;
+  full_name: string;
+  batch_name: string;
+  attendance_pct: number;
+  sessions_passed: number;
+  sessions_conducted: number;
+  pre_avg: number;
+  post_avg: number;
+  viva_avg: number;
+}
+
 interface EndsemPreviewData {
   assessment: {
     id: string;
@@ -401,7 +429,7 @@ export default function HodConsole() {
   const { profile, signOut } = useSession();
   const [searchParams, setSearchParams] = useSearchParams();
   const initialTab = searchParams.get('tab');
-  const validTabs = ['overview', 'approvals', 'courses', 'faculties', 'outcomes', 'calendar', 'feedback', 'live', 'bank', 'final'] as const;
+  const validTabs = ['overview', 'approvals', 'courses', 'faculties', 'outcomes', 'calendar', 'feedback', 'live', 'bank', 'performance', 'final'] as const;
   const tab: (typeof validTabs)[number] =
     validTabs.includes(initialTab as (typeof validTabs)[number])
       ? (initialTab as (typeof validTabs)[number])
@@ -428,6 +456,15 @@ export default function HodConsole() {
   const [bankCourseFilter, setBankCourseFilter] = useState('');
   const [bankDiffFilter, setBankDiffFilter] = useState('');
   const [bankSearch, setBankSearch] = useState('');
+  const [perfYears, setPerfYears] = useState<string[]>([]);
+  const [perfSemesters, setPerfSemesters] = useState<string[]>([]);
+  const [perfYearFilter, setPerfYearFilter] = useState('');
+  const [perfSemFilter, setPerfSemFilter] = useState('');
+  const [perfCourseFilter, setPerfCourseFilter] = useState('');
+  const [perfSearch, setPerfSearch] = useState('');
+  const [perfSummaries, setPerfSummaries] = useState<PerformanceCourseSummary[]>([]);
+  const [perfStudents, setPerfStudents] = useState<PerformanceStudentRow[]>([]);
+  const [perfLoading, setPerfLoading] = useState(false);
   const [deptOutcomes, setDeptOutcomes] = useState<DeptOutcomeRow[]>([]);
   const [outcomesDirty, setOutcomesDirty] = useState(false);
   const [editingOutcomeId, setEditingOutcomeId] = useState<string | null>(null);
@@ -726,6 +763,39 @@ export default function HodConsole() {
     }
     return undefined;
   }, [tab, loadBank]);
+
+  const loadPerformance = useCallback(async () => {
+    setPerfLoading(true);
+    const { data, error } = await supabase.rpc('hod_student_performance', {
+      p_department_id: hodDeptId,
+      p_academic_year: perfYearFilter || null,
+      p_course_id: perfCourseFilter || null,
+      p_semester: perfSemFilter || null,
+    });
+    setPerfLoading(false);
+    if (error || !data) {
+      if (error) setErr(errorMessage(error.message));
+      return;
+    }
+    const res = data as {
+      years?: string[];
+      semesters?: string[];
+      course_summaries?: PerformanceCourseSummary[];
+      student_rows?: PerformanceStudentRow[];
+    };
+    setPerfYears(res.years ?? []);
+    setPerfSemesters(res.semesters ?? []);
+    setPerfSummaries(res.course_summaries ?? []);
+    setPerfStudents(res.student_rows ?? []);
+  }, [hodDeptId, perfCourseFilter, perfSemFilter, perfYearFilter]);
+
+  useEffect(() => {
+    if (tab === 'performance') {
+      const id = setTimeout(() => { void loadPerformance(); }, 0);
+      return () => clearTimeout(id);
+    }
+    return undefined;
+  }, [tab, loadPerformance]);
 
   useEffect(() => {
     const id = setTimeout(() => { void loadAll(); }, 0);
@@ -1294,6 +1364,7 @@ export default function HodConsole() {
     { id: 'feedback',  label: 'Feedback loop' },
     { id: 'live',      label: 'Live', badge: liveCount > 0 ? liveCount : undefined },
     { id: 'bank',      label: 'Question bank' },
+    { id: 'performance', label: 'Student performance' },
     { id: 'final',     label: 'Final marks' },
   ];
 
@@ -2674,6 +2745,158 @@ export default function HodConsole() {
                 </tbody>
               </table>
             </div>
+          )}
+        </div>
+      )}
+
+      {/* ── Student performance ── */}
+      {tab === 'performance' && (
+        <div style={{ padding: 24, display: 'flex', flexDirection: 'column', gap: 20 }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end', flexWrap: 'wrap', gap: 12 }}>
+            <div>
+              <h1 style={{ fontSize: '1.35rem', fontWeight: 700 }}>Student performance</h1>
+              <p style={{ fontSize: '0.84rem', color: 'var(--muted)', marginTop: 4 }}>
+                Yearwise and coursewise attendance, lab completion, viva averages, and per-student drill-down.
+              </p>
+            </div>
+            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+              <select
+                aria-label="Filter performance by academic year"
+                value={perfYearFilter}
+                onChange={(e) => {
+                  setPerfYearFilter(e.target.value);
+                  setPerfCourseFilter('');
+                }}
+                style={{ borderRadius: 4, border: '1px solid var(--border)', padding: '6px 10px', fontSize: '0.82rem', background: 'var(--surface)', color: 'var(--text)' }}
+              >
+                <option value="">All academic years</option>
+                {perfYears.map((y) => <option key={y} value={y}>{y}</option>)}
+              </select>
+              <select
+                aria-label="Filter performance by semester"
+                value={perfSemFilter}
+                onChange={(e) => {
+                  setPerfSemFilter(e.target.value);
+                  setPerfCourseFilter('');
+                }}
+                style={{ borderRadius: 4, border: '1px solid var(--border)', padding: '6px 10px', fontSize: '0.82rem', background: 'var(--surface)', color: 'var(--text)' }}
+              >
+                <option value="">All semesters</option>
+                {perfSemesters.map((s) => <option key={s} value={s}>Sem {s}</option>)}
+              </select>
+              <select
+                aria-label="Filter performance by course"
+                value={perfCourseFilter}
+                onChange={(e) => setPerfCourseFilter(e.target.value)}
+                style={{ borderRadius: 4, border: '1px solid var(--border)', padding: '6px 10px', fontSize: '0.82rem', background: 'var(--surface)', color: 'var(--text)' }}
+              >
+                <option value="">All courses (summary)</option>
+                {perfSummaries.map((c) => (
+                  <option key={c.course_id} value={c.course_id}>
+                    {c.academic_year} · Sem {c.semester} · {c.course_code}
+                  </option>
+                ))}
+              </select>
+            </div>
+          </div>
+
+          {perfLoading ? (
+            <div style={{ color: 'var(--muted)' }}>Loading performance metrics…</div>
+          ) : (
+            <>
+              <div style={{ overflowX: 'auto' }}>
+                <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '0.85rem', minWidth: 880 }}>
+                  <thead>
+                    <tr style={{ borderBottom: '1px solid var(--border)' }}>
+                      {['Year', 'Sem', 'Course', 'Faculty', 'Enrolled', 'Conducted', 'Attendance', 'Completion', 'Avg viva', 'Below att', 'Drill-down'].map(h => (
+                        <th key={h} style={{ textAlign: 'left', padding: '6px 10px', color: 'var(--muted)', fontWeight: 500, whiteSpace: 'nowrap' }}>{h}</th>
+                      ))}
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {perfSummaries.map((row) => (
+                      <tr key={row.course_id} style={{ borderBottom: '1px solid var(--border)', background: perfCourseFilter === row.course_id ? 'var(--bg-subtle)' : 'transparent' }}>
+                        <td className="mono" style={{ padding: '8px 10px' }}>{row.academic_year}</td>
+                        <td className="mono" style={{ padding: '8px 10px' }}>Sem {row.semester}</td>
+                        <td style={{ padding: '8px 10px' }}>
+                          <div className="mono" style={{ fontWeight: 600 }}>{row.course_code}</div>
+                          <div style={{ fontSize: '0.78rem', color: 'var(--muted)' }}>{row.course_title}</div>
+                        </td>
+                        <td style={{ padding: '8px 10px', color: 'var(--muted)' }}>{row.faculty_name || '—'}</td>
+                        <td style={{ padding: '8px 10px' }}>{row.enrolled}</td>
+                        <td style={{ padding: '8px 10px' }}>{row.sessions_conducted}</td>
+                        <td style={{ padding: '8px 10px' }}>{row.attendance_pct}%</td>
+                        <td style={{ padding: '8px 10px' }}>{row.completion_pct}%</td>
+                        <td style={{ padding: '8px 10px' }}>{row.avg_viva}</td>
+                        <td style={{ padding: '8px 10px', color: row.below_att_count > 0 ? '#dc2626' : 'inherit' }}>{row.below_att_count}</td>
+                        <td style={{ padding: '8px 10px' }}>
+                          <button
+                            type="button"
+                            className={perfCourseFilter === row.course_id ? 'btn-primary' : 'btn-outline'}
+                            onClick={() => setPerfCourseFilter(perfCourseFilter === row.course_id ? '' : row.course_id)}
+                            style={{ fontSize: '0.75rem', padding: '3px 10px', whiteSpace: 'nowrap' }}
+                          >
+                            {perfCourseFilter === row.course_id ? 'Showing students' : 'View students'}
+                          </button>
+                        </td>
+                      </tr>
+                    ))}
+                    {perfSummaries.length === 0 && (
+                      <tr><td colSpan={11} style={{ padding: '24px 10px', color: 'var(--muted)', textAlign: 'center' }}>No courses match the selected year/semester.</td></tr>
+                    )}
+                  </tbody>
+                </table>
+              </div>
+
+              {perfCourseFilter ? (
+                <div>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10, marginBottom: 10 }}>
+                    <h2 style={{ fontSize: '1.05rem', fontWeight: 600 }}>
+                      Student breakdown ({perfStudents.length})
+                    </h2>
+                    <input
+                      type="search"
+                      aria-label="Search students by roll or name"
+                      placeholder="Search roll or name…"
+                      value={perfSearch}
+                      onChange={(e) => setPerfSearch(e.target.value)}
+                      style={{ borderRadius: 4, border: '1px solid var(--border)', padding: '5px 10px', fontSize: '0.82rem', background: 'var(--surface)', color: 'var(--text)' }}
+                    />
+                  </div>
+                  <div style={{ overflowX: 'auto' }}>
+                    <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '0.85rem', minWidth: 760 }}>
+                      <thead>
+                        <tr style={{ borderBottom: '1px solid var(--border)' }}>
+                          {['Roll', 'Student', 'Batch', 'Attendance', 'Sessions passed', 'Pre avg (/5)', 'Post avg (/5)', 'Viva avg (/10)'].map(h => (
+                            <th key={h} style={{ textAlign: 'left', padding: '6px 10px', color: 'var(--muted)', fontWeight: 500, whiteSpace: 'nowrap' }}>{h}</th>
+                          ))}
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {perfStudents
+                          .filter((s) => {
+                            const q = perfSearch.trim().toLowerCase();
+                            if (!q) return true;
+                            return s.roll_no.toLowerCase().includes(q) || s.full_name.toLowerCase().includes(q);
+                          })
+                          .map((s) => (
+                            <tr key={s.student_id} style={{ borderBottom: '1px solid var(--border)' }}>
+                              <td className="mono" style={{ padding: '8px 10px' }}>{s.roll_no || '—'}</td>
+                              <td style={{ padding: '8px 10px', fontWeight: 500 }}>{s.full_name}</td>
+                              <td style={{ padding: '8px 10px', color: 'var(--muted)' }}>{s.batch_name || '—'}</td>
+                              <td style={{ padding: '8px 10px', color: s.attendance_pct < 75 ? '#dc2626' : 'inherit' }}>{s.attendance_pct}%</td>
+                              <td className="mono" style={{ padding: '8px 10px' }}>{s.sessions_passed}/{s.sessions_conducted}</td>
+                              <td className="mono" style={{ padding: '8px 10px' }}>{s.pre_avg}</td>
+                              <td className="mono" style={{ padding: '8px 10px' }}>{s.post_avg}</td>
+                              <td className="mono" style={{ padding: '8px 10px' }}>{s.viva_avg}</td>
+                            </tr>
+                          ))}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+              ) : null}
+            </>
           )}
         </div>
       )}
