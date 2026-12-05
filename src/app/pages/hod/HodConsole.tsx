@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { fn, supabase } from '../../../lib/supabase';
 import { Modal, TimePicker } from '../../../components/ui';
+import { computeReport, loadCourseData, type ComputedCourseReport } from '../../../lib/api/report';
 import { errorMessage } from '../../../lib/errors';
 import { useSession } from '../../../lib/session';
 import { ConsoleShell, type NavItem } from '../../components/ConsoleShell';
@@ -68,6 +69,78 @@ interface LiveLabRow {
   struggling: number;
 }
 
+interface LiveExamRow {
+  assessment_id: string;
+  course_id: string;
+  course_code: string;
+  course_title: string;
+  batch_name: string;
+  room: string;
+  stage: string;
+  scheduled_at: string | null;
+  activated_at: string | null;
+  enrolled: number;
+  started: number;
+  submitted: number;
+  absent: number;
+  flagged: number;
+  unreviewed_events: number;
+}
+
+interface EndsemPreviewData {
+  assessment: {
+    id: string;
+    course_id: string;
+    course_code: string;
+    course_title: string;
+    batch_id: string;
+    batch_name: string;
+    faculty_name: string;
+    faculty_email: string;
+    stage: string;
+    hod_status: string;
+    hod_remark: string | null;
+    rules: Record<string, unknown>;
+    scheduled_at: string | null;
+    room: string;
+  };
+  outcomes: Array<{ id: string; code: string; statement: string; btl: number }>;
+  questions: Array<{
+    id: string;
+    title: string;
+    statement: string;
+    co_code: string;
+    difficulty: string;
+    valid: boolean;
+    visible_tests: number;
+    hidden_tests: number;
+    duplicate_in_bank: boolean;
+  }>;
+  checks: {
+    selected_count: number;
+    total_generated: number;
+    duplicate_count: number;
+    invalid_count: number;
+    co_counts: Record<string, number>;
+    difficulty_counts: Record<string, number>;
+  };
+}
+
+interface BankQuestionRow {
+  question_id: string;
+  course_id: string;
+  course_code: string;
+  course_title: string;
+  batch_name: string;
+  co_code: string;
+  difficulty: string;
+  title: string;
+  approved: boolean;
+  valid: boolean;
+  usage_count: number;
+  created_at: string;
+}
+
 // ── helpers ────────────────────────────────────────────────────────────────
 
 const STAGES = ['draft', 'submitted', 'hod_approved', 'sent', 'coe_accepted'] as const;
@@ -127,18 +200,48 @@ function AgeLabel({ hours }: { hours: number }) {
   return <span style={{ color, fontSize: '0.8rem', fontWeight: days >= 2 ? 600 : 400 }}>{days}d ago</span>;
 }
 
-function AssistPanel({ courses }: { courses: Course[] }) {
-  const suggestions: string[] = [];
+function AssistPanel({
+  courses,
+  pendingCount,
+  onNavigate,
+}: {
+  courses: Course[];
+  pendingCount: number;
+  onNavigate: (tab: 'approvals' | 'courses' | 'live') => void;
+}) {
+  const items: Array<{ text: string; cta?: string; tab?: 'approvals' | 'courses' | 'live' }> = [];
   const lowAtt = courses.filter(c => c.attendance_pct < 75 && c.sessions_conducted >= 2);
   const lowComp = courses.filter(c => c.completion_pct < 50 && c.sessions_conducted >= 2);
-  if (lowAtt.length > 0)
-    suggestions.push(`${lowAtt.length} course${lowAtt.length > 1 ? 's have' : ' has'} attendance below 75%.`);
-  if (lowComp.length > 0)
-    suggestions.push(`${lowComp.length} course${lowComp.length > 1 ? 's have' : ' has'} completion below 50%.`);
-  if (courses.some(c => c.at_risk > 5))
-    suggestions.push('Some courses have more than 5 students at risk. Review before the exam.');
-  if (suggestions.length === 0)
-    suggestions.push('All courses are on track.');
+  const highRisk = courses.filter(c => c.at_risk > 5);
+  if (pendingCount > 0) {
+    items.push({
+      text: `${pendingCount} approval${pendingCount > 1 ? 's' : ''} waiting for your review.`,
+      cta: 'Review approvals',
+      tab: 'approvals',
+    });
+  }
+  if (lowAtt.length > 0) {
+    items.push({
+      text: `${lowAtt.length} course${lowAtt.length > 1 ? 's have' : ' has'} attendance below 75% (${lowAtt.map(c => c.code).join(', ')}).`,
+      cta: 'View courses',
+      tab: 'courses',
+    });
+  }
+  if (lowComp.length > 0) {
+    items.push({
+      text: `${lowComp.length} course${lowComp.length > 1 ? 's have' : ' has'} completion below 50% (${lowComp.map(c => c.code).join(', ')}).`,
+      cta: 'View courses',
+      tab: 'courses',
+    });
+  }
+  if (highRisk.length > 0) {
+    items.push({
+      text: `${highRisk.map(c => c.code).join(', ')} ha${highRisk.length > 1 ? 've' : 's'} more than 5 students at risk. Review before the exam.`,
+      cta: 'Check at-risk',
+      tab: 'live',
+    });
+  }
+  if (items.length === 0) items.push({ text: 'All courses are on track.' });
   return (
     <div style={{
       background: 'var(--assist-bg, #fff7ed)', border: '1px solid var(--assist, #f97316)',
@@ -147,8 +250,20 @@ function AssistPanel({ courses }: { courses: Course[] }) {
       <div style={{ fontSize: '0.78rem', color: 'var(--assist, #f97316)', fontWeight: 700, marginBottom: 6 }}>
         Assist suggests
       </div>
-      {suggestions.map((s, i) => (
-        <div key={i} style={{ fontSize: '0.88rem', color: 'var(--text)', marginBottom: 4 }}>• {s}</div>
+      {items.map((item, i) => (
+        <div key={i} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, fontSize: '0.88rem', color: 'var(--text)', marginBottom: 4, flexWrap: 'wrap' }}>
+          <span>• {item.text}</span>
+          {item.cta && item.tab ? (
+            <button
+              type="button"
+              className="btn-outline"
+              onClick={() => onNavigate(item.tab!)}
+              style={{ fontSize: '0.75rem', padding: '2px 10px', borderColor: 'var(--assist, #f97316)', color: 'var(--assist, #f97316)' }}
+            >
+              {item.cta}
+            </button>
+          ) : null}
+        </div>
       ))}
     </div>
   );
@@ -286,7 +401,7 @@ export default function HodConsole() {
   const { profile, signOut } = useSession();
   const [searchParams, setSearchParams] = useSearchParams();
   const initialTab = searchParams.get('tab');
-  const validTabs = ['overview', 'approvals', 'courses', 'faculties', 'outcomes', 'calendar', 'feedback', 'live', 'final'] as const;
+  const validTabs = ['overview', 'approvals', 'courses', 'faculties', 'outcomes', 'calendar', 'feedback', 'live', 'bank', 'final'] as const;
   const tab: (typeof validTabs)[number] =
     validTabs.includes(initialTab as (typeof validTabs)[number])
       ? (initialTab as (typeof validTabs)[number])
@@ -297,7 +412,22 @@ export default function HodConsole() {
   const [courses, setCourses] = useState<Course[]>([]);
   const [approvals, setApprovals] = useState<ApprovalItem[]>([]);
   const [atRisk, setAtRisk] = useState<AtRiskStudent[]>([]);
+  const [atRiskCourseFilter, setAtRiskCourseFilter] = useState('');
+  const [atRiskReasonFilter, setAtRiskReasonFilter] = useState('');
+  const [notifyingStudentKey, setNotifyingStudentKey] = useState<string | null>(null);
   const [liveLabs, setLiveLabs] = useState<LiveLabRow[]>([]);
+  const [liveExams, setLiveExams] = useState<LiveExamRow[]>([]);
+  const [endsemPreviewId, setEndsemPreviewId] = useState<string | null>(null);
+  const [endsemPreviewLoading, setEndsemPreviewLoading] = useState(false);
+  const [endsemPreviewData, setEndsemPreviewData] = useState<EndsemPreviewData | null>(null);
+  const [reportModal, setReportModal] = useState<{ courseId: string; mode: 'file' | 'final_preview'; courseCode: string; courseTitle: string } | null>(null);
+  const [reportLoading, setReportLoading] = useState(false);
+  const [reportComputed, setReportComputed] = useState<ComputedCourseReport | null>(null);
+  const [bankRows, setBankRows] = useState<BankQuestionRow[]>([]);
+  const [bankLoading, setBankLoading] = useState(false);
+  const [bankCourseFilter, setBankCourseFilter] = useState('');
+  const [bankDiffFilter, setBankDiffFilter] = useState('');
+  const [bankSearch, setBankSearch] = useState('');
   const [deptOutcomes, setDeptOutcomes] = useState<DeptOutcomeRow[]>([]);
   const [outcomesDirty, setOutcomesDirty] = useState(false);
   const [editingOutcomeId, setEditingOutcomeId] = useState<string | null>(null);
@@ -480,9 +610,14 @@ export default function HodConsole() {
     const courseIds = typedCourses.map((c) => c.id);
 
     let stats: CourseStatRow[] = [];
+    let endsemStatuses: Array<{ course_id: string; assessment_count: number; latest_stage: string | null; hod_status: string | null; live_exam_now: boolean }> = [];
     if (courseIds.length > 0) {
-      const { data: s } = await supabase.rpc('course_stats', { p_course_ids: courseIds });
+      const [{ data: s }, { data: es }] = await Promise.all([
+        supabase.rpc('course_stats', { p_course_ids: courseIds }),
+        supabase.rpc('hod_course_endsem_statuses', { p_course_ids: courseIds }),
+      ]);
       stats = (s ?? []) as CourseStatRow[];
+      endsemStatuses = (es ?? []) as typeof endsemStatuses;
     }
 
     const deptIds = Array.from(new Set(typedCourses.map((c) => c.department_id).filter(Boolean)));
@@ -496,6 +631,7 @@ export default function HodConsole() {
 
     const merged: Course[] = typedCourses.map((c) => {
       const st = stats.find((s) => s.course_id === c.id);
+      const es = endsemStatuses.find((e) => e.course_id === c.id);
       return {
         id: c.id,
         code: c.code,
@@ -505,14 +641,14 @@ export default function HodConsole() {
         department_name: deptNameMap.get(c.department_id) ?? '',
         final_status: c.final_status,
         plan_status: c.plan_status,
-        endsem_status: null,
+        endsem_status: es?.latest_stage ? `${es.latest_stage}${es.hod_status ? ` (${es.hod_status})` : ''}` : null,
         students: st?.students ?? 0,
         sessions_total: st?.sessions_total ?? 0,
         sessions_conducted: st?.sessions_conducted ?? 0,
         attendance_pct: st?.attendance_pct ?? 0,
         completion_pct: st?.completion_pct ?? 0,
         at_risk: st?.at_risk ?? 0,
-        live_now: st?.live_now ?? false,
+        live_now: Boolean(st?.live_now || es?.live_exam_now),
       };
     });
     setCourses(merged);
@@ -559,9 +695,37 @@ export default function HodConsole() {
   const loadLive = useCallback(async () => {
     const courseIds = courses.map(c => c.id);
     if (courseIds.length === 0) return;
-    const { data, error } = await supabase.rpc('live_lab_stats', { p_course_ids: courseIds });
+    const [{ data, error }, { data: examsData, error: examsErr }] = await Promise.all([
+      supabase.rpc('live_lab_stats', { p_course_ids: courseIds }),
+      supabase.rpc('hod_live_exams', { p_course_ids: courseIds }),
+    ]);
     if (!error) setLiveLabs((data ?? []) as LiveLabRow[]);
+    if (!examsErr) setLiveExams((examsData ?? []) as LiveExamRow[]);
   }, [courses]);
+
+  const loadBank = useCallback(async () => {
+    setBankLoading(true);
+    const { data, error } = await supabase.rpc('hod_department_question_bank', {
+      p_department_id: hodDeptId,
+      p_course_id: bankCourseFilter || null,
+      p_difficulty: bankDiffFilter || null,
+      p_search: bankSearch.trim() || null,
+    });
+    setBankLoading(false);
+    if (error) {
+      setErr(errorMessage(error.message));
+      return;
+    }
+    setBankRows((data ?? []) as BankQuestionRow[]);
+  }, [bankCourseFilter, bankDiffFilter, bankSearch, hodDeptId]);
+
+  useEffect(() => {
+    if (tab === 'bank') {
+      const id = setTimeout(() => { void loadBank(); }, 0);
+      return () => clearTimeout(id);
+    }
+    return undefined;
+  }, [tab, loadBank]);
 
   useEffect(() => {
     const id = setTimeout(() => { void loadAll(); }, 0);
@@ -590,7 +754,66 @@ export default function HodConsole() {
     { label: 'Avg attendance', value: courses.length ? (courses.reduce((a, c) => a + c.attendance_pct, 0) / courses.length).toFixed(1) + '%' : '—' },
     { label: 'Avg completion', value: courses.length ? (courses.reduce((a, c) => a + c.completion_pct, 0) / courses.length).toFixed(1) + '%' : '—' },
     { label: 'At risk', value: courses.reduce((a, c) => a + c.at_risk, 0) },
+    { label: 'Waiting for you', value: pendingCount },
   ];
+
+  async function openEndsemPreview(assessmentId: string) {
+    setEndsemPreviewId(assessmentId);
+    setEndsemPreviewData(null);
+    setEndsemPreviewLoading(true);
+    const { data, error } = await supabase.rpc('hod_endsem_preview', { p_assessment_id: assessmentId });
+    setEndsemPreviewLoading(false);
+    if (error || !data) {
+      setErr(errorMessage(error?.message ?? 'not_found'));
+      setEndsemPreviewId(null);
+      return;
+    }
+    setEndsemPreviewData(data as EndsemPreviewData);
+  }
+
+  async function openCourseReport(courseId: string, mode: 'file' | 'final_preview', courseCode: string, courseTitle: string) {
+    setReportModal({ courseId, mode, courseCode, courseTitle });
+    setReportComputed(null);
+    setReportLoading(true);
+    try {
+      const dataset = await loadCourseData(courseId);
+      setReportComputed(computeReport(dataset));
+    } catch (e) {
+      setErr(errorMessage(e instanceof Error ? e.message : 'not_found'));
+      setReportModal(null);
+    } finally {
+      setReportLoading(false);
+    }
+  }
+
+  async function notifyAtRiskFaculty(student: AtRiskStudent) {
+    const fac = facultyStats.find((f) => f.course_code === student.code);
+    if (!fac) {
+      setErr(`No faculty contact found for ${student.code}.`);
+      return;
+    }
+    setNotifyingStudentKey(student.student_id + student.code);
+    setErr('');
+    const { error } = await supabase.rpc('send_hierarchy_message', {
+      p_recipient_id: fac.faculty_id,
+      p_title: `At-risk student alert · ${student.code}`,
+      p_body: `${student.name} (${student.roll}) in ${student.code} is flagged at risk (${student.reason}, attendance ${student.attendance_pct}%). Please review and follow up.`,
+    });
+    setNotifyingStudentKey(null);
+    if (error) {
+      setErr(errorMessage(error.message));
+      return;
+    }
+    setNotice(`Notified ${fac.faculty_name} about ${student.name} (${student.roll}).`);
+  }
+
+  const atRiskCourseOptions = Array.from(new Set(atRisk.map((s) => s.code))).sort();
+  const atRiskReasonOptions = Array.from(new Set(atRisk.map((s) => s.reason))).sort();
+  const filteredAtRisk = atRisk.filter((s) => {
+    if (atRiskCourseFilter && s.code !== atRiskCourseFilter) return false;
+    if (atRiskReasonFilter && s.reason !== atRiskReasonFilter) return false;
+    return true;
+  });
 
   async function openPlanPreview(courseId: string) {
     setPreviewCourseId(courseId);
@@ -1070,6 +1293,7 @@ export default function HodConsole() {
     { id: 'calendar',  label: 'Academic calendar' },
     { id: 'feedback',  label: 'Feedback loop' },
     { id: 'live',      label: 'Live', badge: liveCount > 0 ? liveCount : undefined },
+    { id: 'bank',      label: 'Question bank' },
     { id: 'final',     label: 'Final marks' },
   ];
 
@@ -1092,7 +1316,7 @@ export default function HodConsole() {
       {tab === 'overview' && (
         <div style={{ padding: 24 }}>
           <h1 style={{ fontSize: '1.35rem', fontWeight: 700, marginBottom: 16 }}>Department overview</h1>
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(5, 1fr)', gap: 16, marginBottom: 24 }}>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: 16, marginBottom: 24 }}>
             {kpis.map(k => (
               <div key={k.label} style={{ background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: 8, padding: '16px 20px' }}>
                 <div style={{ fontSize: '1.6rem', fontWeight: 700, color: 'var(--text)' }}>{k.value}</div>
@@ -1101,7 +1325,7 @@ export default function HodConsole() {
             ))}
           </div>
 
-          <AssistPanel courses={courses} />
+          <AssistPanel courses={courses} pendingCount={pendingCount} onNavigate={(next) => setTab(next)} />
 
           {/* ── Department & Faculty Calendar (Landing view) ── */}
           {(() => {
@@ -1178,25 +1402,61 @@ export default function HodConsole() {
 
           {atRisk.length > 0 && (
             <div>
-              <div style={{ fontWeight: 600, marginBottom: 10 }}>Students at risk</div>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10, marginBottom: 10 }}>
+                <div style={{ fontWeight: 600 }}>Students at risk ({filteredAtRisk.length})</div>
+                <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                  <select
+                    aria-label="Filter at-risk by course"
+                    value={atRiskCourseFilter}
+                    onChange={(e) => setAtRiskCourseFilter(e.target.value)}
+                    style={{ borderRadius: 4, border: '1px solid var(--border)', padding: '4px 8px', fontSize: '0.8rem', background: 'var(--surface)', color: 'var(--text)' }}
+                  >
+                    <option value="">All courses</option>
+                    {atRiskCourseOptions.map((c) => <option key={c} value={c}>{c}</option>)}
+                  </select>
+                  <select
+                    aria-label="Filter at-risk by reason"
+                    value={atRiskReasonFilter}
+                    onChange={(e) => setAtRiskReasonFilter(e.target.value)}
+                    style={{ borderRadius: 4, border: '1px solid var(--border)', padding: '4px 8px', fontSize: '0.8rem', background: 'var(--surface)', color: 'var(--text)' }}
+                  >
+                    <option value="">All reasons</option>
+                    {atRiskReasonOptions.map((r) => <option key={r} value={r}>{r}</option>)}
+                  </select>
+                </div>
+              </div>
               <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '0.88rem' }}>
                 <thead>
                   <tr style={{ borderBottom: '1px solid var(--border)' }}>
-                    {['Roll', 'Name', 'Course', 'Reason', 'Attendance'].map(h => (
+                    {['Roll', 'Name', 'Course', 'Reason', 'Attendance', 'Action'].map(h => (
                       <th key={h} style={{ textAlign: 'left', padding: '6px 12px', color: 'var(--muted)', fontWeight: 500 }}>{h}</th>
                     ))}
                   </tr>
                 </thead>
                 <tbody>
-                  {atRisk.map(s => (
-                    <tr key={s.student_id + s.code} style={{ borderBottom: '1px solid var(--border)' }}>
-                      <td style={{ padding: '8px 12px', fontFamily: 'var(--mono)' }}>{s.roll}</td>
-                      <td style={{ padding: '8px 12px' }}>{s.name}</td>
-                      <td style={{ padding: '8px 12px', fontFamily: 'var(--mono)' }}>{s.code}</td>
-                      <td style={{ padding: '8px 12px', color: 'var(--muted)' }}>{s.reason}</td>
-                      <td style={{ padding: '8px 12px' }}>{s.attendance_pct}%</td>
-                    </tr>
-                  ))}
+                  {filteredAtRisk.map(s => {
+                    const rowKey = s.student_id + s.code;
+                    return (
+                      <tr key={rowKey} style={{ borderBottom: '1px solid var(--border)' }}>
+                        <td style={{ padding: '8px 12px', fontFamily: 'var(--mono)' }}>{s.roll}</td>
+                        <td style={{ padding: '8px 12px' }}>{s.name}</td>
+                        <td style={{ padding: '8px 12px', fontFamily: 'var(--mono)' }}>{s.code}</td>
+                        <td style={{ padding: '8px 12px', color: 'var(--muted)' }}>{s.reason}</td>
+                        <td style={{ padding: '8px 12px' }}>{s.attendance_pct}%</td>
+                        <td style={{ padding: '8px 12px' }}>
+                          <button
+                            type="button"
+                            className="btn-outline"
+                            disabled={notifyingStudentKey === rowKey}
+                            onClick={() => void notifyAtRiskFaculty(s)}
+                            style={{ fontSize: '0.75rem', padding: '3px 10px' }}
+                          >
+                            {notifyingStudentKey === rowKey ? 'Notifying…' : 'Notify faculty'}
+                          </button>
+                        </td>
+                      </tr>
+                    );
+                  })}
                 </tbody>
               </table>
             </div>
@@ -1261,7 +1521,15 @@ export default function HodConsole() {
                                 onChange={(e) => setPlanRemark((prev) => ({ ...prev, [a.entity_id]: e.target.value }))}
                                 style={{ borderRadius: 4, border: '1px solid var(--border)', padding: '4px 8px', fontSize: '0.8rem' }}
                               />
-                              <div style={{ display: 'flex', gap: 8 }}>
+                              <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                                <button
+                                  type="button"
+                                  onClick={() => void openEndsemPreview(a.entity_id)}
+                                  className="btn-outline"
+                                  style={{ fontSize: '0.8rem', padding: '4px 12px' }}
+                                >
+                                  Preview 30 questions & checks
+                                </button>
                                 <button
                                   onClick={() => decideEndsem(a.entity_id, a.course_code, true)}
                                   disabled={approvingId === a.entity_id}
@@ -1319,7 +1587,15 @@ export default function HodConsole() {
                             </div>
                           )}
                           {isFinal && (
-                            <div style={{ display: 'flex', gap: 8 }}>
+                            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                              <button
+                                type="button"
+                                onClick={() => void openCourseReport(a.entity_id, 'final_preview', a.course_code, a.course_title)}
+                                className="btn-outline"
+                                style={{ fontSize: '0.8rem', padding: '4px 12px' }}
+                              >
+                                Preview marks & attainment
+                              </button>
                               <button
                                 onClick={() => approveFinalMarks(a.entity_id)}
                                 disabled={approvingId === a.entity_id}
@@ -1377,10 +1653,10 @@ export default function HodConsole() {
       {tab === 'courses' && (
         <div style={{ padding: 24, overflowX: 'auto' }}>
           <h1 style={{ fontSize: '1.35rem', fontWeight: 700, marginBottom: 16 }}>Courses</h1>
-          <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '0.85rem', minWidth: 900 }}>
+          <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '0.85rem', minWidth: 1040 }}>
             <thead>
               <tr style={{ borderBottom: '1px solid var(--border)' }}>
-                {['Code / Title', 'Batch · Faculty', 'Students', 'Sessions', 'Attendance', 'Completion', 'At risk', 'Plan', 'Final marks'].map(h => (
+                {['Code / Title', 'Batch · Faculty', 'Students', 'Sessions', 'Attendance', 'Completion', 'At risk', 'Plan', 'End-sem', 'Final marks', 'Live', 'Course file'].map(h => (
                   <th key={h} style={{ textAlign: 'left', padding: '6px 10px', color: 'var(--muted)', fontWeight: 500, whiteSpace: 'nowrap' }}>{h}</th>
                 ))}
               </tr>
@@ -1393,7 +1669,7 @@ export default function HodConsole() {
                     <div style={{ color: 'var(--muted)', fontSize: '0.78rem' }}>{c.title}</div>
                   </td>
                   <td style={{ padding: '8px 10px', color: 'var(--muted)', fontSize: '0.8rem' }}>
-                    {c.batch_name}<br />{c.faculty_name}
+                    {c.batch_name || 'All batches'}<br />{c.faculty_name}
                   </td>
                   <td style={{ padding: '8px 10px' }}>{c.students}</td>
                   <td style={{ padding: '8px 10px' }}>{c.sessions_conducted}/{c.sessions_total}</td>
@@ -1401,11 +1677,25 @@ export default function HodConsole() {
                   <td style={{ padding: '8px 10px' }}>{c.completion_pct}%</td>
                   <td style={{ padding: '8px 10px', color: c.at_risk > 0 ? '#dc2626' : 'inherit' }}>{c.at_risk}</td>
                   <td style={{ padding: '8px 10px' }}><StatusChip status={c.plan_status} /></td>
+                  <td style={{ padding: '8px 10px', fontSize: '0.78rem', color: 'var(--muted)' }}>{c.endsem_status || '—'}</td>
                   <td style={{ padding: '8px 10px' }}><PipelineDots status={c.final_status} /></td>
+                  <td style={{ padding: '8px 10px' }}>
+                    {c.live_now ? <StatusChip status="active" /> : <span style={{ color: 'var(--muted)', fontSize: '0.78rem' }}>—</span>}
+                  </td>
+                  <td style={{ padding: '8px 10px' }}>
+                    <button
+                      type="button"
+                      className="btn-outline"
+                      onClick={() => void openCourseReport(c.id, 'file', c.code, c.title)}
+                      style={{ fontSize: '0.75rem', padding: '3px 10px', whiteSpace: 'nowrap' }}
+                    >
+                      Course file & attainment
+                    </button>
+                  </td>
                 </tr>
               ))}
               {courses.length === 0 && (
-                <tr><td colSpan={9} style={{ padding: '24px 10px', color: 'var(--muted)', textAlign: 'center' }}>No courses.</td></tr>
+                <tr><td colSpan={12} style={{ padding: '24px 10px', color: 'var(--muted)', textAlign: 'center' }}>No courses.</td></tr>
               )}
             </tbody>
           </table>
@@ -1415,9 +1705,52 @@ export default function HodConsole() {
       {/* ── Live ── */}
       {tab === 'live' && (
         <div style={{ padding: 24 }}>
-          <h1 style={{ fontSize: '1.35rem', fontWeight: 700, marginBottom: 8 }}>Live labs</h1>
-          <div style={{ color: 'var(--muted)', fontSize: '0.8rem', marginBottom: 12 }}>Auto-refreshes every 30 s</div>
-          {liveLabs.length === 0 && <div style={{ color: 'var(--muted)' }}>No labs running right now.</div>}
+          <h1 style={{ fontSize: '1.35rem', fontWeight: 700, marginBottom: 8 }}>Live labs & exams</h1>
+          <div style={{ color: 'var(--muted)', fontSize: '0.8rem', marginBottom: 16 }}>Auto-refreshes every 30 s</div>
+
+          <h2 style={{ fontSize: '1.05rem', fontWeight: 600, marginBottom: 10 }}>Exams in progress ({liveExams.length})</h2>
+          {liveExams.length === 0 && <div style={{ color: 'var(--muted)', marginBottom: 24, fontSize: '0.88rem' }}>No end-sem exams in progress right now.</div>}
+          {liveExams.length > 0 && (
+            <div style={{ overflowX: 'auto', marginBottom: 28 }}>
+              <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '0.85rem', minWidth: 820 }}>
+                <thead>
+                  <tr style={{ borderBottom: '1px solid var(--border)' }}>
+                    {['Course · Batch', 'Room', 'Stage', 'Started at', 'Enrolled', 'Started', 'Absent', 'Submitted', 'Flagged', 'Unreviewed alerts'].map(h => (
+                      <th key={h} style={{ textAlign: 'left', padding: '6px 10px', color: 'var(--muted)', fontWeight: 500, whiteSpace: 'nowrap' }}>{h}</th>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody>
+                  {liveExams.map((ex) => (
+                    <tr key={ex.assessment_id} style={{ borderBottom: '1px solid var(--border)' }}>
+                      <td style={{ padding: '8px 10px' }}>
+                        <span style={{ fontFamily: 'var(--mono)', fontWeight: 600 }}>{ex.course_code}</span>
+                        <span style={{ color: 'var(--muted)' }}> · {ex.batch_name}</span>
+                      </td>
+                      <td style={{ padding: '8px 10px', color: 'var(--muted)' }}>{ex.room || '—'}</td>
+                      <td style={{ padding: '8px 10px' }}><StatusChip status={ex.stage === 'live' ? 'active' : 'sent'} /></td>
+                      <td style={{ padding: '8px 10px', fontFamily: 'var(--mono)', fontSize: '0.8rem' }}>
+                        {ex.activated_at
+                          ? new Date(ex.activated_at).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' })
+                          : ex.scheduled_at
+                            ? new Date(ex.scheduled_at).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' })
+                            : '—'}
+                      </td>
+                      <td style={{ padding: '8px 10px' }}>{ex.enrolled}</td>
+                      <td style={{ padding: '8px 10px' }}>{ex.started}</td>
+                      <td style={{ padding: '8px 10px', color: ex.absent > 0 ? '#d97706' : 'inherit' }}>{ex.absent}</td>
+                      <td style={{ padding: '8px 10px', color: '#16a34a' }}>{ex.submitted}</td>
+                      <td style={{ padding: '8px 10px', color: ex.flagged > 0 ? '#dc2626' : 'inherit', fontWeight: ex.flagged > 0 ? 600 : 400 }}>{ex.flagged}</td>
+                      <td style={{ padding: '8px 10px', color: ex.unreviewed_events > 0 ? '#dc2626' : 'inherit' }}>{ex.unreviewed_events}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+
+          <h2 style={{ fontSize: '1.05rem', fontWeight: 600, marginBottom: 10 }}>Live labs ({liveLabs.length})</h2>
+          {liveLabs.length === 0 && <div style={{ color: 'var(--muted)', marginBottom: 24, fontSize: '0.88rem' }}>No labs running right now.</div>}
           {liveLabs.length > 0 && (
             <div style={{ overflowX: 'auto', marginBottom: 32 }}>
               <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '0.85rem', minWidth: 800 }}>
@@ -1454,25 +1787,61 @@ export default function HodConsole() {
 
           {atRisk.length > 0 && (
             <div>
-              <div style={{ fontWeight: 600, marginBottom: 10 }}>Students at risk</div>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10, marginBottom: 10 }}>
+                <div style={{ fontWeight: 600 }}>Students at risk ({filteredAtRisk.length})</div>
+                <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                  <select
+                    aria-label="Filter live at-risk by course"
+                    value={atRiskCourseFilter}
+                    onChange={(e) => setAtRiskCourseFilter(e.target.value)}
+                    style={{ borderRadius: 4, border: '1px solid var(--border)', padding: '4px 8px', fontSize: '0.8rem', background: 'var(--surface)', color: 'var(--text)' }}
+                  >
+                    <option value="">All courses</option>
+                    {atRiskCourseOptions.map((c) => <option key={c} value={c}>{c}</option>)}
+                  </select>
+                  <select
+                    aria-label="Filter live at-risk by reason"
+                    value={atRiskReasonFilter}
+                    onChange={(e) => setAtRiskReasonFilter(e.target.value)}
+                    style={{ borderRadius: 4, border: '1px solid var(--border)', padding: '4px 8px', fontSize: '0.8rem', background: 'var(--surface)', color: 'var(--text)' }}
+                  >
+                    <option value="">All reasons</option>
+                    {atRiskReasonOptions.map((r) => <option key={r} value={r}>{r}</option>)}
+                  </select>
+                </div>
+              </div>
               <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '0.85rem' }}>
                 <thead>
                   <tr style={{ borderBottom: '1px solid var(--border)' }}>
-                    {['Roll', 'Name', 'Course', 'Reason', 'Attendance'].map(h => (
+                    {['Roll', 'Name', 'Course', 'Reason', 'Attendance', 'Action'].map(h => (
                       <th key={h} style={{ textAlign: 'left', padding: '6px 10px', color: 'var(--muted)', fontWeight: 500 }}>{h}</th>
                     ))}
                   </tr>
                 </thead>
                 <tbody>
-                  {atRisk.map(s => (
-                    <tr key={s.student_id + s.code} style={{ borderBottom: '1px solid var(--border)' }}>
-                      <td style={{ padding: '8px 10px', fontFamily: 'var(--mono)' }}>{s.roll}</td>
-                      <td style={{ padding: '8px 10px' }}>{s.name}</td>
-                      <td style={{ padding: '8px 10px', fontFamily: 'var(--mono)' }}>{s.code}</td>
-                      <td style={{ padding: '8px 10px', color: 'var(--muted)' }}>{s.reason}</td>
-                      <td style={{ padding: '8px 10px' }}>{s.attendance_pct}%</td>
-                    </tr>
-                  ))}
+                  {filteredAtRisk.map(s => {
+                    const rowKey = s.student_id + s.code;
+                    return (
+                      <tr key={rowKey} style={{ borderBottom: '1px solid var(--border)' }}>
+                        <td style={{ padding: '8px 10px', fontFamily: 'var(--mono)' }}>{s.roll}</td>
+                        <td style={{ padding: '8px 10px' }}>{s.name}</td>
+                        <td style={{ padding: '8px 10px', fontFamily: 'var(--mono)' }}>{s.code}</td>
+                        <td style={{ padding: '8px 10px', color: 'var(--muted)' }}>{s.reason}</td>
+                        <td style={{ padding: '8px 10px' }}>{s.attendance_pct}%</td>
+                        <td style={{ padding: '8px 10px' }}>
+                          <button
+                            type="button"
+                            className="btn-outline"
+                            disabled={notifyingStudentKey === rowKey}
+                            onClick={() => void notifyAtRiskFaculty(s)}
+                            style={{ fontSize: '0.75rem', padding: '3px 10px' }}
+                          >
+                            {notifyingStudentKey === rowKey ? 'Notifying…' : 'Notify faculty'}
+                          </button>
+                        </td>
+                      </tr>
+                    );
+                  })}
                 </tbody>
               </table>
             </div>
@@ -2233,6 +2602,82 @@ export default function HodConsole() {
       {/* ── Feedback loop ── */}
       {tab === 'feedback' && <FeedbackLoopTab departmentId={hodDeptId} />}
 
+      {/* ── Question bank ── */}
+      {tab === 'bank' && (
+        <div style={{ padding: 24 }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end', flexWrap: 'wrap', gap: 12, marginBottom: 16 }}>
+            <div>
+              <h1 style={{ fontSize: '1.35rem', fontWeight: 700 }}>Department question bank</h1>
+              <p style={{ fontSize: '0.84rem', color: 'var(--muted)', marginTop: 4 }}>
+                End-sem questions stored across department courses and batches, tagged by CO, difficulty, approval status, and exam usage.
+              </p>
+            </div>
+            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+              <select
+                aria-label="Filter bank by course"
+                value={bankCourseFilter}
+                onChange={(e) => setBankCourseFilter(e.target.value)}
+                style={{ borderRadius: 4, border: '1px solid var(--border)', padding: '6px 10px', fontSize: '0.82rem', background: 'var(--surface)', color: 'var(--text)' }}
+              >
+                <option value="">All courses</option>
+                {courses.map((c) => <option key={c.id} value={c.id}>{c.code} · {c.title}</option>)}
+              </select>
+              <select
+                aria-label="Filter bank by difficulty"
+                value={bankDiffFilter}
+                onChange={(e) => setBankDiffFilter(e.target.value)}
+                style={{ borderRadius: 4, border: '1px solid var(--border)', padding: '6px 10px', fontSize: '0.82rem', background: 'var(--surface)', color: 'var(--text)' }}
+              >
+                <option value="">All difficulties</option>
+                <option value="easy">Easy</option>
+                <option value="medium">Medium</option>
+                <option value="hard">Hard</option>
+              </select>
+              <input
+                type="search"
+                aria-label="Search question bank"
+                placeholder="Search title or CO…"
+                value={bankSearch}
+                onChange={(e) => setBankSearch(e.target.value)}
+                style={{ borderRadius: 4, border: '1px solid var(--border)', padding: '6px 10px', fontSize: '0.82rem', background: 'var(--surface)', color: 'var(--text)' }}
+              />
+            </div>
+          </div>
+
+          {bankLoading ? (
+            <div style={{ color: 'var(--muted)' }}>Loading question bank…</div>
+          ) : bankRows.length === 0 ? (
+            <div style={{ color: 'var(--muted)' }}>No end-sem questions in the department bank matching the current filters.</div>
+          ) : (
+            <div style={{ overflowX: 'auto' }}>
+              <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '0.85rem', minWidth: 800 }}>
+                <thead>
+                  <tr style={{ borderBottom: '1px solid var(--border)' }}>
+                    {['Course', 'Batch', 'CO', 'Difficulty', 'Title', 'Approved', 'Valid', 'Exam usage'].map(h => (
+                      <th key={h} style={{ textAlign: 'left', padding: '6px 10px', color: 'var(--muted)', fontWeight: 500, whiteSpace: 'nowrap' }}>{h}</th>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody>
+                  {bankRows.map((q) => (
+                    <tr key={q.question_id} style={{ borderBottom: '1px solid var(--border)' }}>
+                      <td style={{ padding: '8px 10px', fontFamily: 'var(--mono)', fontWeight: 600 }}>{q.course_code}</td>
+                      <td style={{ padding: '8px 10px', color: 'var(--muted)' }}>{q.batch_name || '—'}</td>
+                      <td style={{ padding: '8px 10px', fontFamily: 'var(--mono)' }}>{q.co_code}</td>
+                      <td style={{ padding: '8px 10px', textTransform: 'capitalize' }}>{q.difficulty}</td>
+                      <td style={{ padding: '8px 10px', fontWeight: 500 }}>{q.title}</td>
+                      <td style={{ padding: '8px 10px' }}><StatusChip status={q.approved ? 'approved' : 'draft'} /></td>
+                      <td style={{ padding: '8px 10px', color: q.valid ? '#16a34a' : '#dc2626' }}>{q.valid ? 'Yes' : 'No'}</td>
+                      <td style={{ padding: '8px 10px', fontFamily: 'var(--mono)' }}>{q.usage_count}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </div>
+      )}
+
       {/* ── Final marks ── */}
       {tab === 'final' && (
         <div style={{ padding: 24 }}>
@@ -2441,6 +2886,167 @@ export default function HodConsole() {
                 </button>
               </div>
             </div>
+          </div>
+        ) : null}
+      </Modal>
+
+      <Modal
+        open={Boolean(endsemPreviewId)}
+        title={endsemPreviewData ? `End-sem set preview · ${endsemPreviewData.assessment.course_code} (${endsemPreviewData.assessment.batch_name})` : 'End-sem set preview'}
+        onClose={() => setEndsemPreviewId(null)}
+      >
+        {endsemPreviewLoading ? (
+          <div style={{ padding: 16, color: 'var(--muted)' }}>Loading 30-question end-sem set…</div>
+        ) : endsemPreviewData ? (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 14, maxHeight: '72vh', overflowY: 'auto', paddingRight: 4 }}>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: 10, fontSize: 13, padding: 12, borderRadius: 6, background: 'var(--bg-subtle)', border: '1px solid var(--border)' }}>
+              <div><span style={{ color: 'var(--muted)' }}>Faculty:</span> <strong>{endsemPreviewData.assessment.faculty_name}</strong></div>
+              <div><span style={{ color: 'var(--muted)' }}>Selected:</span> <strong className="mono">{endsemPreviewData.checks.selected_count} / 30</strong> (from {endsemPreviewData.checks.total_generated})</div>
+              <div><span style={{ color: 'var(--muted)' }}>Duplicates in bank:</span> <strong style={{ color: endsemPreviewData.checks.duplicate_count > 0 ? '#d97706' : '#16a34a' }}>{endsemPreviewData.checks.duplicate_count}</strong></div>
+              <div><span style={{ color: 'var(--muted)' }}>Invalid questions:</span> <strong style={{ color: endsemPreviewData.checks.invalid_count > 0 ? '#dc2626' : '#16a34a' }}>{endsemPreviewData.checks.invalid_count}</strong></div>
+            </div>
+
+            <div style={{ padding: 10, borderRadius: 6, border: '1px solid var(--assist, #f97316)', background: 'var(--assist-bg, #fff7ed)', fontSize: 12.5 }}>
+              <div style={{ fontWeight: 700, color: 'var(--assist, #f97316)', marginBottom: 4 }}>Assist checks</div>
+              <div>CO spread: {Object.entries(endsemPreviewData.checks.co_counts).map(([co, n]) => `${co}: ${n}`).join(' · ') || '—'}</div>
+              <div>Difficulty spread: {Object.entries(endsemPreviewData.checks.difficulty_counts).map(([d, n]) => `${d}: ${n}`).join(' · ') || '—'}</div>
+            </div>
+
+            <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 12 }}>
+              <thead>
+                <tr style={{ borderBottom: '1px solid var(--border)' }}>
+                  {['#', 'CO', 'Difficulty', 'Title', 'Tests', 'Checks'].map(h => (
+                    <th key={h} style={{ textAlign: 'left', padding: '5px 8px', color: 'var(--muted)' }}>{h}</th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody>
+                {endsemPreviewData.questions.map((q, idx) => (
+                  <tr key={q.id} style={{ borderBottom: '1px solid var(--border-soft)' }}>
+                    <td className="mono" style={{ padding: '6px 8px' }}>{idx + 1}</td>
+                    <td className="mono" style={{ padding: '6px 8px', fontWeight: 600 }}>{q.co_code}</td>
+                    <td style={{ padding: '6px 8px', textTransform: 'capitalize' }}>{q.difficulty}</td>
+                    <td style={{ padding: '6px 8px' }}>
+                      <div style={{ fontWeight: 500 }}>{q.title}</div>
+                      <div style={{ color: 'var(--muted)', fontSize: 11 }}>{q.statement.slice(0, 120)}{q.statement.length > 120 ? '…' : ''}</div>
+                    </td>
+                    <td className="mono" style={{ padding: '6px 8px' }}>{q.visible_tests}V / {q.hidden_tests}H</td>
+                    <td style={{ padding: '6px 8px' }}>
+                      {q.duplicate_in_bank ? <span style={{ color: '#d97706', fontWeight: 600 }}>Duplicate</span> : q.valid ? <span style={{ color: '#16a34a' }}>OK</span> : <span style={{ color: '#dc2626' }}>Invalid</span>}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+
+            {endsemPreviewData.assessment.hod_status === 'sent' ? (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 8, borderTop: '1px solid var(--border)', paddingTop: 12 }}>
+                <input
+                  type="text"
+                  placeholder="Remark (required to return)"
+                  value={planRemark[endsemPreviewData.assessment.id] ?? ''}
+                  onChange={(e) => setPlanRemark((prev) => ({ ...prev, [endsemPreviewData.assessment.id]: e.target.value }))}
+                  style={{ borderRadius: 6, border: '1px solid var(--border)', padding: '6px 10px', fontSize: 13 }}
+                />
+                <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
+                  <button
+                    type="button"
+                    className="btn"
+                    disabled={approvingId === endsemPreviewData.assessment.id}
+                    onClick={() => void decideEndsem(endsemPreviewData.assessment.id, endsemPreviewData.assessment.course_code, false).then(() => setEndsemPreviewId(null))}
+                  >
+                    Return end-sem set
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-primary"
+                    disabled={approvingId === endsemPreviewData.assessment.id}
+                    onClick={() => void decideEndsem(endsemPreviewData.assessment.id, endsemPreviewData.assessment.course_code, true).then(() => setEndsemPreviewId(null))}
+                  >
+                    {approvingId === endsemPreviewData.assessment.id ? 'Approving…' : 'Approve end-sem set'}
+                  </button>
+                </div>
+              </div>
+            ) : null}
+          </div>
+        ) : null}
+      </Modal>
+
+      <Modal
+        open={Boolean(reportModal)}
+        title={reportModal ? `${reportModal.mode === 'final_preview' ? 'Final marks pre-approval' : 'Course file & attainment'} · ${reportModal.courseCode}` : 'Course report'}
+        onClose={() => setReportModal(null)}
+      >
+        {reportLoading ? (
+          <div style={{ padding: 16, color: 'var(--muted)' }}>Computing course file and attainment…</div>
+        ) : reportComputed && reportModal ? (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 14, maxHeight: '72vh', overflowY: 'auto', paddingRight: 4 }}>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(140px, 1fr))', gap: 10, fontSize: 13, padding: 12, borderRadius: 6, background: 'var(--bg-subtle)', border: '1px solid var(--border)' }}>
+              <div><span style={{ color: 'var(--muted)' }}>Students:</span> <strong className="mono">{reportComputed.rows.length}</strong></div>
+              <div><span style={{ color: 'var(--muted)' }}>Mean /100:</span> <strong className="mono">{reportComputed.internalMean.toFixed(1)}</strong></div>
+              <div><span style={{ color: 'var(--muted)' }}>Below 40:</span> <strong className="mono" style={{ color: reportComputed.below40Count > 0 ? '#dc2626' : '#16a34a' }}>{reportComputed.below40Count}</strong></div>
+              <div><span style={{ color: 'var(--muted)' }}>Sessions:</span> <strong className="mono">{reportComputed.conductedSessions.length}</strong></div>
+            </div>
+
+            <div>
+              <div style={{ fontWeight: 600, fontSize: 13, marginBottom: 6 }}>CO Attainment Summary</div>
+              <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 12 }}>
+                <thead>
+                  <tr style={{ borderBottom: '1px solid var(--border)' }}>
+                    {['CO', 'Internal %', 'Level', 'Overall'].map(h => (
+                      <th key={h} style={{ textAlign: 'left', padding: '5px 8px', color: 'var(--muted)' }}>{h}</th>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody>
+                  {reportComputed.coOverall.map((row) => (
+                    <tr key={row.co.id} style={{ borderBottom: '1px solid var(--border-soft)' }}>
+                      <td className="mono" style={{ padding: '6px 8px', fontWeight: 600 }}>{row.co.code}</td>
+                      <td className="mono" style={{ padding: '6px 8px' }}>{row.internal.pct.toFixed(1)}%</td>
+                      <td className="mono" style={{ padding: '6px 8px' }}>L{row.internal.level}</td>
+                      <td className="mono" style={{ padding: '6px 8px' }}>
+                        {reportComputed.hasEndsem ? `${row.overall.pct.toFixed(1)}% (L${row.overall.level})` : 'Internal only'}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+
+            <div>
+              <div style={{ fontWeight: 600, fontSize: 13, marginBottom: 6 }}>14-Section NBA/NAAC Course File Status</div>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 6, fontSize: 12 }}>
+                {reportComputed.courseFileSections.map((sec) => (
+                  <div key={sec.n} style={{ display: 'flex', justifyContent: 'space-between', padding: '6px 8px', borderRadius: 4, border: '1px solid var(--border-soft)' }}>
+                    <span>{sec.n}. {sec.title}</span>
+                    <span style={{ color: sec.ready ? '#16a34a' : '#d97706', fontWeight: 600 }}>{sec.ready ? 'Ready' : 'Pending'}</span>
+                  </div>
+                ))}
+              </div>
+            </div>
+
+            {reportModal.mode === 'final_preview' ? (
+              <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, borderTop: '1px solid var(--border)', paddingTop: 12 }}>
+                <button
+                  type="button"
+                  className="btn"
+                  onClick={() => {
+                    setRemarkFor(reportModal.courseId);
+                    setReportModal(null);
+                  }}
+                >
+                  Return with remark
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-primary"
+                  disabled={approvingId === reportModal.courseId}
+                  onClick={() => void approveFinalMarks(reportModal.courseId).then(() => setReportModal(null))}
+                >
+                  Approve & send to CoE
+                </button>
+              </div>
+            ) : null}
           </div>
         ) : null}
       </Modal>
