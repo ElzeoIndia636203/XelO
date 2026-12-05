@@ -3,6 +3,7 @@ import { useSearchParams } from 'react-router-dom';
 import { fn, supabase } from '../../../lib/supabase';
 import { Modal, TimePicker } from '../../../components/ui';
 import { computeReport, loadCourseData, type ComputedCourseReport } from '../../../lib/api/report';
+import { comparePrnLast4 } from '../../../lib/logic/roster';
 import { errorMessage } from '../../../lib/errors';
 import { useSession } from '../../../lib/session';
 import { ConsoleShell, type NavItem } from '../../components/ConsoleShell';
@@ -879,11 +880,13 @@ export default function HodConsole() {
 
   const atRiskCourseOptions = Array.from(new Set(atRisk.map((s) => s.code))).sort();
   const atRiskReasonOptions = Array.from(new Set(atRisk.map((s) => s.reason))).sort();
-  const filteredAtRisk = atRisk.filter((s) => {
-    if (atRiskCourseFilter && s.code !== atRiskCourseFilter) return false;
-    if (atRiskReasonFilter && s.reason !== atRiskReasonFilter) return false;
-    return true;
-  });
+  const filteredAtRisk = atRisk
+    .filter((s) => {
+      if (atRiskCourseFilter && s.code !== atRiskCourseFilter) return false;
+      if (atRiskReasonFilter && s.reason !== atRiskReasonFilter) return false;
+      return true;
+    })
+    .sort((a, b) => comparePrnLast4(a.roll, b.roll) || a.name.localeCompare(b.name));
 
   async function openPlanPreview(courseId: string) {
     setPreviewCourseId(courseId);
@@ -2879,6 +2882,8 @@ export default function HodConsole() {
                             if (!q) return true;
                             return s.roll_no.toLowerCase().includes(q) || s.full_name.toLowerCase().includes(q);
                           })
+                          .slice()
+                          .sort((a, b) => comparePrnLast4(a.roll_no, b.roll_no) || a.full_name.localeCompare(b.full_name))
                           .map((s) => (
                             <tr key={s.student_id} style={{ borderBottom: '1px solid var(--border)' }}>
                               <td className="mono" style={{ padding: '8px 10px' }}>{s.roll_no || '—'}</td>
