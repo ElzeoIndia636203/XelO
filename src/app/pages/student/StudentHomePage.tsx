@@ -458,6 +458,7 @@ export function StudentHomePage() {
                       borderRadius: 6,
                       border: canEnter ? '1.5px solid #16A34A' : '1px solid var(--border)',
                       background: canEnter ? 'rgba(22, 163, 74, 0.08)' : 'var(--surface)',
+                      color: 'var(--text)',
                       cursor: 'pointer',
                     }}
                   >

@@ -30,6 +30,32 @@ export function ReportsStep({
     () => loadCourseData(course.id),
     [course.id],
   );
+  const { data: instantExamSummary } = useLoad(async () => {
+    const { data: testsData } = await supabase
+      .from('instant_tests')
+      .select('id, test_code, topic, total_marks, co_code, status, is_scheduled_exam, scheduled_exam_key')
+      .eq('course_id', course.id)
+      .order('created_at', { ascending: false });
+    const testsList = (testsData ?? []) as Array<{
+      id: string;
+      test_code: string;
+      topic: string;
+      total_marks: number;
+      co_code: string;
+      status: string;
+      is_scheduled_exam?: boolean;
+      scheduled_exam_key?: string | null;
+    }>;
+    if (testsList.length === 0) return { tests: testsList, attempts: [] as Array<{ test_id: string; total_marks: number; submitted_at: string | null }> };
+    const { data: attData } = await supabase
+      .from('instant_test_attempts')
+      .select('test_id, total_marks, submitted_at')
+      .in('test_id', testsList.map((t) => t.id));
+    return {
+      tests: testsList,
+      attempts: (attData ?? []) as Array<{ test_id: string; total_marks: number; submitted_at: string | null }>,
+    };
+  }, [course.id]);
 
   const [tab, setTab] = useState<ReportsTabId>('file');
   const [selectedCoKey, setSelectedCoKey] = useState<string>('overall');
@@ -676,6 +702,105 @@ export function ReportsStep({
             );
           })()}
 
+          {(() => {
+            const allTests = instantExamSummary?.tests ?? [];
+            const allAtts = instantExamSummary?.attempts ?? [];
+            const additionalTests = allTests.filter((t) => !t.is_scheduled_exam);
+            const scheduledTests = allTests.filter((t) => Boolean(t.is_scheduled_exam));
+            const summarize = (t: (typeof allTests)[number]) => {
+              const atts = allAtts.filter((a) => a.test_id === t.id && a.submitted_at !== null);
+              const avgMarks =
+                atts.length > 0
+                  ? Math.round((atts.reduce((s, a) => s + Number(a.total_marks || 0), 0) / atts.length) * 10) / 10
+                  : 0;
+              const passCount = atts.filter((a) => t.total_marks > 0 && (Number(a.total_marks || 0) / t.total_marks) * 100 >= 60).length;
+              return { attsCount: atts.length, avgMarks, passCount };
+            };
+            return (
+              <>
+                {scheduledTests.length > 0 ? (
+                  <Card title="Scheduled exams (Included in CO attainment)" flush>
+                    <div style={{ overflowX: 'auto' }}>
+                      <table>
+                        <thead>
+                          <tr>
+                            <th>Key</th>
+                            <th>Test</th>
+                            <th>CO</th>
+                            <th style={{ textAlign: 'right' }}>Attempts</th>
+                            <th style={{ textAlign: 'right' }}>Mean score</th>
+                            <th style={{ textAlign: 'right' }}>≥ 60%</th>
+                            <th>Status</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {scheduledTests.map((t) => {
+                            const st = summarize(t);
+                            return (
+                              <tr key={t.id}>
+                                <td className="mono" style={{ fontWeight: 600 }}>{t.scheduled_exam_key || t.test_code}</td>
+                                <td>{t.topic}</td>
+                                <td className="mono">{t.co_code || '—'}</td>
+                                <td className="mono" style={{ textAlign: 'right' }}>{st.attsCount}</td>
+                                <td className="mono" style={{ textAlign: 'right' }}>{st.avgMarks} / {t.total_marks}</td>
+                                <td className="mono" style={{ textAlign: 'right' }}>{st.passCount} / {st.attsCount}</td>
+                                <td><Chip tone={t.status === 'finalized' ? 'good' : 'neutral'}>{t.status}</Chip></td>
+                              </tr>
+                            );
+                          })}
+                        </tbody>
+                      </table>
+                    </div>
+                  </Card>
+                ) : null}
+
+                <Card
+                  title="Additional exams & analysis (Excluded from CO attainment)"
+                  actions={<Chip tone="neutral">{additionalTests.length} test(s)</Chip>}
+                  flush
+                >
+                  {additionalTests.length === 0 ? (
+                    <div style={{ padding: 14, fontSize: 13, color: 'var(--muted)' }}>
+                      No additional non-attainment instant tests conducted for this course.
+                    </div>
+                  ) : (
+                    <div style={{ overflowX: 'auto' }}>
+                      <table>
+                        <thead>
+                          <tr>
+                            <th>Code</th>
+                            <th>Topic</th>
+                            <th>CO</th>
+                            <th style={{ textAlign: 'right' }}>Attempts</th>
+                            <th style={{ textAlign: 'right' }}>Mean score</th>
+                            <th style={{ textAlign: 'right' }}>Pass ≥ 60%</th>
+                            <th>Status</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {additionalTests.map((t) => {
+                            const st = summarize(t);
+                            return (
+                              <tr key={t.id}>
+                                <td className="mono" style={{ fontWeight: 600 }}>{t.test_code}</td>
+                                <td>{t.topic}</td>
+                                <td className="mono">{t.co_code || '—'}</td>
+                                <td className="mono" style={{ textAlign: 'right' }}>{st.attsCount}</td>
+                                <td className="mono" style={{ textAlign: 'right' }}>{st.avgMarks} / {t.total_marks}</td>
+                                <td className="mono" style={{ textAlign: 'right' }}>{st.passCount} / {st.attsCount}</td>
+                                <td><Chip tone={t.status === 'finalized' ? 'good' : 'neutral'}>{t.status}</Chip></td>
+                              </tr>
+                            );
+                          })}
+                        </tbody>
+                      </table>
+                    </div>
+                  )}
+                </Card>
+              </>
+            );
+          })()}
+
           <div className="grid-2" style={{ alignItems: 'start' }}>
             <Card title="Gaps & insights">
               <div style={{ display: 'flex', flexDirection: 'column', gap: 8, fontSize: 13 }}>
@@ -832,6 +957,105 @@ export function ReportsStep({
                   </table>
                 </div>
               </Card>
+            );
+          })()}
+
+          {(() => {
+            const allTests = instantExamSummary?.tests ?? [];
+            const allAtts = instantExamSummary?.attempts ?? [];
+            const additionalTests = allTests.filter((t) => !t.is_scheduled_exam);
+            const scheduledTests = allTests.filter((t) => Boolean(t.is_scheduled_exam));
+            const summarize = (t: (typeof allTests)[number]) => {
+              const atts = allAtts.filter((a) => a.test_id === t.id && a.submitted_at !== null);
+              const avgMarks =
+                atts.length > 0
+                  ? Math.round((atts.reduce((s, a) => s + Number(a.total_marks || 0), 0) / atts.length) * 10) / 10
+                  : 0;
+              const passCount = atts.filter((a) => t.total_marks > 0 && (Number(a.total_marks || 0) / t.total_marks) * 100 >= 60).length;
+              return { attsCount: atts.length, avgMarks, passCount };
+            };
+            return (
+              <>
+                {scheduledTests.length > 0 ? (
+                  <Card title="Scheduled exams (Included in CO attainment)" flush>
+                    <div style={{ overflowX: 'auto' }}>
+                      <table>
+                        <thead>
+                          <tr>
+                            <th>Key</th>
+                            <th>Test</th>
+                            <th>CO</th>
+                            <th style={{ textAlign: 'right' }}>Attempts</th>
+                            <th style={{ textAlign: 'right' }}>Mean score</th>
+                            <th style={{ textAlign: 'right' }}>≥ 60%</th>
+                            <th>Status</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {scheduledTests.map((t) => {
+                            const st = summarize(t);
+                            return (
+                              <tr key={t.id}>
+                                <td className="mono" style={{ fontWeight: 600 }}>{t.scheduled_exam_key || t.test_code}</td>
+                                <td>{t.topic}</td>
+                                <td className="mono">{t.co_code || '—'}</td>
+                                <td className="mono" style={{ textAlign: 'right' }}>{st.attsCount}</td>
+                                <td className="mono" style={{ textAlign: 'right' }}>{st.avgMarks} / {t.total_marks}</td>
+                                <td className="mono" style={{ textAlign: 'right' }}>{st.passCount} / {st.attsCount}</td>
+                                <td><Chip tone={t.status === 'finalized' ? 'good' : 'neutral'}>{t.status}</Chip></td>
+                              </tr>
+                            );
+                          })}
+                        </tbody>
+                      </table>
+                    </div>
+                  </Card>
+                ) : null}
+
+                <Card
+                  title="Additional exams & analysis (Excluded from CO attainment)"
+                  actions={<Chip tone="neutral">{additionalTests.length} test(s)</Chip>}
+                  flush
+                >
+                  {additionalTests.length === 0 ? (
+                    <div style={{ padding: 14, fontSize: 13, color: 'var(--muted)' }}>
+                      No additional non-attainment instant tests conducted for this course.
+                    </div>
+                  ) : (
+                    <div style={{ overflowX: 'auto' }}>
+                      <table>
+                        <thead>
+                          <tr>
+                            <th>Code</th>
+                            <th>Topic</th>
+                            <th>CO</th>
+                            <th style={{ textAlign: 'right' }}>Attempts</th>
+                            <th style={{ textAlign: 'right' }}>Mean score</th>
+                            <th style={{ textAlign: 'right' }}>Pass ≥ 60%</th>
+                            <th>Status</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {additionalTests.map((t) => {
+                            const st = summarize(t);
+                            return (
+                              <tr key={t.id}>
+                                <td className="mono" style={{ fontWeight: 600 }}>{t.test_code}</td>
+                                <td>{t.topic}</td>
+                                <td className="mono">{t.co_code || '—'}</td>
+                                <td className="mono" style={{ textAlign: 'right' }}>{st.attsCount}</td>
+                                <td className="mono" style={{ textAlign: 'right' }}>{st.avgMarks} / {t.total_marks}</td>
+                                <td className="mono" style={{ textAlign: 'right' }}>{st.passCount} / {st.attsCount}</td>
+                                <td><Chip tone={t.status === 'finalized' ? 'good' : 'neutral'}>{t.status}</Chip></td>
+                              </tr>
+                            );
+                          })}
+                        </tbody>
+                      </table>
+                    </div>
+                  )}
+                </Card>
+              </>
             );
           })()}
 

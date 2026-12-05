@@ -82,7 +82,19 @@ interface InstantTestRow {
     hidden_marks?: number;
   }>;
   active: boolean;
+  is_scheduled_exam?: boolean;
+  scheduled_exam_key?: string | null;
   created_at: string;
+}
+
+interface ScheduledExamBlueprint {
+  key: string;
+  label: string;
+  marks: number;
+  coId: string;
+  coCode: string;
+  scheduledDate: string;
+  vivaMarks: number;
 }
 
 interface InstantParticipantRow {
@@ -222,6 +234,7 @@ export function InstantTestStep({
   const [participantsByTest, setParticipantsByTest] = useState<Record<string, InstantParticipantRow[]>>({});
   const [proctorEvents, setProctorEvents] = useState<InstantProctorEventRow[]>([]);
   const [viewMode, setViewMode] = useState<'dashboard' | 'create' | 'detail'>('dashboard');
+  const [scheduledExamCtx, setScheduledExamCtx] = useState<ScheduledExamBlueprint | null>(null);
   const [statusFilter, setStatusFilter] = useState<'all' | 'active' | 'scheduled' | 'finalized'>('all');
   const [selectedTestId, setSelectedTestId] = useState<string | null>(null);
   const [detailTab, setDetailTab] = useState<'monitor' | 'preview' | 'marks'>('monitor');
@@ -303,6 +316,75 @@ export function InstantTestStep({
       vivaMarks
     ).toFixed(2),
   );
+
+  const scheduledBlueprints: ScheduledExamBlueprint[] = (() => {
+    const sched = course.session_plan_schedule;
+    const list: ScheduledExamBlueprint[] = [];
+    for (const w of sched?.fa_windows ?? []) {
+      list.push({
+        key: w.fa_label,
+        label: `${w.fa_label} (${w.co_code})`,
+        marks: w.marks,
+        coId: w.co_id,
+        coCode: w.co_code,
+        scheduledDate: w.scheduled_date,
+        vivaMarks: 0,
+      });
+    }
+    if (sched?.model_date) {
+      list.push({
+        key: 'MODEL',
+        label: 'Model Exam',
+        marks: course.marking_scheme?.model_marks ?? 10,
+        coId: outcomes[0]?.id ?? '',
+        coCode: outcomes.map((o) => o.code).join(', ') || 'All COs',
+        scheduledDate: sched.model_date,
+        vivaMarks: 0,
+      });
+    }
+    if (sched?.endsem_date) {
+      const testM = course.marking_scheme?.endsem_test_marks ?? 20;
+      const vivaM = course.marking_scheme?.endsem_viva_marks ?? 10;
+      list.push({
+        key: 'ENDSEM',
+        label: 'End-Semester Exam',
+        marks: testM + vivaM,
+        coId: outcomes[0]?.id ?? '',
+        coCode: outcomes.map((o) => o.code).join(', ') || 'All COs',
+        scheduledDate: sched.endsem_date,
+        vivaMarks: vivaM,
+      });
+    }
+    return list;
+  })();
+
+  function openScheduledBlueprint(bp: ScheduledExamBlueprint) {
+    const existing = tests.find((t) => t.scheduled_exam_key === bp.key);
+    if (existing) {
+      setSelectedTestId(existing.id);
+      setDetailTab('monitor');
+      setViewMode('detail');
+      return;
+    }
+    const codingMarks = Math.max(1, bp.marks - bp.vivaMarks);
+    const qCnt = bp.key === 'ENDSEM' && codingMarks >= 20 ? 2 : 1;
+    const perQ = codingMarks / qCnt;
+    const visM = Math.floor(perQ * 0.4);
+    const hidM = Number((perQ - visM).toFixed(2));
+    setScheduledExamCtx(bp);
+    setTopic(bp.label);
+    setCoId(bp.coId || (outcomes[0]?.id ?? ''));
+    setQuestionCount(qCnt);
+    setVisibleMarks(visM);
+    setHiddenMarks(hidM);
+    setVivaMarks(bp.vivaMarks);
+    setPretestCount(0);
+    setPosttestCount(0);
+    setActivateNow(false);
+    setScheduledAt(bp.scheduledDate ? `${bp.scheduledDate}T10:00` : '');
+    setQuestions([]);
+    setViewMode('create');
+  }
 
   const fetchTests = useCallback(async () => {
     const { data: tRows } = await supabase
@@ -894,6 +976,8 @@ export function InstantTestStep({
         p_same_duration_per_q: sameDurationPerQ,
         p_total_duration_minutes: computedTotalDuration,
         p_question_durations: computedQuestionDurations,
+        p_is_scheduled_exam: Boolean(scheduledExamCtx),
+        p_scheduled_exam_key: scheduledExamCtx?.key ?? null,
       });
       await rpc('faculty_set_proctor_config', {
         p_assessment_type: 'instant',
@@ -924,6 +1008,7 @@ export function InstantTestStep({
       setTopic('');
       setQuestions([]);
       setScheduledAt('');
+      setScheduledExamCtx(null);
       setSelectedTestId(res.id);
       setViewMode('detail');
       setDetailTab('monitor');
@@ -1252,18 +1337,78 @@ export function InstantTestStep({
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
       {viewMode === 'dashboard' ? (
-        <Card
-          title="Instant coding test dashboard"
-          actions={
-            <button
-              type="button"
-              className="btn btn-primary"
-              onClick={() => setViewMode('create')}
-            >
-              + Create new test
-            </button>
-          }
-        >
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+          <Card
+            title="Scheduled Tests (FA, Model & End-Sem · CO Attainment)"
+            actions={<Chip tone="good">{scheduledBlueprints.length} scheduled</Chip>}
+          >
+            {scheduledBlueprints.length === 0 ? (
+              <Empty
+                title="No scheduled FA / Model / End-Sem exams yet"
+                body='Go to "Session plan" and click "Auto-schedule FA, Model & End-Sem" to populate your course scheduled exams here.'
+              />
+            ) : (
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: 10 }}>
+                {scheduledBlueprints.map((bp) => {
+                  const existing = tests.find((t) => t.scheduled_exam_key === bp.key);
+                  return (
+                    <div
+                      key={bp.key}
+                      style={{
+                        padding: 12,
+                        borderRadius: 8,
+                        border: '1px solid var(--border)',
+                        background: 'var(--surface-alt)',
+                        display: 'flex',
+                        flexDirection: 'column',
+                        gap: 8,
+                        justifyContent: 'space-between',
+                      }}
+                    >
+                      <div>
+                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 6 }}>
+                          <strong>{bp.label}</strong>
+                          <Chip tone={existing ? 'good' : 'warn'}>
+                            {existing ? existing.status : 'Not created'}
+                          </Chip>
+                        </div>
+                        <div className="mono" style={{ fontSize: 12, color: 'var(--muted)', marginTop: 4 }}>
+                          {bp.marks} marks · {bp.scheduledDate || 'Date TBD'}
+                        </div>
+                        <div style={{ fontSize: 12, color: 'var(--muted)', marginTop: 2 }}>
+                          CO: {bp.coCode}
+                          {existing ? ` · Code ${existing.test_code}` : ''}
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        className={existing ? 'btn field-sm' : 'btn btn-primary field-sm'}
+                        onClick={() => openScheduledBlueprint(bp)}
+                      >
+                        {existing ? 'Open scheduled test' : 'Configure & create test'}
+                      </button>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </Card>
+
+          <Card
+            title="Create new test & Additional exams (Non-Attainment)"
+            actions={
+              <button
+                type="button"
+                className="btn btn-primary"
+                onClick={() => {
+                  setScheduledExamCtx(null);
+                  setViewMode('create');
+                }}
+              >
+                + Create new test
+              </button>
+            }
+          >
           <div role="tablist" aria-label="Filter instant tests by status" style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginBottom: 14 }}>
             {(
               [
@@ -1337,6 +1482,11 @@ export function InstantTestStep({
                           {t.test_code}
                         </span>
                         <strong>{t.topic}</strong>
+                        <span style={{ marginLeft: 8 }}>
+                          <Chip tone={t.is_scheduled_exam ? 'good' : 'neutral'}>
+                            {t.is_scheduled_exam ? 'Scheduled · Attainment' : 'Additional · Non-attainment'}
+                          </Chip>
+                        </span>
                       </div>
                       <div style={{ fontSize: 12.5, color: 'var(--muted)', marginTop: 4 }}>
                         {t.question_count} Qs · {t.total_marks} marks · {tAtts.length} attempt(s)
@@ -1390,6 +1540,7 @@ export function InstantTestStep({
             );
           })()}
         </Card>
+        </div>
       ) : null}
 
       {viewMode === 'detail' && selectedTest ? (() => {
@@ -1737,7 +1888,7 @@ export function InstantTestStep({
 
       {viewMode === 'create' ? (
       <Card
-        title="Schedule or create instant coding test"
+        title={scheduledExamCtx ? `Configure scheduled test · ${scheduledExamCtx.label} (${scheduledExamCtx.marks} marks)` : 'Schedule or create instant coding test'}
         actions={
           <button type="button" className="btn field-sm" onClick={() => setViewMode('dashboard')}>
             ← Back to dashboard
