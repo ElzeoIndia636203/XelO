@@ -130,14 +130,28 @@ export function generateFaScheduleWindows(input: {
   markingScheme: CourseMarkingScheme;
   holidays: ReadonlyArray<{ day: string }>;
   saturdayRule?: SaturdayRule;
+  weekdays?: readonly number[];
+  reservedDate?: string | null;
+  lastDay?: string | null;
   expectedEndsemDate?: string | null;
 }): SessionPlanSchedule {
-  const { sessionDates, outcomes, markingScheme, holidays, saturdayRule = 'none', expectedEndsemDate } = input;
+  const {
+    sessionDates,
+    outcomes,
+    markingScheme,
+    holidays,
+    saturdayRule = 'none',
+    weekdays = [],
+    reservedDate,
+    lastDay,
+    expectedEndsemDate,
+  } = input;
   if (sessionDates.length === 0 || outcomes.length === 0) {
-    return { sessions_per_co: 3, fa_windows: [], model_date: '', endsem_date: expectedEndsemDate ?? '' };
+    return { sessions_per_co: 3, fa_windows: [], model_date: reservedDate ?? '', endsem_date: expectedEndsemDate ?? '' };
   }
 
   const holidaySet = new Set(holidays.map((h) => h.day));
+  const weekdaySet = new Set(weekdays);
   const sessionsPerCo = Math.max(1, Math.floor(sessionDates.length / outcomes.length));
   const scheme = normalizeMarkingScheme(markingScheme, outcomes);
   const faWindows: FaScheduleWindow[] = [];
@@ -152,13 +166,13 @@ export function generateFaScheduleWindows(input: {
     const completionDate = toUtcDate(completionIso);
     if (!completionDate) continue;
 
-    // Upcoming week after completion date: start from next Monday (or next day if Sunday), span 6 days (Mon..Sat)
-    const dow = completionDate.getUTCDay(); // 0=Sun..6=Sat
+    // Upcoming week after completion date: next Monday..Saturday
+    const dow = completionDate.getUTCDay();
     const daysToNextMon = dow === 0 ? 1 : 8 - dow;
     const winStart = new Date(completionDate.getTime());
     winStart.setUTCDate(winStart.getUTCDate() + daysToNextMon);
     const winEnd = new Date(winStart.getTime());
-    winEnd.setUTCDate(winEnd.getUTCDate() + 5); // Mon..Sat
+    winEnd.setUTCDate(winEnd.getUTCDate() + 5);
 
     const allowedDates: string[] = [];
     const cur = new Date(winStart.getTime());
@@ -169,8 +183,12 @@ export function generateFaScheduleWindows(input: {
       cur.setUTCDate(cur.getUTCDate() + 1);
     }
 
+    const preferredWeekdayDate = allowedDates.find((iso) => {
+      const d = toUtcDate(iso);
+      return d ? weekdaySet.has(d.getUTCDay()) : false;
+    });
     const fallbackDate =
-      allowedDates[0] ?? nextInstructionalDayAfter(completionIso, holidaySet, saturdayRule);
+      preferredWeekdayDate ?? allowedDates[0] ?? nextInstructionalDayAfter(completionIso, holidaySet, saturdayRule);
     const rubricItem = scheme.co_rubric.find((c) => c.co_id === co.id);
 
     faWindows.push({
@@ -188,11 +206,19 @@ export function generateFaScheduleWindows(input: {
   }
 
   const lastAnchor = faWindows[faWindows.length - 1]?.window_end ?? sessionDates[sessionDates.length - 1]!;
-  const modelDate = nextInstructionalDayAfter(lastAnchor, holidaySet, saturdayRule);
-  const endsemDate =
-    expectedEndsemDate && expectedEndsemDate > modelDate
+  const modelDate =
+    reservedDate && reservedDate >= lastAnchor
+      ? reservedDate
+      : reservedDate || nextInstructionalDayAfter(lastAnchor, holidaySet, saturdayRule);
+
+  const defaultAfterModel = nextInstructionalDayAfter(modelDate, holidaySet, saturdayRule);
+  let endsemDate =
+    expectedEndsemDate && expectedEndsemDate > modelDate && (!lastDay || expectedEndsemDate <= lastDay)
       ? expectedEndsemDate
-      : nextInstructionalDayAfter(modelDate, holidaySet, saturdayRule);
+      : defaultAfterModel;
+  if (lastDay && endsemDate > lastDay) {
+    endsemDate = lastDay > modelDate ? lastDay : modelDate;
+  }
 
   return {
     sessions_per_co: sessionsPerCo,

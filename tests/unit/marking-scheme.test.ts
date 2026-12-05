@@ -77,6 +77,28 @@ describe('markingScheme logic', () => {
     expect(schedule.fa_windows?.map((w) => w.after_session)).toEqual([3, 6, 9, 12, 15]);
     expect(schedule.model_date! > schedule.fa_windows![4]!.window_end).toBe(true);
     expect(schedule.endsem_date).toBe('2027-05-10');
+
+    const withReserve = generateFaScheduleWindows({
+      sessionDates,
+      outcomes: COS,
+      markingScheme: {
+        internal_marks: 50,
+        co_rubric: buildEqualCoSplit(COS, 50),
+        model_marks: 10,
+        lab_internals_marks: 10,
+        endsem_test_marks: 20,
+        endsem_viva_marks: 10,
+      },
+      holidays: [],
+      saturdayRule: 'all',
+      weekdays: [3],
+      reservedDate: '2027-04-28',
+      lastDay: '2027-05-15',
+      expectedEndsemDate: '2027-05-20',
+    });
+    expect(withReserve.model_date).toBe('2027-04-28');
+    expect(withReserve.endsem_date! > '2027-04-28').toBe(true);
+    expect(withReserve.endsem_date! <= '2027-05-15').toBe(true);
   });
 
   it('scales lab internals to /10 and computes student performance strengths', () => {

@@ -109,7 +109,7 @@ export function SessionPlanStep({
       : { sessions_per_co: 3, fa_windows: [], model_date: '', endsem_date: departmentCalendar?.expected_endsem_date ?? '' },
   );
 
-  const allHolidays = [
+  const baseHolidays = [
     ...institutionHolidays.map((h) => ({ day: h.day, label: h.label })),
     ...(departmentCalendar?.events ?? [])
       .filter((ev) => ev.kind !== 'academic_event' || ev.no_attendance)
@@ -118,6 +118,14 @@ export function SessionPlanStep({
         label: `${EVENT_KIND_PREFIX[ev.kind] ?? 'Blocked'}${ev.event_type ? ` (${ev.event_type})` : ''}: ${ev.label}`,
       })),
     ...extraHolidays,
+  ];
+
+  const allHolidays = [
+    ...baseHolidays,
+    ...(examSchedule.fa_windows ?? []).map((w) => ({
+      day: w.scheduled_date,
+      label: `FA window: ${w.fa_label} (${w.co_code})`,
+    })),
   ];
 
   const plan = planDates({
@@ -397,7 +405,11 @@ export function SessionPlanStep({
                         ))}
                       </div>
                     ) : (
-                      <span style={{ color: 'var(--muted)' }}>{p.label}</span>
+                      <span style={{ color: 'var(--muted)' }}>
+                        {p.kind === 'reserved' && examSchedule.model_date === p.date
+                          ? 'Model Lab (Reserved)'
+                          : p.label}
+                      </span>
                     )}
                   </td>
                   <td className="mono" style={{ fontSize: 12, color: 'var(--muted)' }}>
@@ -509,22 +521,35 @@ export function SessionPlanStep({
               className="btn"
               disabled={busy || course.session_plan_status === 'sent' || course.session_plan_status === 'approved'}
               onClick={() => {
-                const dates = sessions.map((s) => s.scheduled_date).filter((d): d is string => Boolean(d));
+                const basePlan = planDates({
+                  start: firstDay,
+                  end: lastDay,
+                  weekdays,
+                  holidays: baseHolidays,
+                  sessions: topics.length,
+                  reserveLast,
+                  saturdayRule: departmentCalendar?.saturday_rule ?? 'none',
+                });
+                const dates = basePlan.sessionDates;
                 if (dates.length === 0) {
-                  onNotify('Save the lab session plan dates first before auto-scheduling FA windows.', false);
+                  onNotify('Pick valid term dates and lab weekdays first.', false);
                   return;
                 }
+                const lastReserved = [...basePlan.periods].reverse().find((p) => p.kind === 'reserved')?.date ?? null;
                 const scheme = normalizeMarkingScheme(course.marking_scheme ?? DEFAULT_MARKING_SCHEME, outcomes);
                 const generated = generateFaScheduleWindows({
                   sessionDates: dates,
                   outcomes,
                   markingScheme: scheme,
-                  holidays: allHolidays,
+                  holidays: baseHolidays,
                   saturdayRule: departmentCalendar?.saturday_rule ?? 'none',
+                  weekdays,
+                  reservedDate: lastReserved,
+                  lastDay,
                   expectedEndsemDate: departmentCalendar?.expected_endsem_date ?? null,
                 });
                 setExamSchedule(generated);
-                onNotify('Auto-scheduled FA windows, Model exam, and End-Sem dates.', true);
+                onNotify('FA windows blocked in the session plan above, Model Lab set on last reserve day, and End-Sem scheduled.', true);
               }}
             >
               Auto-schedule FA, Model & End-Sem
@@ -538,6 +563,7 @@ export function SessionPlanStep({
                 course.plan_status !== 'approved' ||
                 course.session_plan_status === 'sent' ||
                 course.session_plan_status === 'approved' ||
+                sessions.length === 0 ||
                 (examSchedule.fa_windows ?? []).length === 0
               }
               onClick={() => {
@@ -636,13 +662,17 @@ export function SessionPlanStep({
                     <td style={{ fontWeight: 600 }}>End-Semester</td>
                     <td className="mono">All COs</td>
                     <td className="mono">After Model</td>
-                    <td style={{ fontSize: 12, color: 'var(--muted)' }}>20 test + 10 viva</td>
+                    <td style={{ fontSize: 12, color: 'var(--muted)' }}>
+                      Any date after Model up to {lastDay} (20 test + 10 viva)
+                    </td>
                     <td>
                       <input
                         type="date"
                         aria-label="End-semester exam date"
                         className="field field-sm mono"
                         disabled={course.session_plan_status === 'sent' || course.session_plan_status === 'approved'}
+                        min={examSchedule.model_date || firstDay}
+                        max={lastDay}
                         value={examSchedule.endsem_date ?? ''}
                         onChange={(e) => setExamSchedule((prev) => ({ ...prev, endsem_date: e.target.value }))}
                       />
