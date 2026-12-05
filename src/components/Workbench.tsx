@@ -653,14 +653,15 @@ export function Workbench({
 
         <div style={{ flexBasis: '100%', height: 0 }} />
 
-        <div className="lab-status-row" style={{ display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center' }}>
+        <div className="lab-status-row" style={{ display: 'flex', flexWrap: 'wrap', gap: 6, alignItems: 'center' }}>
         <label
           style={{
-            display: 'flex',
+            display: 'inline-flex',
             alignItems: 'center',
-            gap: 6,
+            gap: 5,
             fontSize: 12,
             color: '#A8A69E',
+            flexShrink: 0,
           }}
         >
           <span>Language</span>
@@ -673,13 +674,13 @@ export function Workbench({
               setLangByQ((prev) => new Map(prev).set(activeQ.id, nextLang));
             }}
             style={{
-              height: 30,
-              padding: '0 8px',
+              height: 28,
+              padding: '0 6px',
               border: '1px solid #3A3936',
               borderRadius: 5,
               background: '#1F1F1D',
               color: '#E8E6DF',
-              fontSize: 13,
+              fontSize: 12.5,
             }}
           >
             {langs.map((lg) => (

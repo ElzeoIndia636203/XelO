@@ -1468,9 +1468,16 @@ th {
   }
 
   .workbench-root > header {
-    padding: 4px 10px !important;
-    gap: 6px !important;
-    min-height: 36px !important;
+    padding: 4px 8px !important;
+    gap: 4px !important;
+    min-height: 32px !important;
+  }
+
+  .lab-status-row {
+    flex-wrap: nowrap !important;
+    overflow-x: auto;
+    max-width: 100%;
+    scrollbar-width: none;
   }
 
   .workbench-mobile-tabs {
@@ -1482,11 +1489,11 @@ th {
 
   .workbench-mobile-tab {
     flex: 1 1 0;
-    min-height: 36px;
+    min-height: 32px;
     border: 0;
     background: transparent;
     color: #A8A69E;
-    font-size: 12.5px;
+    font-size: 12px;
     font-weight: 600;
     cursor: pointer;
     border-bottom: 2px solid transparent;
@@ -1553,10 +1560,16 @@ th {
     position: static;
     flex-shrink: 0;
     display: flex;
-    gap: 8px;
-    padding: 6px 10px calc(6px + env(safe-area-inset-bottom));
+    gap: 6px;
+    padding: 4px 8px calc(4px + env(safe-area-inset-bottom));
     background: #141413;
     border-top: 1px solid #2C2B28;
+  }
+
+  .workbench-mobile-bar button {
+    min-height: 32px !important;
+    padding: 4px 10px !important;
+    font-size: 12px !important;
   }
 
   /* ── Calendar on phones: keep 7-column tile grid compact ─── */
