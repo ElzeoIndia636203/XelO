@@ -43,9 +43,17 @@ export function Elzeo({ dark = false }: { dark?: boolean }) {
   );
 }
 
-export function ElzeoFull({ dark = false, height = 52 }: { dark?: boolean; height?: number }) {
+export function ElzeoFull({
+  dark = false,
+  forceLight = false,
+  height = 52,
+}: {
+  dark?: boolean;
+  forceLight?: boolean;
+  height?: number;
+}) {
   const [mode] = useAppTheme();
-  const isDark = dark || mode === 'dark';
+  const isDark = !forceLight && (dark || mode === 'dark');
   return (
     <img
       src={isDark ? '/brand/elzeo-full-dark.png' : '/brand/elzeo-full-light.png'}
@@ -55,7 +63,15 @@ export function ElzeoFull({ dark = false, height = 52 }: { dark?: boolean; heigh
   );
 }
 
-export function AppFooter({ dark = false, className = '' }: { dark?: boolean; className?: string }) {
+export function AppFooter({
+  dark = false,
+  forceLight = false,
+  className = '',
+}: {
+  dark?: boolean;
+  forceLight?: boolean;
+  className?: string;
+}) {
   return (
     <footer className={`app-brand-footer ${className}`.trim()}>
       <div className="app-brand-footer-left">
@@ -67,7 +83,7 @@ export function AppFooter({ dark = false, className = '' }: { dark?: boolean; cl
           Copyrighted and Patented Design and Workflow · © 2026 Elzeo Future Technologies Pvt Ltd. XeIO is a product of Elzeo.
         </p>
       </div>
-      <ElzeoFull dark={dark} />
+      <ElzeoFull dark={dark} forceLight={forceLight} />
     </footer>
   );
 }

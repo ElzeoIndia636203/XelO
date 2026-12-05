@@ -7,6 +7,7 @@ import { isDomainAllowed } from '../../lib/logic/domain';
 import { resolvePostLoginRoute } from '../../lib/logic/routing';
 import { useSession } from '../../lib/session';
 import { fn, supabase } from '../../lib/supabase';
+import { applyAppTheme, readAppTheme } from '../../lib/theme';
 
 const POST_LOGIN_FROM_KEY = 'xeio_post_login_from';
 const WA_OTP_COOLDOWN_UNTIL_KEY = 'xeio_wa_otp_cooldown_until';
@@ -27,6 +28,13 @@ export function LoginPage() {
   const stateFrom = (location.state as { from?: string } | null)?.from ?? null;
 
   const [email, setEmail] = useState('');
+
+  useEffect(() => {
+    applyAppTheme('light');
+    return () => {
+      applyAppTheme(readAppTheme());
+    };
+  }, []);
   const [busy, setBusy] = useState<null | 'google' | 'azure' | 'otp' | 'app_otp' | 'whatsapp_otp' | 'verify'>(null);
   const [localError, setLocalError] = useState<string | null>(null);
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
@@ -640,7 +648,7 @@ export function LoginPage() {
             ← Back to XeIO overview
           </a>
         </div>
-        <AppFooter />
+        <AppFooter forceLight />
       </main>
     </div>
   );
