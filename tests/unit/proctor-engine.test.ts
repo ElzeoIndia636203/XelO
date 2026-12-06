@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { shouldEmitResizeViolation } from '../../src/lib/proctor-engine';
+import { shouldEmitResizeViolation, shouldSuppressFocusBlur } from '../../src/lib/proctor-engine';
 
 describe('proctor-engine resize heuristic', () => {
   it('never emits a not-fullscreen violation on a phone-sized touch viewport', () => {
@@ -52,5 +52,11 @@ describe('proctor-engine resize heuristic', () => {
         availHeight: 768,
       }),
     ).toBe(true);
+  });
+
+  it('suppresses BL-03 window blur right after BL-02 visibility emission on the same tab switch', () => {
+    expect(shouldSuppressFocusBlur(10_000, 10_050)).toBe(true);
+    expect(shouldSuppressFocusBlur(10_000, 12_000)).toBe(false);
+    expect(shouldSuppressFocusBlur(0, 10_050)).toBe(false);
   });
 });

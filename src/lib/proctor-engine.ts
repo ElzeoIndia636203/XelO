@@ -83,6 +83,10 @@ const RULE_MESSAGES: Partial<Record<ProctorRuleId, string>> = {
   'SC-03': 'Entire-screen share surface changed.',
 };
 
+export function shouldSuppressFocusBlur(lastVisibilityEmitAtMs: number, nowMs: number = Date.now()): boolean {
+  return lastVisibilityEmitAtMs > 0 && nowMs - lastVisibilityEmitAtMs < 1500;
+}
+
 export function useProctorEngine({
   enabled,
   assessmentType,
@@ -243,26 +247,31 @@ export function useProctorEngine({
       }
     };
 
-    // BL-02: Tab visibility
+    // BL-02: Tab visibility (deduped against BL-03 window blur on the same tab switch)
+    let lastVisibilityEmitAt = 0;
     const onVisibility = () => {
       if (document.hidden) {
         hiddenSinceRef.current = Date.now();
       } else if (hiddenSinceRef.current) {
-        const sec = Math.round((Date.now() - hiddenSinceRef.current) / 1000);
+        const nowMs = Date.now();
+        const sec = Math.round((nowMs - hiddenSinceRef.current) / 1000);
         hiddenSinceRef.current = null;
+        blurSinceRef.current = null;
+        lastVisibilityEmitAt = nowMs;
         tabSwitchCountRef.current += 1;
         const lvl: ProctorSeverity = sec >= 5 || tabSwitchCountRef.current >= 3 ? 'S2' : 'S1';
         emit('BL-02', lvl, { durationSec: sec });
       }
     };
 
-    // BL-03: Window blur
+    // BL-03: Window blur (only when focus is lost without a tab visibility change)
     const onBlur = () => {
       blurSinceRef.current = Date.now();
     };
     const onFocus = () => {
-      if (blurSinceRef.current && !document.hidden) {
-        const sec = Math.round((Date.now() - blurSinceRef.current) / 1000);
+      const nowMs = Date.now();
+      if (blurSinceRef.current && !document.hidden && !shouldSuppressFocusBlur(lastVisibilityEmitAt, nowMs)) {
+        const sec = Math.round((nowMs - blurSinceRef.current) / 1000);
         blurSinceRef.current = null;
         emit('BL-03', sec > 10 ? 'S2' : 'S1', { durationSec: sec });
       } else {
