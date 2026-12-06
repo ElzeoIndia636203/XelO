@@ -69,7 +69,14 @@ export function TestAttemptPage() {
               {targetBank === 'pre' ? 'Pre-test (single attempt)' : 'Post-test (single attempt)'}
             </h1>
           </div>
-          <Link className="btn" to={sessionId ? `/student/lab/${sessionId}` : '/student'}>
+          <Link
+            className="btn"
+            to={
+              sessionId
+                ? `/student/lab/${sessionId}${error && targetBank === 'pre' ? '?skipPre=1' : ''}`
+                : '/student'
+            }
+          >
             Back to lab
           </Link>
         </div>
@@ -90,7 +97,7 @@ export function TestAttemptPage() {
               <div className="st-row">
                 {sessionId ? (
                   <Link className="btn btn-teal" to={`/student/lab/${sessionId}`}>
-                    Return to lab IDE
+                    {targetBank === 'pre' ? 'Continue to lab questions' : 'Return to lab IDE'}
                   </Link>
                 ) : null}
                 <Link className="btn" to="/student">
