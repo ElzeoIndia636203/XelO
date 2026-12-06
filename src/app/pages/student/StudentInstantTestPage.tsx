@@ -948,7 +948,12 @@ export function StudentInstantTestPage() {
         lockedIndices={lockedIndices}
         timerSlot={
           <QuestionTimer
-            questionDeadlineIso={payload.progress?.question_deadline ?? payload.deadline ?? null}
+            questionDeadlineIso={
+              payload.progress?.question_deadline ??
+              payload.progress?.deadlines?.[String(activeIdx)] ??
+              payload.deadline ??
+              null
+            }
             totalDeadlineIso={payload.deadline ?? null}
             clockOffsetMs={clockOffsetMs}
             locked={lockedIndices.has(activeIdx)}

@@ -1,10 +1,14 @@
 export interface ServerInstantProgress {
   current_idx: number;
-  locked_idx: number;
-  question_started_at: string | null;
-  question_durations_sec: number[];
-  question_deadline: string | null;
-  question_remaining_seconds: number;
+  locked_idx: number | number[];
+  question_started_at: string | Record<string, string> | null;
+  question_durations_sec?: number[];
+  question_durations?: number[];
+  question_deadline?: string | null;
+  deadlines?: Record<string, string>;
+  question_remaining_seconds?: number;
+  remaining_sec_current?: number;
+  remaining_sec_total?: number;
 }
 
 export interface InstantProgressSnapshot {
@@ -45,9 +49,19 @@ export function computeRemainingSec(
   return Math.max(0, Math.ceil(diffMs / 1000));
 }
 
-export function getLockedQuestionIndices(lockedIdx: number, questionCount: number): Set<number> {
+export function getLockedQuestionIndices(lockedIdx: number | number[], questionCount: number): Set<number> {
   const locked = new Set<number>();
-  if (questionCount <= 0 || lockedIdx < 0) return locked;
+  if (questionCount <= 0) return locked;
+  if (Array.isArray(lockedIdx)) {
+    for (const raw of lockedIdx) {
+      const idx = Number(raw);
+      if (Number.isInteger(idx) && idx >= 0 && idx < questionCount) {
+        locked.add(idx);
+      }
+    }
+    return locked;
+  }
+  if (typeof lockedIdx !== 'number' || !Number.isFinite(lockedIdx) || lockedIdx < 0) return locked;
   const upper = Math.min(lockedIdx, questionCount - 1);
   for (let i = 0; i <= upper; i += 1) {
     locked.add(i);
@@ -76,9 +90,10 @@ export function deriveInstantProgress(
   const safeCount = Math.max(0, questionCount);
   const rawIdx = progress?.current_idx ?? 0;
   const activeIdx = safeCount > 0 ? Math.min(Math.max(0, rawIdx), safeCount - 1) : 0;
-  const lockedIdx = progress?.locked_idx ?? -1;
+  const lockedIdx = progress?.locked_idx ?? [];
   const lockedIndices = getLockedQuestionIndices(lockedIdx, safeCount);
-  const questionDeadlineIso = progress?.question_deadline ?? null;
+  const questionDeadlineIso =
+    progress?.question_deadline ?? progress?.deadlines?.[String(activeIdx)] ?? null;
   const totalRemainingSec = computeRemainingSec(totalDeadlineIso, offsetMs, clientNowMs);
   const questionRemainingSec = questionDeadlineIso
     ? Math.min(

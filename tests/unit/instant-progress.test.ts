@@ -25,6 +25,29 @@ describe('instantProgress logic', () => {
     expect([...getLockedQuestionIndices(0, 3)]).toEqual([0]);
     expect([...getLockedQuestionIndices(1, 3)]).toEqual([0, 1]);
     expect([...getLockedQuestionIndices(5, 3)]).toEqual([0, 1, 2]);
+    expect([...getLockedQuestionIndices([], 1)]).toEqual([]);
+    expect([...getLockedQuestionIndices([0], 2)]).toEqual([0]);
+    expect([...getLockedQuestionIndices([0, 2], 3)]).toEqual([0, 2]);
+  });
+
+  it('handles array locked_idx and per-question deadlines map from server progress RPC', () => {
+    const clientNow = Date.parse('2026-12-03T10:00:00.000Z');
+    const snap = deriveInstantProgress(
+      {
+        current_idx: 0,
+        locked_idx: [],
+        question_started_at: { '0': '2026-12-03T10:00:00.000Z' },
+        question_durations: [600],
+        deadlines: { '0': '2026-12-03T10:10:00.000Z' },
+      },
+      '2026-12-03T10:10:00.000Z',
+      1,
+      0,
+      clientNow,
+    );
+    expect([...snap.lockedIndices]).toEqual([]);
+    expect(snap.questionDeadlineIso).toBe('2026-12-03T10:10:00.000Z');
+    expect(snap.questionRemainingSec).toBe(600);
   });
 
   it('caps question remaining time by total deadline and clamps activeIdx', () => {
