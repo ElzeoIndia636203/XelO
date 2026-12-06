@@ -6,6 +6,7 @@ describe('error mapping', () => {
     expect(errorMessage(new Error('not_onboarded'))).toContain("isn't onboarded yet");
     expect(errorMessage(new Error('deactivated'))).toContain('deactivated');
     expect(errorMessage(new Error('daily_cap'))).toContain('midnight IST');
+    expect(errorMessage({ message: 'min_4_per_co', code: 'P0001' })).toContain('at least 4 approved questions');
   });
 
   it('uses a generic fallback for unknown errors', () => {

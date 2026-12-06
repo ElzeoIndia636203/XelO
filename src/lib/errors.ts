@@ -101,7 +101,12 @@ const MESSAGES: Record<string, string> = {
 };
 
 export function errorMessage(err: unknown): string {
-  const raw = err instanceof Error ? err.message.trim() : String(err).trim();
+  const raw =
+    err instanceof Error
+      ? err.message.trim()
+      : err && typeof err === 'object' && 'message' in err && typeof (err as { message: unknown }).message === 'string'
+        ? (err as { message: string }).message.trim()
+        : String(err).trim();
   if (raw.startsWith('ai_http_') || raw.startsWith('judge_http_')) {
     return `Service returned ${raw}. Please wait a moment and try again.`;
   }
