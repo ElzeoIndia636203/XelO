@@ -82,7 +82,7 @@ export function TestAttemptPage() {
         </div>
 
         {loading && !data ? <Skeleton variant="list" rows={5} label="Preparing questions…" /> : null}
-        {error ? <ErrorState message={errorMessage(new Error(error))} onRetry={reload} /> : null}
+        {error ? <ErrorState message={error} onRetry={reload} /> : null}
         {subErr ? <Banner tone="err">{subErr}</Banner> : null}
 
         {result ? (
