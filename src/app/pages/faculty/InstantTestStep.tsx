@@ -1576,7 +1576,7 @@ export function InstantTestStep({
                           Edit
                         </button>
                       )}
-                      {(t.status === 'finalized' || !t.active) && (
+                      {t.status === 'finalized' && (
                         <button
                           type="button"
                           className="btn field-sm"
