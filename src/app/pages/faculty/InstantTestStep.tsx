@@ -1191,7 +1191,16 @@ export function InstantTestStep({
         p_is_scheduled_exam: editIsScheduledExam,
         p_scheduled_exam_key: editIsScheduledExam ? editScheduledExamKey.trim() || null : null,
       });
-      onNotify(`Updated scheduled test "${editTopic.trim()}".`, true);
+      const targetUserIds = (participantsByTest[editScheduledTest.id] ?? []).map((p) => p.student_id);
+      if (targetUserIds.length > 0) {
+        dispatchCriticalAlert(
+          targetUserIds,
+          `Coding test updated: ${editTopic.trim()}`,
+          `Code ${editScheduledTest.test_code} · ${editScheduledAt ? formatDateTimeIst(new Date(editScheduledAt).toISOString()) : 'Scheduled'} · ${Math.max(1, editDuration)} min`,
+          '/app/student/instant',
+        );
+      }
+      onNotify(`Updated "${editTopic.trim()}" and notified participating students.`, true);
       setEditScheduledTest(null);
       await reloadAll();
     } catch (err) {
