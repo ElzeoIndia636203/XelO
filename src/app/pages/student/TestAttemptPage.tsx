@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from 'react';
-import { Link, useParams } from 'react-router-dom';
+import { Link, Navigate, useParams } from 'react-router-dom';
 import { Banner, Card, Chip, ErrorState, Skeleton } from '../../../components/ui';
 import { errorMessage } from '../../../lib/errors';
 import { useLoad } from '../../../lib/hooks';
@@ -57,6 +57,10 @@ export function TestAttemptPage() {
     } finally {
       setBusy(false);
     }
+  }
+
+  if (targetBank === 'pre' && sessionId && error && error === errorMessage({ code: 'bank_incomplete' })) {
+    return <Navigate to={`/student/lab/${sessionId}?skipPre=1`} replace />;
   }
 
   return (
@@ -118,7 +122,11 @@ export function TestAttemptPage() {
                   <legend style={{ fontWeight: 600, fontSize: 14, marginBottom: 6 }}>{item.stem}</legend>
                   {item.options.map((opt, optIdx) => {
                     const checked = answers.get(item.id) === optIdx;
-                    return (
+                    if (targetBank === 'pre' && sessionId && error && error === errorMessage({ code: 'bank_incomplete' })) {
+    return <Navigate to={`/student/lab/${sessionId}?skipPre=1`} replace />;
+  }
+
+  return (
                       <label
                         key={`${item.id}-${optIdx}`}
                         style={{
