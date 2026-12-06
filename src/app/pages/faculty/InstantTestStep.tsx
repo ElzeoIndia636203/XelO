@@ -242,6 +242,10 @@ export function InstantTestStep({
   const [editDuration, setEditDuration] = useState(60);
   const [editIsScheduledExam, setEditIsScheduledExam] = useState(false);
   const [editScheduledExamKey, setEditScheduledExamKey] = useState('');
+  const [previewAssignments, setPreviewAssignments] = useState<
+    Array<{ student_id: string; prn: string; full_name: string; assigned_titles: string[] }>
+  >([]);
+  const [previewAssignLoading, setPreviewAssignLoading] = useState(false);
   const [statusFilter, setStatusFilter] = useState<'all' | 'active' | 'scheduled' | 'finalized'>('all');
   const [selectedTestId, setSelectedTestId] = useState<string | null>(null);
   const [detailTab, setDetailTab] = useState<'monitor' | 'preview' | 'marks'>('monitor');
@@ -1886,10 +1890,61 @@ export function InstantTestStep({
 
             {detailTab === 'preview' ? (
               <div style={{ display: 'flex', flexDirection: 'column', gap: 10, fontSize: 13 }}>
-                <div>
-                  <strong>Rubric:</strong> {selectedTest.question_count} Qs · {selectedTest.total_marks} total marks
-                  (Pre-test {selectedTest.pretest_marks}, Viva {selectedTest.viva_marks}) · CO {selectedTest.co_code || '—'}
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
+                  <div>
+                    <strong>Rubric:</strong> {selectedTest.question_count} Qs · {selectedTest.total_marks} total marks
+                    (Pre-test {selectedTest.pretest_marks}, Viva {selectedTest.viva_marks}) · CO {selectedTest.co_code || '—'}
+                  </div>
+                  <button
+                    type="button"
+                    className="btn field-sm"
+                    disabled={previewAssignLoading}
+                    onClick={() => {
+                      void (async () => {
+                        setPreviewAssignLoading(true);
+                        try {
+                          const rows = await rpc<
+                            Array<{ student_id: string; prn: string; full_name: string; assigned_titles: string[] }>
+                          >('faculty_preview_instant_assignments', { p_test_id: selectedTest.id });
+                          setPreviewAssignments(
+                            (rows ?? []).slice().sort((a, b) => comparePrnLast4(a.prn, b.prn)),
+                          );
+                        } catch (err) {
+                          onNotify(errorMessage(err), false);
+                        } finally {
+                          setPreviewAssignLoading(false);
+                        }
+                      })();
+                    }}
+                  >
+                    {previewAssignLoading ? 'Loading assignments…' : 'Show per-student question assignments'}
+                  </button>
                 </div>
+                {previewAssignments.length > 0 ? (
+                  <div style={{ overflowX: 'auto', border: '1px solid var(--border)', borderRadius: 6, padding: 8 }}>
+                    <div style={{ fontWeight: 600, marginBottom: 6 }}>
+                      Per-student assigned questions ({previewAssignments.length})
+                    </div>
+                    <table className="compact-table">
+                      <thead>
+                        <tr>
+                          <th>PRN</th>
+                          <th>Student</th>
+                          <th>Assigned question(s)</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {previewAssignments.map((row) => (
+                          <tr key={row.student_id}>
+                            <td className="mono">{row.prn}</td>
+                            <td>{row.full_name}</td>
+                            <td>{(row.assigned_titles ?? []).join(' · ') || '—'}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                ) : null}
                 {(selectedTest.questions ?? []).map((q, idx) => (
                   <div key={q.id ?? idx} style={{ padding: 10, border: '1px solid var(--border)', borderRadius: 6 }}>
                     <div style={{ fontWeight: 600 }}>#{idx + 1} · {q.title} ({q.difficulty}, {q.marks} marks)</div>
