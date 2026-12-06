@@ -1152,16 +1152,16 @@ export function InstantTestStep({
     }
   }
 
-  async function resetAttempt(attemptId: string, prn: string) {
-    const reason = window.prompt(`Reason to reset attempt for ${prn} (max 2 resets allowed):`, 'Technical issue / allowed resume');
+  async function allowContinueAttempt(attemptId: string, prn: string) {
+    const reason = window.prompt(`Reason to allow ${prn} to continue from saved progress:`, 'Allowed to continue after review');
     if (reason === null) return;
     setBusy(true);
     try {
-      const count = await rpc<number>('faculty_reset_instant_attempt', {
+      await rpc<number>('faculty_allow_continue_instant_attempt', {
         p_attempt_id: attemptId,
         p_reason: reason.trim(),
       });
-      onNotify(`Attempt reset for ${prn} (${count}/2 resets used).`, true);
+      onNotify(`${prn} unlocked and allowed to continue from saved progress.`, true);
       await reloadAll();
     } catch (err) {
       onNotify(errorMessage(err), false);
@@ -1676,7 +1676,7 @@ export function InstantTestStep({
             {detailTab === 'monitor' ? (
               <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
                 <div style={{ fontSize: 12.5, color: 'var(--muted)' }}>
-                  2nd proctor breach auto-submits the attempt · Faculty may reset up to <strong>2 times</strong> per student · Marking cheating terminates immediately.
+                  2nd proctor flag locks &amp; auto-submits the attempt · Faculty can click <strong>Allow to continue</strong> to unlock without resetting progress · Marking cheating terminates immediately.
                 </div>
                 {dAtts.length === 0 ? (
                   <Empty title="No active attempts yet" body="Students will appear here as soon as they start the test." />
@@ -1687,22 +1687,25 @@ export function InstantTestStep({
                         <th>PRN</th>
                         <th>Student</th>
                         <th>State</th>
-                        <th>Breaches</th>
+                        <th>Flags</th>
                         <th>Integrity</th>
-                        <th>Resets</th>
+                        <th>Flag timestamps</th>
                         <th style={{ textAlign: 'right' }}>Live actions</th>
                       </tr>
                     </thead>
                     <tbody>
                       {dAtts.map((a) => {
+                        const isLockedByFlags = Boolean(a.auto_submitted_breach || a.active_hold_rule);
                         const stateLabel = a.cheating_marked
                           ? 'Cheating'
-                          : a.auto_submitted_breach
-                            ? '2nd breach'
+                          : isLockedByFlags
+                            ? 'Locked (2+ flags)'
                             : a.submitted_at
                               ? 'Submitted'
                               : 'Live';
-                        const resets = a.reset_count ?? 0;
+                        const studentFlags = proctorEvents.filter(
+                          (ev) => ev.instant_attempt_id === a.id && ev.level !== 'S0',
+                        );
                         return (
                           <tr key={a.id}>
                             <td className="mono" style={{ fontSize: 11.5 }}>{a.prn}</td>
@@ -1726,13 +1729,17 @@ export function InstantTestStep({
                               </button>
                             </td>
                             <td style={{ whiteSpace: 'nowrap' }}>
-                              <Chip tone={a.cheating_marked || a.auto_submitted_breach ? 'bad' : a.submitted_at ? 'good' : 'warn'}>
+                              <Chip tone={a.cheating_marked || isLockedByFlags ? 'bad' : a.submitted_at ? 'good' : 'warn'}>
                                 {stateLabel}
                               </Chip>
                             </td>
-                            <td className="mono" style={{ whiteSpace: 'nowrap' }}>{a.warning_count ?? 0}/2</td>
+                            <td className="mono" style={{ whiteSpace: 'nowrap' }}>{Math.max(a.warning_count ?? 0, studentFlags.length)}</td>
                             <td className="mono" style={{ whiteSpace: 'nowrap' }}>{Math.round(a.integrity_score ?? 100)}/100</td>
-                            <td className="mono" style={{ whiteSpace: 'nowrap' }}>{resets}/2</td>
+                            <td className="mono" style={{ fontSize: 11, color: 'var(--muted)' }}>
+                              {studentFlags.length === 0
+                                ? 'None'
+                                : studentFlags.map((ev) => `${ev.rule_id} (${formatDateTimeIst(ev.at)})`).join(' · ')}
+                            </td>
                             <td style={{ textAlign: 'right' }}>
                               <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 4, flexWrap: 'wrap' }}>
                                 <button
@@ -1741,17 +1748,19 @@ export function InstantTestStep({
                                   style={{ padding: '3px 7px', fontSize: 11, height: 'auto', minHeight: 26, whiteSpace: 'nowrap' }}
                                   onClick={() => setLiveInspectAttemptId(a.id)}
                                 >
-                                  Insights
+                                  All flags
                                 </button>
-                                <button
-                                  type="button"
-                                  className="btn field-sm"
-                                  style={{ padding: '3px 7px', fontSize: 11, height: 'auto', minHeight: 26, whiteSpace: 'nowrap' }}
-                                  disabled={busy || resets >= 2 || Boolean(a.cheating_marked)}
-                                  onClick={() => void resetAttempt(a.id, a.prn)}
-                                >
-                                  Reset ({resets}/2)
-                                </button>
+                                {isLockedByFlags && !a.cheating_marked ? (
+                                  <button
+                                    type="button"
+                                    className="btn btn-primary field-sm"
+                                    style={{ padding: '3px 7px', fontSize: 11, height: 'auto', minHeight: 26, whiteSpace: 'nowrap' }}
+                                    disabled={busy}
+                                    onClick={() => void allowContinueAttempt(a.id, a.prn)}
+                                  >
+                                    Allow to continue
+                                  </button>
+                                ) : null}
                                 <button
                                   type="button"
                                   className="btn field-sm"
@@ -1773,17 +1782,18 @@ export function InstantTestStep({
 
                 <div>
                   <div style={{ fontSize: 13, fontWeight: 600, marginBottom: 6 }}>
-                    Event log ({proctorEvents.length})
+                    All flags &amp; proctor events with timestamps ({proctorEvents.length})
                   </div>
                   {proctorEvents.length === 0 ? (
-                    <div style={{ fontSize: 12.5, color: 'var(--muted)' }}>No proctor events recorded yet.</div>
+                    <div style={{ fontSize: 12.5, color: 'var(--muted)' }}>No proctor flags or events recorded yet.</div>
                   ) : (
                     <div style={{ overflowX: 'auto' }}>
                       <table>
                       <thead>
                         <tr>
-                          <th>Time</th>
+                          <th>Timestamp (IST)</th>
                           <th>PRN</th>
+                          <th>Student</th>
                           <th>Rule</th>
                           <th>Level</th>
                           <th>Detail</th>
@@ -1794,8 +1804,9 @@ export function InstantTestStep({
                           const att = ev.instant_attempt_id ? attMap.get(ev.instant_attempt_id) : undefined;
                           return (
                             <tr key={ev.id}>
-                              <td className="mono">{formatDateTimeIst(ev.at)}</td>
+                              <td className="mono" style={{ whiteSpace: 'nowrap' }}>{formatDateTimeIst(ev.at)}</td>
                               <td className="mono">{att?.prn ?? '—'}</td>
+                              <td>{att?.student_name ?? '—'}</td>
                               <td className="mono">{ev.rule_id}</td>
                               <td><Chip tone={ev.level === 'S2' || ev.level === 'S3' ? 'bad' : ev.level === 'S1' ? 'warn' : 'neutral'}>{ev.level}</Chip></td>
                               <td>{ev.detail}</td>
@@ -3000,7 +3011,7 @@ export function InstantTestStep({
         if (!liveAtt) return null;
         const breaches = liveInsightEvents.filter((ev) => ev.level === 'S1' || ev.level === 'S2' || ev.level === 'S3');
         const ansEntries = Object.entries(liveAtt.answers ?? {});
-        const resets = liveAtt.reset_count ?? 0;
+        const isLockedByFlags = Boolean(liveAtt.auto_submitted_breach || liveAtt.active_hold_rule);
         const refreshLiveInsights = async () => {
           void fetchTests();
           setLiveInsightLoading(true);
@@ -3034,10 +3045,9 @@ export function InstantTestStep({
                         : 'Live'}
                 </Chip>
                 <Chip tone={(liveAtt.warning_count ?? 0) > 0 || breaches.length > 0 ? 'warn' : 'good'}>
-                  Breaches: {liveAtt.warning_count ?? 0}/2
+                  Flags: {Math.max(liveAtt.warning_count ?? 0, breaches.length)}
                 </Chip>
                 <Chip tone="neutral">Integrity: {Math.round(liveAtt.integrity_score ?? 100)}/100</Chip>
-                <Chip tone="neutral">Resets: {resets}/2</Chip>
                 <Chip tone="neutral">Coding score: {liveAtt.coding_score}/{selectedTest.total_marks}</Chip>
                 <button type="button" className="btn field-sm" disabled={liveInsightLoading} onClick={() => void refreshLiveInsights()}>
                   {liveInsightLoading ? 'Refreshing…' : 'Refresh'}
@@ -3135,14 +3145,16 @@ export function InstantTestStep({
               </div>
 
               <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, flexWrap: 'wrap' }}>
-                <button
-                  type="button"
-                  className="btn field-sm"
-                  disabled={busy || resets >= 2 || Boolean(liveAtt.cheating_marked)}
-                  onClick={() => void resetAttempt(liveAtt.id, liveAtt.prn)}
-                >
-                  Reset ({resets}/2)
-                </button>
+                {isLockedByFlags && !liveAtt.cheating_marked ? (
+                  <button
+                    type="button"
+                    className="btn btn-primary field-sm"
+                    disabled={busy}
+                    onClick={() => void allowContinueAttempt(liveAtt.id, liveAtt.prn)}
+                  >
+                    Allow to continue
+                  </button>
+                ) : null}
                 <button
                   type="button"
                   className="btn field-sm"
