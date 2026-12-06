@@ -42,6 +42,8 @@ interface InstantAttemptPayload {
   submitted_at: string | null;
   cheating_marked?: boolean;
   ended_reason?: string | null;
+  warning_count?: number;
+  integrity_score?: number;
   total_score: number;
   pretest_count?: number;
   pretest_marks?: number;
@@ -160,6 +162,13 @@ export function StudentInstantTestPage() {
     setActiveIdx(snap.activeIdx);
     setUnlockedUpTo(snap.activeIdx);
     setLockedIndices(snap.lockedIndices);
+    if (typeof p.warning_count === 'number') {
+      setWarningCount(p.warning_count);
+      lastSeenWarningRef.current = p.warning_count;
+    }
+    if (typeof p.integrity_score === 'number') {
+      setIntegrityScore(p.integrity_score);
+    }
 
     if (p.proctor_config) {
       setProctorConfig((prev) => ({ ...prev, ...p.proctor_config }));

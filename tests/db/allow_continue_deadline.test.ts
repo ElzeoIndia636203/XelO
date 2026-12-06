@@ -61,6 +61,7 @@ describe('faculty_allow_continue_instant_attempt deadline & unlock', () => {
         res: {
           submitted_at: string | null;
           remaining_seconds: number;
+          warning_count: number;
           progress: { current_idx: number; locked_idx: number[] };
         };
       }>(`SELECT public.student_get_instant_attempt('${ATT_1}') AS res`),
@@ -68,6 +69,7 @@ describe('faculty_allow_continue_instant_attempt deadline & unlock', () => {
 
     expect(stuPayload.rows[0]?.res.submitted_at).toBeNull();
     expect(stuPayload.rows[0]?.res.remaining_seconds).toBeGreaterThanOrEqual(170);
+    expect(stuPayload.rows[0]?.res.warning_count).toBe(0);
     expect(stuPayload.rows[0]?.res.progress.locked_idx).not.toContain(0);
 
     // Also verify unlocking works when submitted_at is already NULL but locked_idx still contains 0
