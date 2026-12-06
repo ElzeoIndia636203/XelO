@@ -1817,7 +1817,7 @@ export function InstantTestStep({
                                 >
                                   All flags
                                 </button>
-                                {isLockedByFlags && !a.cheating_marked ? (
+                                {(isLockedByFlags || Boolean(a.submitted_at)) && !a.cheating_marked && selectedTest.status === 'active' ? (
                                   <button
                                     type="button"
                                     className="btn btn-primary field-sm"
@@ -3263,7 +3263,7 @@ export function InstantTestStep({
               </div>
 
               <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, flexWrap: 'wrap' }}>
-                {isLockedByFlags && !liveAtt.cheating_marked ? (
+                {(isLockedByFlags || Boolean(liveAtt.submitted_at)) && !liveAtt.cheating_marked && selectedTest.status === 'active' ? (
                   <button
                     type="button"
                     className="btn btn-primary field-sm"
