@@ -219,12 +219,23 @@ export function StudentHomePage() {
     await submitJoinLiveTest(liveTestCode.trim().toUpperCase());
   }
 
+  const [selectedTodaySessionId, setSelectedTodaySessionId] = useState<string>('');
   const today = todayIso();
-  const activeSessions = (data?.sessions ?? []).filter(
-    (s) => s.status === 'active' || s.status === 'conducted',
-  );
+  const activeSessions = [...(data?.sessions ?? [])]
+    .filter((s) => s.status === 'active' || s.status === 'conducted')
+    .sort((a, b) => {
+      const aToday = a.scheduled_date === today ? 1 : 0;
+      const bToday = b.scheduled_date === today ? 1 : 0;
+      if (aToday !== bToday) return bToday - aToday;
+      const aActive = a.status === 'active' ? 1 : 0;
+      const bActive = b.status === 'active' ? 1 : 0;
+      if (aActive !== bActive) return bActive - aActive;
+      return String(b.scheduled_date ?? '').localeCompare(String(a.scheduled_date ?? ''));
+    });
   const todaySession =
-    activeSessions.find((s) => s.scheduled_date === today) ?? activeSessions[0] ?? null;
+    (selectedTodaySessionId ? activeSessions.find((s) => s.id === selectedTodaySessionId) : undefined) ??
+    activeSessions[0] ??
+    null;
 
   const todayCourse = todaySession
     ? (data?.courses ?? []).find((c) => c.id === todaySession.course_id) ?? null
@@ -655,6 +666,23 @@ export function StudentHomePage() {
             <Card title="Today">
               {todaySession && todayCourse ? (
                 <div className="st-stack-sm st-text-13">
+                  {activeSessions.length > 1 ? (
+                    <select
+                      className="field field-sm"
+                      aria-label="Select active lab"
+                      value={todaySession.id}
+                      onChange={(e) => setSelectedTodaySessionId(e.target.value)}
+                    >
+                      {activeSessions.map((s) => {
+                        const c = (data?.courses ?? []).find((x) => x.id === s.course_id);
+                        return (
+                          <option key={s.id} value={s.id}>
+                            {c ? `${c.code} · ${c.title}` : 'Course'} · S{s.n}
+                          </option>
+                        );
+                      })}
+                    </select>
+                  ) : null}
                   <div className="st-bold">
                     {todayCourse.code} · S{todaySession.n} {todaySession.topic}
                   </div>
