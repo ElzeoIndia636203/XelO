@@ -110,6 +110,9 @@ export function BatchesStep({
   const [moveModalBatchId, setMoveModalBatchId] = useState<string | null>(null);
   const [moveModalSearch, setMoveModalSearch] = useState('');
   const [moveModalKeys, setMoveModalKeys] = useState<string[]>([]);
+  const [moveRangeFrom, setMoveRangeFrom] = useState('1');
+  const [moveRangeTo, setMoveRangeTo] = useState('40');
+  const [moveLastClickedIdx, setMoveLastClickedIdx] = useState<number | null>(null);
   const [editStudentTarget, setEditStudentTarget] = useState<{
     key: string;
     enrollmentId?: string;
@@ -1277,7 +1280,7 @@ export function BatchesStep({
             joined: false,
           }));
         const allOther = [...otherEnrolled, ...otherPending].sort((a, x) =>
-          a.roll.localeCompare(x.roll),
+          comparePrnLast4(a.roll, x.roll) || a.roll.localeCompare(x.roll),
         );
         const mq = moveModalSearch.trim().toLowerCase();
         const filteredOther = mq
@@ -1315,6 +1318,73 @@ export function BatchesStep({
                 <Chip tone="neutral">{moveModalKeys.length} selected</Chip>
               </div>
 
+              {filteredOther.length > 0 ? (
+                <div style={{ display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap', fontSize: 12 }}>
+                  <span style={{ color: 'var(--muted)' }}>Quick select:</span>
+                  <button
+                    type="button"
+                    className="btn field-sm"
+                    onClick={() => {
+                      const slice = filteredOther.slice(0, 40).map((m) => m.key);
+                      setMoveModalKeys((prev) => Array.from(new Set([...prev, ...slice])));
+                    }}
+                  >
+                    1–40
+                  </button>
+                  <button
+                    type="button"
+                    className="btn field-sm"
+                    onClick={() => {
+                      const slice = filteredOther.slice(0, 30).map((m) => m.key);
+                      setMoveModalKeys((prev) => Array.from(new Set([...prev, ...slice])));
+                    }}
+                  >
+                    1–30
+                  </button>
+                  <input
+                    type="number"
+                    min={1}
+                    max={filteredOther.length}
+                    aria-label="Range from row"
+                    className="field field-sm mono"
+                    value={moveRangeFrom}
+                    onChange={(e) => setMoveRangeFrom(e.target.value)}
+                    style={{ width: 58 }}
+                  />
+                  <span style={{ color: 'var(--muted)' }}>to</span>
+                  <input
+                    type="number"
+                    min={1}
+                    max={filteredOther.length}
+                    aria-label="Range to row"
+                    className="field field-sm mono"
+                    value={moveRangeTo}
+                    onChange={(e) => setMoveRangeTo(e.target.value)}
+                    style={{ width: 58 }}
+                  />
+                  <button
+                    type="button"
+                    className="btn field-sm"
+                    onClick={() => {
+                      const a = Math.max(1, Number(moveRangeFrom) || 1);
+                      const b = Math.min(filteredOther.length, Number(moveRangeTo) || filteredOther.length);
+                      const lo = Math.min(a, b) - 1;
+                      const hi = Math.max(a, b);
+                      const slice = filteredOther.slice(lo, hi).map((m) => m.key);
+                      setMoveModalKeys((prev) => Array.from(new Set([...prev, ...slice])));
+                    }}
+                  >
+                    Select range
+                  </button>
+                  {moveModalKeys.length > 0 ? (
+                    <button type="button" className="btn field-sm" onClick={() => setMoveModalKeys([])}>
+                      Clear
+                    </button>
+                  ) : null}
+                  <span style={{ color: 'var(--muted)', fontSize: 11 }}>Tip: Shift+Click for range</span>
+                </div>
+              ) : null}
+
               {filteredOther.length === 0 ? (
                 <div style={{ fontSize: 13, color: 'var(--muted)', padding: '12px 0' }}>
                   {allOther.length === 0
@@ -1344,6 +1414,7 @@ export function BatchesStep({
                             }}
                           />
                         </th>
+                        <th>#</th>
                         <th>Roll</th>
                         <th>Name</th>
                         <th>Current batch</th>
@@ -1351,13 +1422,22 @@ export function BatchesStep({
                       </tr>
                     </thead>
                     <tbody>
-                      {filteredOther.map((m) => (
+                      {filteredOther.map((m, idx) => (
                         <tr key={m.key}>
                           <td>
                             <input
                               type="checkbox"
                               aria-label={`Select ${m.email || m.name}`}
                               checked={moveModalKeys.includes(m.key)}
+                              onClick={(e) => {
+                                if (e.shiftKey && moveLastClickedIdx !== null) {
+                                  const lo = Math.min(moveLastClickedIdx, idx);
+                                  const hi = Math.max(moveLastClickedIdx, idx);
+                                  const rangeKeys = filteredOther.slice(lo, hi + 1).map((item) => item.key);
+                                  setMoveModalKeys((prev) => Array.from(new Set([...prev, ...rangeKeys])));
+                                }
+                                setMoveLastClickedIdx(idx);
+                              }}
                               onChange={() =>
                                 setMoveModalKeys((prev) =>
                                   prev.includes(m.key)
@@ -1367,6 +1447,7 @@ export function BatchesStep({
                               }
                             />
                           </td>
+                          <td className="mono" style={{ fontSize: 11.5, color: 'var(--muted)' }}>{idx + 1}</td>
                           <td className="mono">{m.roll}</td>
                           <td>
                             <div>{m.name}</div>
