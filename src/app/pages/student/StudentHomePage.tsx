@@ -384,7 +384,12 @@ export function StudentHomePage() {
 
         {data ? (() => {
           const liveReadyTest = data.instantTests.find(
-            (t) => t.status === 'active' && t.active && (t.approval_status ?? 'approved') === 'approved' && t.attendance_status === 'present',
+            (t) =>
+              t.status === 'active' &&
+              t.active &&
+              (t.approval_status ?? 'approved') === 'approved' &&
+              t.attendance_status === 'present' &&
+              !t.submitted_at,
           );
           const nextDeadline = data.classTasks[0] ?? null;
           return (
@@ -402,7 +407,7 @@ export function StudentHomePage() {
 
         {data ? (() => {
           const liveInstantTests = data.instantTests.filter(
-            (t) => (t.status === 'active' && t.active) || t.status === 'scheduled' || t.approval_status === 'pending',
+            (t) => !t.submitted_at && ((t.status === 'active' && t.active) || t.status === 'scheduled' || t.approval_status === 'pending'),
           );
           const liveActiveSessions = activeSessions.filter((s) => s.status === 'active');
           if (liveInstantTests.length === 0 && liveActiveSessions.length === 0 && data.classTasks.length === 0) return null;
@@ -762,7 +767,9 @@ export function StudentHomePage() {
             <Card title="Previous tests">
               {(() => {
                 const prevTests = (data?.instantTests ?? []).filter(
-                  (t) => !(t.status === 'active' && t.active) && t.status !== 'scheduled' && t.approval_status !== 'pending',
+                  (t) =>
+                    Boolean(t.submitted_at) ||
+                    (!(t.status === 'active' && t.active) && t.status !== 'scheduled' && t.approval_status !== 'pending'),
                 );
                 if (prevTests.length === 0) {
                   return <div className="st-muted-sm">No previous tests yet.</div>;
