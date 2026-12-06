@@ -253,12 +253,6 @@ export function StudentHomePage() {
   const todayPost = todaySession
     ? (data?.attempts ?? []).find((a) => a.session_id === todaySession.id && a.bank === 'post')
     : undefined;
-  const todayRun =
-    todaySession && todayBatch
-      ? (data?.sessionRuns ?? []).find(
-          (r) => r.session_id === todaySession.id && r.batch_id === todayBatch.id,
-        )
-      : undefined;
 
   const todayPickedQs = todaySession
     ? (data?.sessionQuestions ?? []).filter((sq) => sq.session_id === todaySession.id)
@@ -696,8 +690,6 @@ export function StudentHomePage() {
                     <span>Pre-test</span>
                     {todayPre?.submitted_at ? (
                       <Chip tone="good">Scored {todayPre.score ?? 0}/5</Chip>
-                    ) : todayRun?.attendance_done ? (
-                      <Chip tone="neutral">Closed at lab start</Chip>
                     ) : (
                       <Link className="btn field-sm" to={`/student/test/${todaySession.id}/pre`}>
                         Take it now

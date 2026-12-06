@@ -96,7 +96,7 @@ export function StudentLabPage() {
       .single<SessionRow>();
     if (sessErr || !sess) throw new Error(sessErr?.message ?? 'not_found');
 
-    const [courseRes, sqRows, attempts, notifs, enrRes] = await Promise.all([
+    const [courseRes, sqRows, attempts, notifs] = await Promise.all([
       supabase.from('courses').select('*').eq('id', sess.course_id).single<Course>(),
       fetchAll<SessionQuestionRow>((from, to) =>
         supabase.from('session_questions').select('*').eq('session_id', sess.id).order('slot').range(from, to),
@@ -113,25 +113,7 @@ export function StudentLabPage() {
           .order('created_at', { ascending: false })
           .range(from, to),
       ),
-      supabase
-        .from('enrollments')
-        .select('batch_id')
-        .eq('course_id', sess.course_id)
-        .eq('student_id', uid)
-        .maybeSingle<{ batch_id: string | null }>(),
     ]);
-
-    let preClosed = false;
-    const myBatchId = enrRes.data?.batch_id ?? null;
-    if (myBatchId) {
-      const { data: runRow } = await supabase
-        .from('session_runs')
-        .select('attendance_done')
-        .eq('session_id', sess.id)
-        .eq('batch_id', myBatchId)
-        .maybeSingle<{ attendance_done: boolean }>();
-      preClosed = Boolean(runRow?.attendance_done);
-    }
 
     if (courseRes.error || !courseRes.data) {
       throw new Error(courseRes.error?.message ?? 'not_found');
@@ -195,7 +177,6 @@ export function StudentLabPage() {
       submissions,
       preAttempt: attempts.find((a) => a.bank === 'pre') ?? null,
       postAttempt: attempts.find((a) => a.bank === 'post') ?? null,
-      preClosed,
       hints: notifs,
     };
   }, [paramSessionId, profile?.id]);
@@ -238,7 +219,7 @@ export function StudentLabPage() {
     );
   }
 
-  if (!data.preAttempt?.submitted_at && !data.preClosed && !skipPre) {
+  if (!data.preAttempt?.submitted_at && !skipPre) {
     return <Navigate to={`/student/test/${data.session.id}/pre`} replace />;
   }
 

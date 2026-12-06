@@ -302,8 +302,11 @@ describe('Phase 4 Lab Run DB & RLS', () => {
       ]),
     );
 
-    const latePreErr = await err(as(db, STU_A2, () => db.query(`SELECT start_test($1, 'pre')`, [sessId])));
-    expect(latePreErr).toContain('test_closed');
+    // Pre-test remains open for STU_A2 even after attendance is saved (until submitted)
+    const latePre = await as(db, STU_A2, () =>
+      db.query<{ res: { attempt_id: string; items: unknown[] } }>(`SELECT start_test($1, 'pre') AS res`, [sessId]),
+    );
+    expect(latePre.rows[0]?.res.items).toHaveLength(5);
 
     // Only Q1 passes hidden tests -> post-test still locked
     await db.query(
