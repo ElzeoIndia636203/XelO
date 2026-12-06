@@ -82,6 +82,7 @@ interface InstantTestRow {
     hidden_marks?: number;
   }>;
   active: boolean;
+  total_duration_minutes?: number;
   is_scheduled_exam?: boolean;
   scheduled_exam_key?: string | null;
   created_at: string;
@@ -235,6 +236,12 @@ export function InstantTestStep({
   const [proctorEvents, setProctorEvents] = useState<InstantProctorEventRow[]>([]);
   const [viewMode, setViewMode] = useState<'dashboard' | 'create' | 'detail'>('dashboard');
   const [scheduledExamCtx, setScheduledExamCtx] = useState<ScheduledExamBlueprint | null>(null);
+  const [editScheduledTest, setEditScheduledTest] = useState<InstantTestRow | null>(null);
+  const [editTopic, setEditTopic] = useState('');
+  const [editScheduledAt, setEditScheduledAt] = useState('');
+  const [editDuration, setEditDuration] = useState(60);
+  const [editIsScheduledExam, setEditIsScheduledExam] = useState(false);
+  const [editScheduledExamKey, setEditScheduledExamKey] = useState('');
   const [statusFilter, setStatusFilter] = useState<'all' | 'active' | 'scheduled' | 'finalized'>('all');
   const [selectedTestId, setSelectedTestId] = useState<string | null>(null);
   const [detailTab, setDetailTab] = useState<'monitor' | 'preview' | 'marks'>('monitor');
@@ -1152,6 +1159,48 @@ export function InstantTestStep({
     }
   }
 
+  function openEditScheduledTest(t: InstantTestRow) {
+    setEditScheduledTest(t);
+    setEditTopic(t.topic);
+    if (t.scheduled_at) {
+      const d = new Date(t.scheduled_at);
+      const localIso = new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
+      setEditScheduledAt(localIso);
+    } else {
+      setEditScheduledAt('');
+    }
+    setEditDuration(t.total_duration_minutes ?? 60);
+    setEditIsScheduledExam(Boolean(t.is_scheduled_exam));
+    setEditScheduledExamKey(t.scheduled_exam_key ?? '');
+  }
+
+  async function saveEditScheduledTest(e: FormEvent) {
+    e.preventDefault();
+    if (!editScheduledTest) return;
+    if (!editTopic.trim()) {
+      onNotify('Topic is required.', false);
+      return;
+    }
+    setBusy(true);
+    try {
+      await rpc('faculty_update_scheduled_instant_test', {
+        p_test_id: editScheduledTest.id,
+        p_topic: editTopic.trim(),
+        p_scheduled_at: editScheduledAt ? new Date(editScheduledAt).toISOString() : null,
+        p_total_duration_minutes: Math.max(1, editDuration),
+        p_is_scheduled_exam: editIsScheduledExam,
+        p_scheduled_exam_key: editIsScheduledExam ? editScheduledExamKey.trim() || null : null,
+      });
+      onNotify(`Updated scheduled test "${editTopic.trim()}".`, true);
+      setEditScheduledTest(null);
+      await reloadAll();
+    } catch (err) {
+      onNotify(errorMessage(err), false);
+    } finally {
+      setBusy(false);
+    }
+  }
+
   async function allowContinueAttempt(attemptId: string, prn: string) {
     const reason = window.prompt(`Reason to allow ${prn} to continue from saved progress:`, 'Allowed to continue after review');
     if (reason === null) return;
@@ -1522,6 +1571,11 @@ export function InstantTestStep({
                       <button type="button" className="btn field-sm" onClick={() => setReportTest(t)}>
                         Report
                       </button>
+                      {t.status === 'scheduled' && (
+                        <button type="button" className="btn field-sm" onClick={() => openEditScheduledTest(t)}>
+                          Edit
+                        </button>
+                      )}
                       {(t.status === 'finalized' || !t.active) && (
                         <button
                           type="button"
@@ -3404,6 +3458,82 @@ export function InstantTestStep({
             </form>
           );
         })() : null}
+      </Modal>
+
+      <Modal
+        open={editScheduledTest !== null}
+        title={editScheduledTest ? `Edit scheduled test · ${editScheduledTest.test_code}` : 'Edit scheduled test'}
+        onClose={() => setEditScheduledTest(null)}
+      >
+        {editScheduledTest ? (
+          <form onSubmit={(e) => void saveEditScheduledTest(e)} style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+            <label className="field-label">
+              Topic / Title
+              <input
+                type="text"
+                className="field field-sm"
+                value={editTopic}
+                onChange={(e) => setEditTopic(e.target.value)}
+                required
+              />
+            </label>
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
+              <label className="field-label">
+                Scheduled date &amp; time
+                <input
+                  type="datetime-local"
+                  className="field field-sm"
+                  value={editScheduledAt}
+                  onChange={(e) => setEditScheduledAt(e.target.value)}
+                />
+              </label>
+              <label className="field-label">
+                Duration (minutes)
+                <input
+                  type="number"
+                  min={1}
+                  max={360}
+                  className="field field-sm mono"
+                  value={editDuration}
+                  onChange={(e) => setEditDuration(Math.max(1, Number(e.target.value) || 60))}
+                />
+              </label>
+            </div>
+            <label style={{ display: 'inline-flex', alignItems: 'center', gap: 8, fontSize: 13 }}>
+              <input
+                type="checkbox"
+                checked={editIsScheduledExam}
+                onChange={(e) => setEditIsScheduledExam(e.target.checked)}
+              />
+              Count in CO Attainment (Scheduled FA / Model / End-Sem)
+            </label>
+            {editIsScheduledExam && (
+              <label className="field-label">
+                Scheduled exam key
+                <select
+                  className="field field-sm mono"
+                  value={editScheduledExamKey}
+                  onChange={(e) => setEditScheduledExamKey(e.target.value)}
+                >
+                  <option value="">Select scheduled key…</option>
+                  {scheduledBlueprints.map((bp) => (
+                    <option key={bp.key} value={bp.key}>
+                      {bp.key} · {bp.label} ({bp.marks} marks)
+                    </option>
+                  ))}
+                </select>
+              </label>
+            )}
+            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, marginTop: 4 }}>
+              <button type="button" className="btn" onClick={() => setEditScheduledTest(null)}>
+                Cancel
+              </button>
+              <button type="submit" className="btn btn-primary" disabled={busy}>
+                {busy ? 'Saving…' : 'Save changes'}
+              </button>
+            </div>
+          </form>
+        ) : null}
       </Modal>
     </div>
   );
