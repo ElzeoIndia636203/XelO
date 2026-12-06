@@ -1468,6 +1468,13 @@ export default function HodConsole() {
                   viewUserLabel={activeFac?.name}
                   defaultRecipientId={activeFac?.id}
                 />
+                <div style={{ marginTop: 16 }}>
+                  <HierarchyMeetingsCard
+                    title="Meeting requests & notifications"
+                    allowNotify
+                    allowRequest
+                  />
+                </div>
               </div>
             );
           })()}

@@ -59,7 +59,7 @@ export function HierarchyMeetingsCard({
       rpc<ContactRow[]>('list_hierarchy_contacts').catch(() => [] as ContactRow[]),
       supabase
         .from('meetings')
-        .select('id, requester_id, recipient_id, kind, title, scheduled_at, note, status, created_at')
+        .select('id, requester_id, recipient_id, kind, title, scheduled_at, duration_minutes, purpose, note, status, created_at')
         .or(`requester_id.eq.${profile.id},recipient_id.eq.${profile.id}`)
         .order('created_at', { ascending: false })
         .limit(30),
