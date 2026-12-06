@@ -69,5 +69,20 @@ describe('faculty_allow_continue_instant_attempt deadline & unlock', () => {
     expect(stuPayload.rows[0]?.res.submitted_at).toBeNull();
     expect(stuPayload.rows[0]?.res.remaining_seconds).toBeGreaterThanOrEqual(170);
     expect(stuPayload.rows[0]?.res.progress.locked_idx).not.toContain(0);
+
+    // Also verify unlocking works when submitted_at is already NULL but locked_idx still contains 0
+    await db.exec(`UPDATE public.instant_test_attempts SET locked_idx = ARRAY[0] WHERE id = '${ATT_1}';`);
+    const count2 = await as(db, FAC, () =>
+      db.query<{ c: number }>(
+        `SELECT public.faculty_allow_continue_instant_attempt('${ATT_1}', 'Unlock Q1') AS c`,
+      ),
+    );
+    expect(count2.rows[0]?.c).toBe(2);
+    const stuPayload2 = await as(db, STU_1, () =>
+      db.query<{ res: { progress: { locked_idx: number[] } } }>(
+        `SELECT public.student_get_instant_attempt('${ATT_1}') AS res`,
+      ),
+    );
+    expect(stuPayload2.rows[0]?.res.progress.locked_idx).not.toContain(0);
   });
 });

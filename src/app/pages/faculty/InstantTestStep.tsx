@@ -150,6 +150,7 @@ interface InstantAttemptRow {
   ended_reason?: string | null;
   last_heartbeat_at?: string | null;
   active_hold_rule?: string | null;
+  locked_idx?: number[] | null;
 }
 
 interface InstantProctorEventRow {
@@ -1817,7 +1818,7 @@ export function InstantTestStep({
                                 >
                                   All flags
                                 </button>
-                                {(isLockedByFlags || Boolean(a.submitted_at)) && !a.cheating_marked && selectedTest.status === 'active' ? (
+                                {(isLockedByFlags || Boolean(a.submitted_at) || (a.locked_idx?.length ?? 0) > 0) && !a.cheating_marked && selectedTest.status === 'active' ? (
                                   <button
                                     type="button"
                                     className="btn btn-primary field-sm"
@@ -3263,7 +3264,7 @@ export function InstantTestStep({
               </div>
 
               <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, flexWrap: 'wrap' }}>
-                {(isLockedByFlags || Boolean(liveAtt.submitted_at)) && !liveAtt.cheating_marked && selectedTest.status === 'active' ? (
+                {(isLockedByFlags || Boolean(liveAtt.submitted_at) || (liveAtt.locked_idx?.length ?? 0) > 0) && !liveAtt.cheating_marked && selectedTest.status === 'active' ? (
                   <button
                     type="button"
                     className="btn btn-primary field-sm"
