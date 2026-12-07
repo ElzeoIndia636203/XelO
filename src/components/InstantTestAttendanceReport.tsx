@@ -1,6 +1,7 @@
 import { Chip } from './ui';
 import { PrintableReportFrame } from './DigitalReportFooter';
-import { formatDateTimeIst } from '../lib/format';
+import { formatDateTimeIst, formatShortIst, formatTimeOnlyIst } from '../lib/format';
+import { formatDurationSec, type QuestionTimingEntry } from '../lib/logic/instantProgress';
 import type { Course } from '../lib/types';
 
 export interface AttendanceReportRow {
@@ -11,6 +12,11 @@ export interface AttendanceReportRow {
   attendance_status: string;
   started_at: string | null;
   submitted_at: string | null;
+  attempt_status_label?: string;
+  attempt_status_tone?: 'good' | 'bad' | 'warn' | 'neutral';
+  first_active_at?: string | null;
+  last_active_at?: string | null;
+  question_timings?: QuestionTimingEntry[];
 }
 
 export function InstantTestAttendanceReport({
@@ -117,13 +123,15 @@ export function InstantTestAttendanceReport({
                 <th>Student Name</th>
                 <th>Batch</th>
                 <th>Attendance</th>
-                <th>Started (IST)</th>
+                <th>Attempt Status</th>
+                <th>First / Last active (IST)</th>
+                <th>Time per question</th>
                 <th>Submitted (IST)</th>
               </tr>
             </thead>
             <tbody>
               {rows.map((r, idx) => (
-                <tr key={r.student_id}>
+                <tr key={r.student_id} style={{ verticalAlign: 'top' }}>
                   <td className="mono">{idx + 1}</td>
                   <td className="mono">{r.prn}</td>
                   <td>{r.student_name}</td>
@@ -141,8 +149,48 @@ export function InstantTestAttendanceReport({
                       {r.attendance_status}
                     </Chip>
                   </td>
-                  <td className="mono" style={{ fontSize: 11 }}>
-                    {r.started_at ? formatDateTimeIst(r.started_at) : '—'}
+                  <td>
+                    {r.attempt_status_label ? (
+                      <Chip tone={r.attempt_status_tone ?? 'neutral'}>
+                        {r.attempt_status_label}
+                      </Chip>
+                    ) : (
+                      <span style={{ color: 'var(--muted)' }}>Not started</span>
+                    )}
+                  </td>
+                  <td className="mono" style={{ fontSize: 11, whiteSpace: 'nowrap' }}>
+                    {r.first_active_at || r.started_at ? (
+                      <>
+                        <div>1st: {formatShortIst(r.first_active_at ?? r.started_at)}</div>
+                        <div style={{ color: 'var(--muted)' }}>
+                          Last: {formatShortIst(r.last_active_at ?? r.submitted_at ?? r.started_at)}
+                        </div>
+                      </>
+                    ) : (
+                      '—'
+                    )}
+                  </td>
+                  <td className="mono" style={{ fontSize: 11, whiteSpace: 'nowrap' }}>
+                    {!r.question_timings || r.question_timings.length === 0 ? (
+                      <span style={{ color: 'var(--muted)' }}>—</span>
+                    ) : (
+                      r.question_timings.map((qt) => (
+                        <div key={qt.idx} style={{ marginBottom: 2 }}>
+                          <strong>Q{qt.idx + 1}:</strong>{' '}
+                          {qt.durationSec !== null
+                            ? formatDurationSec(qt.durationSec)
+                            : qt.startedAt && !r.submitted_at
+                              ? 'In progress'
+                              : '—'}
+                          {qt.startedAt ? (
+                            <span style={{ color: 'var(--muted)' }}>
+                              {' '}({formatTimeOnlyIst(qt.startedAt)}
+                              {qt.endedAt ? ` → ${formatTimeOnlyIst(qt.endedAt)}` : ''})
+                            </span>
+                          ) : null}
+                        </div>
+                      ))
+                    )}
                   </td>
                   <td className="mono" style={{ fontSize: 11 }}>
                     {r.submitted_at ? formatDateTimeIst(r.submitted_at) : '—'}

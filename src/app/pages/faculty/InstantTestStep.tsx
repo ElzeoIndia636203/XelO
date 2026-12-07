@@ -3,7 +3,7 @@ import { Banner, Card, Chip, Empty, Modal } from '../../../components/ui';
 import { InstantTestAttendanceReport, type AttendanceReportRow } from '../../../components/InstantTestAttendanceReport';
 import { InstantTestPerformanceReport } from '../../../components/InstantTestPerformanceReport';
 import { errorMessage } from '../../../lib/errors';
-import { formatDateTimeIst } from '../../../lib/format';
+import { formatDateTimeIst, formatShortIst, formatTimeOnlyIst } from '../../../lib/format';
 import {
   computeQuestionTimings,
   formatAttemptStatus,
@@ -14,29 +14,20 @@ import { useSession } from '../../../lib/session';
 import { fn, rpc, supabase } from '../../../lib/supabase';
 import type { Batch, Course, CourseOutcome, Enrollment, Profile } from '../../../lib/types';
 
-function formatTimeOnlyIst(iso: string | null | undefined): string {
-  if (!iso) return '—';
-  const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return '—';
-  return d.toLocaleTimeString('en-IN', {
-    timeZone: 'Asia/Kolkata',
-    hour: '2-digit',
-    minute: '2-digit',
-    hour12: true,
-  });
-}
-
-function formatShortIst(iso: string | null | undefined): string {
-  if (!iso) return '—';
-  const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return '—';
-  return d.toLocaleString('en-IN', {
-    timeZone: 'Asia/Kolkata',
-    day: '2-digit',
-    month: 'short',
-    hour: '2-digit',
-    minute: '2-digit',
-    hour12: true,
+function getAttemptQuestionTimings(a: InstantAttemptRow, questionCount: number) {
+  const answerSubmittedMap: Record<string, string | undefined> = {};
+  for (const [qid, ans] of Object.entries(a.answers ?? {})) {
+    if (ans?.submitted_at) answerSubmittedMap[qid] = ans.submitted_at;
+  }
+  return computeQuestionTimings({
+    assignedQuestionIds: a.assigned_question_ids,
+    answerKeys: Object.keys(a.answers ?? {}),
+    questionCount,
+    startedAt: a.started_at,
+    submittedAt: a.submitted_at,
+    questionStartedAt: a.question_started_at,
+    answerSubmittedAt: answerSubmittedMap,
+    lockedIdx: a.locked_idx,
   });
 }
 
@@ -1832,20 +1823,7 @@ export function InstantTestStep({
                         const isLockedByFlags = Boolean(a.auto_submitted_breach || a.active_hold_rule);
                         const statusInfo = formatAttemptStatus(a);
                         const lastActiveIso = a.last_heartbeat_at ?? a.submitted_at ?? a.started_at;
-                        const answerSubmittedMap: Record<string, string | undefined> = {};
-                        for (const [qid, ans] of Object.entries(a.answers ?? {})) {
-                          if (ans?.submitted_at) answerSubmittedMap[qid] = ans.submitted_at;
-                        }
-                        const qTimings = computeQuestionTimings({
-                          assignedQuestionIds: a.assigned_question_ids,
-                          answerKeys: Object.keys(a.answers ?? {}),
-                          questionCount: selectedTest.question_count,
-                          startedAt: a.started_at,
-                          submittedAt: a.submitted_at,
-                          questionStartedAt: a.question_started_at,
-                          answerSubmittedAt: answerSubmittedMap,
-                          lockedIdx: a.locked_idx,
-                        });
+                        const qTimings = getAttemptQuestionTimings(a, selectedTest.question_count);
                         const studentFlags = proctorEvents.filter(
                           (ev) => ev.instant_attempt_id === a.id && ev.level !== 'S0',
                         );
@@ -3125,31 +3103,107 @@ export function InstantTestStep({
               studentMap.get(b.student_id)?.roll_no ?? '',
             ),
           );
+          const attByStudent = new Map(
+            (attemptsByTest[attendanceTest.id] ?? []).map((att) => [att.student_id, att]),
+          );
           return (
             <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
               <div style={{ fontSize: 13, color: 'var(--muted)' }}>
                 Mark present students and click <strong>Confirm attendance & activate</strong>. Questions unlock only for present students once activated.
               </div>
-              <div style={{ maxHeight: '48vh', overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: 6 }}>
-                {parts.map((p) => {
-                  const sp = studentMap.get(p.student_id);
-                  const checked = presentIds.includes(p.student_id);
-                  return (
-                    <label key={p.id} style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 13 }}>
-                      <input
-                        type="checkbox"
-                        checked={checked}
-                        onChange={() =>
-                          setPresentIds((prev) =>
-                            prev.includes(p.student_id) ? prev.filter((id) => id !== p.student_id) : [...prev, p.student_id],
-                          )
-                        }
-                      />
-                      <span className="mono">{sp?.roll_no ?? '—'}</span>
-                      <span>{sp?.full_name ?? p.student_id}</span>
-                    </label>
-                  );
-                })}
+              <div style={{ maxHeight: '56vh', overflow: 'auto' }}>
+                <table className="compact-table">
+                  <thead>
+                    <tr>
+                      <th>Present</th>
+                      <th>Student</th>
+                      <th>Status</th>
+                      <th>First / Last active (IST)</th>
+                      <th>Time per question</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {parts.map((p) => {
+                      const sp = studentMap.get(p.student_id);
+                      const checked = presentIds.includes(p.student_id);
+                      const att = attByStudent.get(p.student_id);
+                      const statusInfo = att ? formatAttemptStatus(att) : null;
+                      const lastActiveIso = att
+                        ? (att.last_heartbeat_at ?? att.submitted_at ?? att.started_at)
+                        : null;
+                      const qTimings = att
+                        ? getAttemptQuestionTimings(att, attendanceTest.question_count)
+                        : [];
+                      return (
+                        <tr key={p.id} style={{ verticalAlign: 'top' }}>
+                          <td>
+                            <input
+                              type="checkbox"
+                              aria-label={`Mark ${sp?.full_name ?? p.student_id} present`}
+                              checked={checked}
+                              onChange={() =>
+                                setPresentIds((prev) =>
+                                  prev.includes(p.student_id)
+                                    ? prev.filter((id) => id !== p.student_id)
+                                    : [...prev, p.student_id],
+                                )
+                              }
+                            />
+                          </td>
+                          <td style={{ whiteSpace: 'nowrap' }}>
+                            <div className="mono" style={{ fontSize: 11, color: 'var(--muted)' }}>
+                              {att?.prn || sp?.roll_no || '—'}
+                            </div>
+                            <div style={{ fontWeight: 500 }}>
+                              {att?.student_name || sp?.full_name || p.student_id}
+                            </div>
+                          </td>
+                          <td>
+                            {statusInfo ? (
+                              <Chip tone={statusInfo.tone}>{statusInfo.label}</Chip>
+                            ) : (
+                              <span style={{ fontSize: 11.5, color: 'var(--muted)' }}>Not started</span>
+                            )}
+                          </td>
+                          <td className="mono" style={{ fontSize: 11, whiteSpace: 'nowrap' }}>
+                            {att ? (
+                              <>
+                                <div>1st: {formatShortIst(att.started_at)}</div>
+                                <div style={{ color: 'var(--muted)' }}>
+                                  Last: {formatShortIst(lastActiveIso)}
+                                </div>
+                              </>
+                            ) : (
+                              <span style={{ color: 'var(--muted)' }}>—</span>
+                            )}
+                          </td>
+                          <td className="mono" style={{ fontSize: 11, whiteSpace: 'nowrap' }}>
+                            {qTimings.length === 0 ? (
+                              <span style={{ color: 'var(--muted)' }}>—</span>
+                            ) : (
+                              qTimings.map((qt) => (
+                                <div key={qt.idx} style={{ marginBottom: 2 }}>
+                                  <strong>Q{qt.idx + 1}:</strong>{' '}
+                                  {qt.durationSec !== null
+                                    ? formatDurationSec(qt.durationSec)
+                                    : qt.startedAt && !att?.submitted_at
+                                      ? 'In progress'
+                                      : '—'}
+                                  {qt.startedAt ? (
+                                    <span style={{ color: 'var(--muted)' }}>
+                                      {' '}({formatTimeOnlyIst(qt.startedAt)}
+                                      {qt.endedAt ? ` → ${formatTimeOnlyIst(qt.endedAt)}` : ''})
+                                    </span>
+                                  ) : null}
+                                </div>
+                              ))
+                            )}
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
               </div>
               <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
                 <button type="button" className="btn" onClick={() => setAttendanceTest(null)}>
@@ -3513,6 +3567,7 @@ export function InstantTestStep({
               const prof = studentProfiles.find((s) => s.id === p.student_id);
               const att = attByStudent.get(p.student_id);
               const batch = batches.find((b) => b.id === p.batch_id);
+              const statusInfo = att ? formatAttemptStatus(att) : null;
               return {
                 student_id: p.student_id,
                 prn: att?.prn || prof?.roll_no || '—',
@@ -3521,6 +3576,13 @@ export function InstantTestStep({
                 attendance_status: p.attendance_status,
                 started_at: att?.started_at ?? null,
                 submitted_at: att?.submitted_at ?? null,
+                attempt_status_label: statusInfo?.label,
+                attempt_status_tone: statusInfo?.tone,
+                first_active_at: att?.started_at ?? null,
+                last_active_at: att
+                  ? (att.last_heartbeat_at ?? att.submitted_at ?? att.started_at)
+                  : null,
+                question_timings: att ? getAttemptQuestionTimings(att, rTest.question_count) : [],
               };
             })
             .sort((a, b) => comparePrnLast4(a.prn, b.prn));
