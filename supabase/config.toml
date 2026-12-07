@@ -27,6 +27,9 @@ verify_jwt = false
 [functions.preflight-sign-in]
 verify_jwt = false
 
+[functions.student-password-login]
+verify_jwt = false
+
 # Authenticated / secret-gated endpoints
 [functions.ai-generate]
 verify_jwt = true

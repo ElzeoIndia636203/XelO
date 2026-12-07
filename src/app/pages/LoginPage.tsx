@@ -28,6 +28,8 @@ export function LoginPage() {
   const stateFrom = (location.state as { from?: string } | null)?.from ?? null;
 
   const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
 
   useEffect(() => {
     applyAppTheme('light');
@@ -35,7 +37,7 @@ export function LoginPage() {
       applyAppTheme(readAppTheme());
     };
   }, []);
-  const [busy, setBusy] = useState<null | 'google' | 'azure' | 'otp' | 'app_otp' | 'whatsapp_otp' | 'verify'>(null);
+  const [busy, setBusy] = useState<null | 'google' | 'azure' | 'otp' | 'app_otp' | 'whatsapp_otp' | 'verify' | 'password'>(null);
   const [localError, setLocalError] = useState<string | null>(null);
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
   const [otpSentEmail, setOtpSentEmail] = useState<string | null>(null);
@@ -182,6 +184,46 @@ export function LoginPage() {
       if (error) {
         setLocalError(errorMessage(error.message));
       }
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  async function handlePasswordLogin() {
+    if (!password.trim()) {
+      setLocalError('Enter your PRN as password.');
+      return;
+    }
+    setBusy('password');
+    setLocalError(null);
+    setStatusMsg(null);
+    setAuthError(null);
+    try {
+      const validEmail = await validateAndPreflight();
+      if (!validEmail) return;
+      if (stateFrom) {
+        window.sessionStorage.setItem(POST_LOGIN_FROM_KEY, stateFrom);
+      }
+      const res = await fn<{ tokenHash?: string; email?: string }>('student-password-login', {
+        email: validEmail,
+        password: password.trim(),
+        turnstileToken: turnstileToken || undefined,
+      });
+      if (!res.tokenHash) {
+        setLocalError('Sign in failed. Please try again.');
+        return;
+      }
+      const { error } = await supabase.auth.verifyOtp({
+        token_hash: res.tokenHash,
+        type: 'magiclink',
+      });
+      if (error) {
+        setLocalError(errorMessage(error));
+      } else {
+        await reloadSession();
+      }
+    } catch (err) {
+      setLocalError(errorMessage(err));
     } finally {
       setBusy(null);
     }
@@ -458,6 +500,64 @@ export function LoginPage() {
                 color: 'var(--ink)',
               }}
             />
+          </div>
+
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+            <label htmlFor="password" style={{ fontSize: 13, fontWeight: 600 }}>
+              Student password (your PRN)
+            </label>
+            <div style={{ display: 'flex', gap: 8 }}>
+              <input
+                id="password"
+                type={showPassword ? 'text' : 'password'}
+                autoComplete="current-password"
+                value={password}
+                onChange={(e) => {
+                  setPassword(e.target.value);
+                  setLocalError(null);
+                  setStatusMsg(null);
+                }}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') {
+                    e.preventDefault();
+                    void handlePasswordLogin();
+                  }
+                }}
+                placeholder="Enter your PRN (e.g. 2126PMIM1039)"
+                style={{
+                  flex: 1,
+                  height: 44,
+                  padding: '0 12px',
+                  border: '1px solid #D6D3C9',
+                  borderRadius: 6,
+                  fontSize: 15,
+                  background: '#FFFFFF',
+                  color: 'var(--ink)',
+                }}
+              />
+              <button
+                type="button"
+                className="btn btn-ghost"
+                onClick={() => setShowPassword((v) => !v)}
+                style={{
+                  height: 44,
+                  padding: '0 12px',
+                  border: '1px solid #D6D3C9',
+                  fontSize: 12.5,
+                }}
+              >
+                {showPassword ? 'Hide' : 'Show'}
+              </button>
+            </div>
+            <button
+              type="button"
+              className="btn btn-primary"
+              disabled={busy !== null}
+              onClick={() => void handlePasswordLogin()}
+              style={{ height: 44, fontSize: 14.5, fontWeight: 600 }}
+            >
+              {busy === 'password' ? 'Signing in…' : 'Sign in with PRN password'}
+            </button>
           </div>
 
           <TurnstileWidget onToken={setTurnstileToken} />
