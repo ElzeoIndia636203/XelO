@@ -135,94 +135,98 @@ export function InstantTestAttendanceReport({
             No participants recorded for this assessment.
           </div>
         ) : (
-          <table className="compact-table" style={{ width: '100%', borderCollapse: 'collapse', fontSize: 12 }}>
-            <thead>
-              <tr>
-                <th>#</th>
-                <th>PRN</th>
-                <th>Student Name</th>
-                <th>Batch</th>
-                <th>Attendance</th>
-                <th>Attempt Status</th>
-                <th>First / Last active (IST)</th>
-                <th>Time per question</th>
-                <th>Submitted (IST)</th>
-              </tr>
-            </thead>
-            <tbody>
-              {rows.map((r, idx) => (
-                <tr key={r.student_id} style={{ verticalAlign: 'top' }}>
-                  <td className="mono">{idx + 1}</td>
-                  <td className="mono">{r.prn}</td>
-                  <td>{r.student_name}</td>
-                  <td>{r.batch_name || '—'}</td>
-                  <td>
-                    <span
-                      style={printBadgeStyle(
-                        r.attendance_status === 'present'
-                          ? 'good'
-                          : r.attendance_status === 'absent'
-                            ? 'bad'
-                            : 'warn',
-                      )}
-                    >
-                      {r.attendance_status === 'present'
-                        ? 'Present'
-                        : r.attendance_status === 'absent'
-                          ? 'Absent'
-                          : 'Pending'}
-                    </span>
-                  </td>
-                  <td>
-                    {r.attempt_status_label ? (
-                      <span style={printBadgeStyle(r.attempt_status_tone ?? 'neutral')}>
-                        {r.attempt_status_label}
-                      </span>
-                    ) : (
-                      <span style={printBadgeStyle('neutral')}>Not started</span>
-                    )}
-                  </td>
-                  <td className="mono" style={{ fontSize: 10.5, whiteSpace: 'nowrap' }}>
-                    {r.first_active_at || r.started_at ? (
-                      <>
-                        <div>1st: {formatShortIst(r.first_active_at ?? r.started_at)}</div>
-                        <div style={{ color: '#475569' }}>
-                          Last: {formatShortIst(r.last_active_at ?? r.submitted_at ?? r.started_at)}
-                        </div>
-                      </>
-                    ) : (
-                      '—'
-                    )}
-                  </td>
-                  <td className="mono" style={{ fontSize: 10.5, whiteSpace: 'nowrap' }}>
-                    {!r.question_timings || r.question_timings.length === 0 ? (
-                      <span style={{ color: '#64748b' }}>—</span>
-                    ) : (
-                      r.question_timings.map((qt) => (
-                        <div key={qt.idx} style={{ marginBottom: 2 }}>
-                          <strong>Q{qt.idx + 1}:</strong>{' '}
-                          {qt.durationSec !== null
-                            ? formatDurationSec(qt.durationSec)
-                            : qt.startedAt && !r.submitted_at
-                              ? 'In progress'
-                              : '—'}
-                          {qt.startedAt ? (
-                            <span style={{ color: '#475569' }}>
-                              {' '}({formatTimeOnlyIst(qt.startedAt)}
-                              {qt.endedAt ? ` → ${formatTimeOnlyIst(qt.endedAt)}` : ''})
-                            </span>
-                          ) : null}
-                        </div>
-                      ))
-                    )}
-                  </td>
-                  <td className="mono" style={{ fontSize: 10.5, whiteSpace: 'nowrap' }}>
-                    {r.submitted_at ? formatShortIst(r.submitted_at) : '—'}
-                  </td>
+          <div style={{ width: '100%', overflowX: 'auto' }}>
+            <table className="compact-table" style={{ width: '100%', borderCollapse: 'collapse', fontSize: 11.5 }}>
+              <thead>
+                <tr>
+                  <th style={{ width: 28 }}>#</th>
+                  <th>Student</th>
+                  <th>Attendance</th>
+                  <th>Attempt Status</th>
+                  <th>First / Last active (IST)</th>
+                  <th>Time per question</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
+              </thead>
+              <tbody>
+                {rows.map((r, idx) => (
+                  <tr key={r.student_id} style={{ verticalAlign: 'top' }}>
+                    <td className="mono" style={{ fontSize: 11 }}>{idx + 1}</td>
+                    <td>
+                      <div className="mono" style={{ fontSize: 10.5, color: '#475569' }}>
+                        {r.prn}{r.batch_name ? ` · ${r.batch_name}` : ''}
+                      </div>
+                      <div style={{ fontWeight: 600, fontSize: 11.5 }}>{r.student_name}</div>
+                    </td>
+                    <td>
+                      <span
+                        style={printBadgeStyle(
+                          r.attendance_status === 'present'
+                            ? 'good'
+                            : r.attendance_status === 'absent'
+                              ? 'bad'
+                              : 'warn',
+                        )}
+                      >
+                        {r.attendance_status === 'present'
+                          ? 'Present'
+                          : r.attendance_status === 'absent'
+                            ? 'Absent'
+                            : 'Pending'}
+                      </span>
+                    </td>
+                    <td>
+                      {r.attempt_status_label ? (
+                        <span style={printBadgeStyle(r.attempt_status_tone ?? 'neutral')}>
+                          {r.attempt_status_label}
+                        </span>
+                      ) : (
+                        <span style={printBadgeStyle('neutral')}>Not started</span>
+                      )}
+                    </td>
+                    <td className="mono" style={{ fontSize: 10.5, whiteSpace: 'nowrap' }}>
+                      {r.first_active_at || r.started_at ? (
+                        <>
+                          <div>1st: {formatShortIst(r.first_active_at ?? r.started_at)}</div>
+                          <div style={{ color: '#475569' }}>
+                            Last: {formatShortIst(r.last_active_at ?? r.submitted_at ?? r.started_at)}
+                          </div>
+                          {r.submitted_at ? (
+                            <div style={{ color: '#166534' }}>
+                              Sub: {formatShortIst(r.submitted_at)}
+                            </div>
+                          ) : null}
+                        </>
+                      ) : (
+                        '—'
+                      )}
+                    </td>
+                    <td className="mono" style={{ fontSize: 10.5, whiteSpace: 'nowrap' }}>
+                      {!r.question_timings || r.question_timings.length === 0 ? (
+                        <span style={{ color: '#64748b' }}>—</span>
+                      ) : (
+                        r.question_timings.map((qt) => (
+                          <div key={qt.idx} style={{ marginBottom: 2 }}>
+                            <strong>Q{qt.idx + 1}:</strong>{' '}
+                            {qt.durationSec !== null
+                              ? formatDurationSec(qt.durationSec)
+                              : qt.startedAt && !r.submitted_at
+                                ? 'In progress'
+                                : '—'}
+                            {qt.startedAt ? (
+                              <span style={{ color: '#475569' }}>
+                                {' '}({formatTimeOnlyIst(qt.startedAt)}
+                                {qt.endedAt ? ` → ${formatTimeOnlyIst(qt.endedAt)}` : ''})
+                              </span>
+                            ) : null}
+                          </div>
+                        ))
+                      )}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
         )}
       </div>
     </PrintableReportFrame>
