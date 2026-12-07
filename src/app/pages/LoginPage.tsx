@@ -199,13 +199,20 @@ export function LoginPage() {
     setStatusMsg(null);
     setAuthError(null);
     try {
-      const validEmail = await validateAndPreflight();
-      if (!validEmail) return;
+      const clean = email.trim().toLowerCase();
+      if (!clean || !clean.includes('@')) {
+        setLocalError('Enter your institutional email address first.');
+        return;
+      }
+      if (!isDomainAllowed(clean, import.meta.env.VITE_ALLOWED_DOMAINS)) {
+        setLocalError(errorMessage('domain_mismatch'));
+        return;
+      }
       if (stateFrom) {
         window.sessionStorage.setItem(POST_LOGIN_FROM_KEY, stateFrom);
       }
       const res = await fn<{ tokenHash?: string; email?: string }>('student-password-login', {
-        email: validEmail,
+        email: clean,
         password: password.trim(),
         turnstileToken: turnstileToken || undefined,
       });

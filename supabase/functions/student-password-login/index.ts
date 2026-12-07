@@ -30,7 +30,7 @@ Deno.serve(withHandler(async (req: Request, { origin }) => {
     endpoint: 'student-password-ip',
     ip: clientIp,
     windowSeconds: 600,
-    max: 20,
+    max: 500,
     failClosed: true,
   });
   if (!ipRate.allowed) {
@@ -42,7 +42,7 @@ Deno.serve(withHandler(async (req: Request, { origin }) => {
     endpoint: 'student-password-email',
     emailHash,
     windowSeconds: 600,
-    max: 10,
+    max: 15,
     failClosed: true,
   });
   if (!emailRate.allowed) {

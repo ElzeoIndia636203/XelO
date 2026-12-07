@@ -100,7 +100,7 @@ Deno.serve(withHandler(async (req: Request, { origin }) => {
       endpoint: 'login-otp-req',
       ip: clientIp,
       windowSeconds: 600,
-      max: 20,
+      max: 300,
       failClosed: true,
     });
     if (!reqRate.allowed) {
