@@ -1,8 +1,28 @@
-import { Chip } from './ui';
 import { PrintableReportFrame } from './DigitalReportFooter';
-import { formatDateTimeIst, formatShortIst, formatTimeOnlyIst } from '../lib/format';
+import { formatShortIst, formatTimeOnlyIst } from '../lib/format';
 import { formatDurationSec, type QuestionTimingEntry } from '../lib/logic/instantProgress';
 import type { Course } from '../lib/types';
+
+function printBadgeStyle(tone: 'good' | 'bad' | 'warn' | 'neutral') {
+  const palette = {
+    good: { color: '#166534', background: '#f0fdf4', borderColor: '#86efac' },
+    bad: { color: '#991b1b', background: '#fef2f2', borderColor: '#fca5a5' },
+    warn: { color: '#92400e', background: '#fffbeb', borderColor: '#fcd34d' },
+    neutral: { color: '#334155', background: '#f8fafc', borderColor: '#cbd5e1' },
+  }[tone];
+  return {
+    display: 'inline-block',
+    padding: '2px 7px',
+    borderRadius: 4,
+    border: `1px solid ${palette.borderColor}`,
+    background: palette.background,
+    color: palette.color,
+    fontSize: 10.5,
+    fontWeight: 600,
+    lineHeight: 1.35,
+    whiteSpace: 'nowrap' as const,
+  };
+}
 
 export interface AttendanceReportRow {
   student_id: string;
@@ -137,32 +157,36 @@ export function InstantTestAttendanceReport({
                   <td>{r.student_name}</td>
                   <td>{r.batch_name || '—'}</td>
                   <td>
-                    <Chip
-                      tone={
+                    <span
+                      style={printBadgeStyle(
                         r.attendance_status === 'present'
                           ? 'good'
                           : r.attendance_status === 'absent'
                             ? 'bad'
-                            : 'warn'
-                      }
+                            : 'warn',
+                      )}
                     >
-                      {r.attendance_status}
-                    </Chip>
+                      {r.attendance_status === 'present'
+                        ? 'Present'
+                        : r.attendance_status === 'absent'
+                          ? 'Absent'
+                          : 'Pending'}
+                    </span>
                   </td>
                   <td>
                     {r.attempt_status_label ? (
-                      <Chip tone={r.attempt_status_tone ?? 'neutral'}>
+                      <span style={printBadgeStyle(r.attempt_status_tone ?? 'neutral')}>
                         {r.attempt_status_label}
-                      </Chip>
+                      </span>
                     ) : (
-                      <span style={{ color: 'var(--muted)' }}>Not started</span>
+                      <span style={printBadgeStyle('neutral')}>Not started</span>
                     )}
                   </td>
-                  <td className="mono" style={{ fontSize: 11, whiteSpace: 'nowrap' }}>
+                  <td className="mono" style={{ fontSize: 10.5, whiteSpace: 'nowrap' }}>
                     {r.first_active_at || r.started_at ? (
                       <>
                         <div>1st: {formatShortIst(r.first_active_at ?? r.started_at)}</div>
-                        <div style={{ color: 'var(--muted)' }}>
+                        <div style={{ color: '#475569' }}>
                           Last: {formatShortIst(r.last_active_at ?? r.submitted_at ?? r.started_at)}
                         </div>
                       </>
@@ -170,9 +194,9 @@ export function InstantTestAttendanceReport({
                       '—'
                     )}
                   </td>
-                  <td className="mono" style={{ fontSize: 11, whiteSpace: 'nowrap' }}>
+                  <td className="mono" style={{ fontSize: 10.5, whiteSpace: 'nowrap' }}>
                     {!r.question_timings || r.question_timings.length === 0 ? (
-                      <span style={{ color: 'var(--muted)' }}>—</span>
+                      <span style={{ color: '#64748b' }}>—</span>
                     ) : (
                       r.question_timings.map((qt) => (
                         <div key={qt.idx} style={{ marginBottom: 2 }}>
@@ -183,7 +207,7 @@ export function InstantTestAttendanceReport({
                               ? 'In progress'
                               : '—'}
                           {qt.startedAt ? (
-                            <span style={{ color: 'var(--muted)' }}>
+                            <span style={{ color: '#475569' }}>
                               {' '}({formatTimeOnlyIst(qt.startedAt)}
                               {qt.endedAt ? ` → ${formatTimeOnlyIst(qt.endedAt)}` : ''})
                             </span>
@@ -192,8 +216,8 @@ export function InstantTestAttendanceReport({
                       ))
                     )}
                   </td>
-                  <td className="mono" style={{ fontSize: 11 }}>
-                    {r.submitted_at ? formatDateTimeIst(r.submitted_at) : '—'}
+                  <td className="mono" style={{ fontSize: 10.5, whiteSpace: 'nowrap' }}>
+                    {r.submitted_at ? formatShortIst(r.submitted_at) : '—'}
                   </td>
                 </tr>
               ))}
