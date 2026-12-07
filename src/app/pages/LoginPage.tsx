@@ -558,10 +558,17 @@ export function LoginPage() {
             </div>
             <button
               type="button"
-              className="btn btn-primary"
+              className="btn"
               disabled={busy !== null}
               onClick={() => void handlePasswordLogin()}
-              style={{ height: 44, fontSize: 14.5, fontWeight: 600 }}
+              style={{
+                height: 44,
+                fontSize: 14.5,
+                fontWeight: 600,
+                background: '#111827',
+                color: '#FFFFFF',
+                borderColor: '#111827',
+              }}
             >
               {busy === 'password' ? 'Signing in…' : 'Sign in with PRN password'}
             </button>
