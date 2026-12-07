@@ -136,7 +136,7 @@ export function InstantTestAttendanceReport({
           </div>
         ) : (
           <div style={{ width: '100%', overflowX: 'auto' }}>
-            <table className="compact-table" style={{ width: '100%', borderCollapse: 'collapse', fontSize: 11.5 }}>
+            <table className="compact-table" style={{ width: '100%', borderCollapse: 'collapse', fontSize: 11 }}>
               <thead>
                 <tr>
                   <th style={{ width: 28 }}>#</th>
@@ -145,17 +145,18 @@ export function InstantTestAttendanceReport({
                   <th>Attempt Status</th>
                   <th>First / Last active (IST)</th>
                   <th>Time per question</th>
+                  <th>Submitted (IST)</th>
                 </tr>
               </thead>
               <tbody>
                 {rows.map((r, idx) => (
                   <tr key={r.student_id} style={{ verticalAlign: 'top' }}>
-                    <td className="mono" style={{ fontSize: 11 }}>{idx + 1}</td>
+                    <td className="mono" style={{ fontSize: 10.5 }}>{idx + 1}</td>
                     <td>
                       <div className="mono" style={{ fontSize: 10.5, color: '#475569' }}>
                         {r.prn}{r.batch_name ? ` · ${r.batch_name}` : ''}
                       </div>
-                      <div style={{ fontWeight: 600, fontSize: 11.5 }}>{r.student_name}</div>
+                      <div style={{ fontWeight: 600, fontSize: 11 }}>{r.student_name}</div>
                     </td>
                     <td>
                       <span
@@ -190,11 +191,6 @@ export function InstantTestAttendanceReport({
                           <div style={{ color: '#475569' }}>
                             Last: {formatShortIst(r.last_active_at ?? r.submitted_at ?? r.started_at)}
                           </div>
-                          {r.submitted_at ? (
-                            <div style={{ color: '#166534' }}>
-                              Sub: {formatShortIst(r.submitted_at)}
-                            </div>
-                          ) : null}
                         </>
                       ) : (
                         '—'
@@ -221,6 +217,9 @@ export function InstantTestAttendanceReport({
                           </div>
                         ))
                       )}
+                    </td>
+                    <td className="mono" style={{ fontSize: 10.5, whiteSpace: 'nowrap' }}>
+                      {r.submitted_at ? formatShortIst(r.submitted_at) : '—'}
                     </td>
                   </tr>
                 ))}
