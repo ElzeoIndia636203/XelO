@@ -80,6 +80,93 @@ export function formatClockCountdown(seconds: number): string {
   return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
 }
 
+export function formatDurationSec(totalSec: number): string {
+  const s = Math.max(0, Math.round(totalSec));
+  const hrs = Math.floor(s / 3600);
+  const mins = Math.floor((s % 3600) / 60);
+  const rem = s % 60;
+  if (hrs > 0) return `${hrs}h ${mins}m ${rem}s`;
+  if (mins > 0) return `${mins}m ${rem}s`;
+  return `${rem}s`;
+}
+
+export function formatAttemptStatus(a: {
+  cheating_marked?: boolean;
+  auto_submitted_breach?: boolean;
+  active_hold_rule?: string | null;
+  submitted_at?: string | null;
+  ended_reason?: string | null;
+}): { label: string; tone: 'good' | 'bad' | 'warn' | 'neutral' } {
+  if (a.cheating_marked) return { label: 'Terminated (Cheating)', tone: 'bad' };
+  if (a.auto_submitted_breach || a.active_hold_rule) {
+    return { label: 'Auto-submitted (Malpractice)', tone: 'bad' };
+  }
+  if (a.submitted_at) {
+    if (a.ended_reason === 'time_expired') {
+      return { label: 'Time lapsed & submitted', tone: 'warn' };
+    }
+    return { label: 'Submitted', tone: 'good' };
+  }
+  return { label: 'Live', tone: 'good' };
+}
+
+export interface QuestionTimingEntry {
+  idx: number;
+  questionId: string;
+  startedAt: string | null;
+  endedAt: string | null;
+  durationSec: number | null;
+}
+
+export function computeQuestionTimings(input: {
+  assignedQuestionIds?: string[] | null;
+  answerKeys?: string[];
+  questionCount?: number;
+  startedAt?: string | null;
+  submittedAt?: string | null;
+  questionStartedAt?: Record<string, string> | null;
+  answerSubmittedAt?: Record<string, string | undefined>;
+  lockedIdx?: number[] | null;
+}): QuestionTimingEntry[] {
+  const qIds =
+    input.assignedQuestionIds && input.assignedQuestionIds.length > 0
+      ? input.assignedQuestionIds
+      : input.answerKeys && input.answerKeys.length > 0
+        ? input.answerKeys
+        : Array.from({ length: Math.max(0, input.questionCount ?? 0) }, (_, i) => `Q${i + 1}`);
+
+  const qMap = input.questionStartedAt ?? {};
+  const locked = new Set(input.lockedIdx ?? []);
+
+  return qIds.map((qid, idx) => {
+    const startIso = qMap[String(idx)] ?? (idx === 0 ? (input.startedAt ?? null) : null);
+    const nextStartIso = qMap[String(idx + 1)] ?? null;
+    const ansSubIso = input.answerSubmittedAt?.[qid] ?? null;
+    const endIso =
+      ansSubIso ??
+      nextStartIso ??
+      (input.submittedAt && (locked.has(idx) || idx === qIds.length - 1 || startIso !== null)
+        ? input.submittedAt
+        : null);
+
+    let durationSec: number | null = null;
+    if (startIso && endIso) {
+      const sMs = Date.parse(startIso);
+      const eMs = Date.parse(endIso);
+      if (Number.isFinite(sMs) && Number.isFinite(eMs)) {
+        durationSec = Math.max(0, Math.round((eMs - sMs) / 1000));
+      }
+    }
+    return {
+      idx,
+      questionId: qid,
+      startedAt: startIso,
+      endedAt: endIso,
+      durationSec,
+    };
+  });
+}
+
 export function deriveInstantProgress(
   progress: ServerInstantProgress | null | undefined,
   totalDeadlineIso: string | null | undefined,

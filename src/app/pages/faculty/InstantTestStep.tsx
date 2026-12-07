@@ -4,6 +4,11 @@ import { InstantTestAttendanceReport, type AttendanceReportRow } from '../../../
 import { InstantTestPerformanceReport } from '../../../components/InstantTestPerformanceReport';
 import { errorMessage } from '../../../lib/errors';
 import { formatDateTimeIst } from '../../../lib/format';
+import {
+  computeQuestionTimings,
+  formatAttemptStatus,
+  formatDurationSec,
+} from '../../../lib/logic/instantProgress';
 import { comparePrnLast4 } from '../../../lib/logic/roster';
 import { useSession } from '../../../lib/session';
 import { fn, rpc, supabase } from '../../../lib/supabase';
@@ -122,6 +127,7 @@ interface InstantAnswerItem {
   visible_marks_earned?: number;
   hidden_marks_earned?: number;
   marks_awarded?: number;
+  submitted_at?: string;
 }
 
 interface InstantAttemptRow {
@@ -131,6 +137,8 @@ interface InstantAttemptRow {
   prn: string;
   student_name: string;
   answers: Record<string, InstantAnswerItem>;
+  assigned_question_ids?: string[] | null;
+  question_started_at?: Record<string, string> | null;
   pretest_score: number;
   coding_score: number;
   coding_override_score: number | null;
@@ -1798,12 +1806,15 @@ export function InstantTestStep({
                 {dAtts.length === 0 ? (
                   <Empty title="No active attempts yet" body="Students will appear here as soon as they start the test." />
                 ) : (
+                  <div style={{ overflowX: 'auto' }}>
                   <table className="compact-table">
                     <thead>
                       <tr>
                         <th>PRN</th>
                         <th>Student</th>
-                        <th>State</th>
+                        <th>Status</th>
+                        <th>First / Last active (IST)</th>
+                        <th>Time per question</th>
                         <th>Flags</th>
                         <th>Integrity</th>
                         <th>Flag timestamps</th>
@@ -1813,18 +1824,27 @@ export function InstantTestStep({
                     <tbody>
                       {dAtts.map((a) => {
                         const isLockedByFlags = Boolean(a.auto_submitted_breach || a.active_hold_rule);
-                        const stateLabel = a.cheating_marked
-                          ? 'Cheating'
-                          : isLockedByFlags
-                            ? 'Locked (2+ flags)'
-                            : a.submitted_at
-                              ? 'Submitted'
-                              : 'Live';
+                        const statusInfo = formatAttemptStatus(a);
+                        const lastActiveIso = a.last_heartbeat_at ?? a.submitted_at ?? a.started_at;
+                        const answerSubmittedMap: Record<string, string | undefined> = {};
+                        for (const [qid, ans] of Object.entries(a.answers ?? {})) {
+                          if (ans?.submitted_at) answerSubmittedMap[qid] = ans.submitted_at;
+                        }
+                        const qTimings = computeQuestionTimings({
+                          assignedQuestionIds: a.assigned_question_ids,
+                          answerKeys: Object.keys(a.answers ?? {}),
+                          questionCount: selectedTest.question_count,
+                          startedAt: a.started_at,
+                          submittedAt: a.submitted_at,
+                          questionStartedAt: a.question_started_at,
+                          answerSubmittedAt: answerSubmittedMap,
+                          lockedIdx: a.locked_idx,
+                        });
                         const studentFlags = proctorEvents.filter(
                           (ev) => ev.instant_attempt_id === a.id && ev.level !== 'S0',
                         );
                         return (
-                          <tr key={a.id}>
+                          <tr key={a.id} style={{ verticalAlign: 'top' }}>
                             <td className="mono" style={{ fontSize: 11.5 }}>{a.prn}</td>
                             <td>
                               <button
@@ -1846,9 +1866,37 @@ export function InstantTestStep({
                               </button>
                             </td>
                             <td style={{ whiteSpace: 'nowrap' }}>
-                              <Chip tone={a.cheating_marked || isLockedByFlags ? 'bad' : a.submitted_at ? 'good' : 'warn'}>
-                                {stateLabel}
+                              <Chip tone={statusInfo.tone}>
+                                {statusInfo.label}
                               </Chip>
+                            </td>
+                            <td className="mono" style={{ fontSize: 11, whiteSpace: 'nowrap' }}>
+                              <div>First: {a.started_at ? formatDateTimeIst(a.started_at) : '—'}</div>
+                              <div style={{ color: 'var(--muted)' }}>
+                                Last: {lastActiveIso ? formatDateTimeIst(lastActiveIso) : '—'}
+                              </div>
+                            </td>
+                            <td className="mono" style={{ fontSize: 11, minWidth: 185 }}>
+                              {qTimings.length === 0 ? (
+                                <span style={{ color: 'var(--muted)' }}>—</span>
+                              ) : (
+                                qTimings.map((qt) => (
+                                  <div key={qt.idx} style={{ marginBottom: 2 }}>
+                                    <strong>Q{qt.idx + 1}:</strong>{' '}
+                                    {qt.durationSec !== null
+                                      ? formatDurationSec(qt.durationSec)
+                                      : qt.startedAt && !a.submitted_at
+                                        ? 'In progress'
+                                        : '—'}
+                                    {qt.startedAt ? (
+                                      <span style={{ color: 'var(--muted)' }}>
+                                        {' '}({formatDateTimeIst(qt.startedAt)}
+                                        {qt.endedAt ? ` → ${formatDateTimeIst(qt.endedAt)}` : ''})
+                                      </span>
+                                    ) : null}
+                                  </div>
+                                ))
+                              )}
                             </td>
                             <td className="mono" style={{ whiteSpace: 'nowrap' }}>{Math.max(a.warning_count ?? 0, studentFlags.length)}</td>
                             <td className="mono" style={{ whiteSpace: 'nowrap' }}>{Math.round(a.integrity_score ?? 100)}/100</td>
@@ -1895,6 +1943,7 @@ export function InstantTestStep({
                       })}
                     </tbody>
                   </table>
+                  </div>
                 )}
 
                 <div>
@@ -3293,15 +3342,10 @@ export function InstantTestStep({
           >
             <div style={{ display: 'flex', flexDirection: 'column', gap: 14, maxHeight: '76vh', overflowY: 'auto' }}>
               <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center' }}>
-                <Chip tone={liveAtt.cheating_marked || liveAtt.auto_submitted_breach ? 'bad' : liveAtt.submitted_at ? 'good' : 'warn'}>
-                  {liveAtt.cheating_marked
-                    ? 'Terminated (Cheating)'
-                    : liveAtt.auto_submitted_breach
-                      ? 'Auto-submitted (2nd breach)'
-                      : liveAtt.submitted_at
-                        ? 'Submitted'
-                        : 'Live'}
-                </Chip>
+                {(() => {
+                  const sInfo = formatAttemptStatus(liveAtt);
+                  return <Chip tone={sInfo.tone}>{sInfo.label}</Chip>;
+                })()}
                 <Chip tone={(liveAtt.warning_count ?? 0) > 0 || breaches.length > 0 ? 'warn' : 'good'}>
                   Flags: {Math.max(liveAtt.warning_count ?? 0, breaches.length)}
                 </Chip>
@@ -3310,6 +3354,11 @@ export function InstantTestStep({
                 <button type="button" className="btn field-sm" disabled={liveInsightLoading} onClick={() => void refreshLiveInsights()}>
                   {liveInsightLoading ? 'Refreshing…' : 'Refresh'}
                 </button>
+              </div>
+              <div className="mono" style={{ fontSize: 11.5, color: 'var(--muted)', display: 'flex', flexWrap: 'wrap', gap: 14 }}>
+                <span>First logged in: {liveAtt.started_at ? formatDateTimeIst(liveAtt.started_at) : '—'}</span>
+                <span>Last active: {formatDateTimeIst(liveAtt.last_heartbeat_at ?? liveAtt.submitted_at ?? liveAtt.started_at)}</span>
+                {liveAtt.submitted_at ? <span>Submitted: {formatDateTimeIst(liveAtt.submitted_at)}</span> : null}
               </div>
 
               {breaches.length > 0 ? (

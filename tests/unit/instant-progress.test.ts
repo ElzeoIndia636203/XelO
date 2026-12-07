@@ -1,9 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import {
   computeClockOffsetMs,
+  computeQuestionTimings,
   computeRemainingSec,
   deriveInstantProgress,
+  formatAttemptStatus,
   formatClockCountdown,
+  formatDurationSec,
   getLockedQuestionIndices,
 } from '../../src/lib/logic/instantProgress';
 
@@ -77,5 +80,27 @@ describe('instantProgress logic', () => {
     expect(formatClockCountdown(0)).toBe('00:00');
     expect(formatClockCountdown(65)).toBe('01:05');
     expect(formatClockCountdown(3661)).toBe('01:01:01');
+    expect(formatDurationSec(125)).toBe('2m 5s');
+  });
+
+  it('formats live/time-lapsed/malpractice status and computes per-question timings', () => {
+    expect(formatAttemptStatus({ submitted_at: '2026-12-07T10:10:00Z', ended_reason: 'time_expired' }).label).toBe(
+      'Time lapsed & submitted',
+    );
+    expect(formatAttemptStatus({ auto_submitted_breach: true, submitted_at: '2026-12-07T10:05:00Z' }).label).toBe(
+      'Auto-submitted (Malpractice)',
+    );
+    expect(formatAttemptStatus({}).label).toBe('Live');
+
+    const timings = computeQuestionTimings({
+      assignedQuestionIds: ['q1', 'q2'],
+      startedAt: '2026-12-07T10:00:00.000Z',
+      submittedAt: '2026-12-07T10:06:15.000Z',
+      questionStartedAt: { '0': '2026-12-07T10:00:00.000Z', '1': '2026-12-07T10:03:00.000Z' },
+      lockedIdx: [0, 1],
+    });
+    expect(timings).toHaveLength(2);
+    expect(timings[0]?.durationSec).toBe(180);
+    expect(timings[1]?.durationSec).toBe(195);
   });
 });
