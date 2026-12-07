@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { Banner, Card, Chip, Empty, Modal } from '../../../components/ui';
+import { InstantTestAttendanceReport, type AttendanceReportRow } from '../../../components/InstantTestAttendanceReport';
 import { InstantTestPerformanceReport } from '../../../components/InstantTestPerformanceReport';
 import { errorMessage } from '../../../lib/errors';
 import { formatDateTimeIst } from '../../../lib/format';
@@ -262,7 +263,9 @@ export function InstantTestStep({
   const [gradeOverride, setGradeOverride] = useState('');
   const [gradeReason, setGradeReason] = useState('');
   const [gradeViva, setGradeViva] = useState('0');
-  const [reportTest, setReportTest] = useState<InstantTestRow | null>(null);
+  const [inlineOverrides, setInlineOverrides] = useState<Record<string, string>>({});
+  const [inlineReasons, setInlineReasons] = useState<Record<string, string>>({});
+  const [reportCtx, setReportCtx] = useState<{ test: InstantTestRow; kind: 'marks' | 'attendance' } | null>(null);
   const [reopenSourceTest, setReopenSourceTest] = useState<InstantTestRow | null>(null);
   const [reopenScope, setReopenScope] = useState<'class' | 'batch' | 'students'>('batch');
   const [reopenBatchIds, setReopenBatchIds] = useState<string[]>([]);
@@ -1133,6 +1136,43 @@ export function InstantTestStep({
     }
   }
 
+  async function saveInlineStudentGrade(attempt: InstantAttemptRow, approveCode: boolean) {
+    const rawOv = inlineOverrides[attempt.id] ?? (attempt.coding_override_score !== null ? String(attempt.coding_override_score) : '');
+    const overrideNum = rawOv.trim() === '' ? null : Number(rawOv);
+    if (overrideNum !== null) {
+      if (Number.isNaN(overrideNum) || overrideNum < 0) {
+        onNotify('Override mark must be 0 or higher.', false);
+        return;
+      }
+      if (overrideNum > attempt.coding_score) {
+        onNotify('Override marks cannot increase obtained coding marks — only decrease is allowed.', false);
+        return;
+      }
+    }
+    const reason = (inlineReasons[attempt.id] ?? attempt.override_reason ?? '').trim();
+    setBusy(true);
+    try {
+      await rpc('faculty_inspect_and_grade_instant_attempt', {
+        p_attempt_id: attempt.id,
+        p_approve_code: approveCode,
+        p_override_coding_score: overrideNum,
+        p_override_reason: reason,
+        p_viva_score: Number(attempt.viva_score ?? 0),
+      });
+      onNotify(
+        approveCode
+          ? `Approved marks for ${attempt.prn} (${attempt.student_name}).`
+          : `Saved override marks for ${attempt.prn} (${attempt.student_name}).`,
+        true,
+      );
+      await reloadAll();
+    } catch (err) {
+      onNotify(errorMessage(err), false);
+    } finally {
+      setBusy(false);
+    }
+  }
+
   async function reviewJoinRequest(testId: string, studentId: string, approve: boolean) {
     setBusy(true);
     try {
@@ -1582,8 +1622,11 @@ export function InstantTestStep({
                       >
                         Preview
                       </button>
-                      <button type="button" className="btn field-sm" onClick={() => setReportTest(t)}>
-                        Report
+                      <button type="button" className="btn field-sm" onClick={() => setReportCtx({ test: t, kind: 'marks' })}>
+                        Marks report
+                      </button>
+                      <button type="button" className="btn field-sm" onClick={() => setReportCtx({ test: t, kind: 'attendance' })}>
+                        Attendance report
                       </button>
                       {t.status === 'scheduled' && (
                         <button type="button" className="btn field-sm" onClick={() => openEditScheduledTest(t)}>
@@ -1672,6 +1715,12 @@ export function InstantTestStep({
                     Submit & approve marks
                   </button>
                 )}
+                <button type="button" className="btn field-sm" onClick={() => setReportCtx({ test: selectedTest, kind: 'marks' })}>
+                  Marks report
+                </button>
+                <button type="button" className="btn field-sm" onClick={() => setReportCtx({ test: selectedTest, kind: 'attendance' })}>
+                  Attendance report
+                </button>
                 <button type="button" className="btn field-sm" onClick={() => setViewMode('dashboard')}>
                   ← Back to dashboard
                 </button>
@@ -1959,57 +2008,147 @@ export function InstantTestStep({
               dAtts.length === 0 ? (
                 <Empty title="No student attempts yet" body="Attempts will appear here once students start the assessment." />
               ) : (
-                <table className="compact-table">
-                  <thead>
-                    <tr>
-                      <th>PRN</th>
-                      <th>Name</th>
-                      <th>Pre</th>
-                      <th>Code</th>
-                      <th>Override</th>
-                      <th>Viva</th>
-                      <th>Total</th>
-                      <th>Status</th>
-                      <th style={{ textAlign: 'right' }}>Action</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {dAtts.map((a) => (
-                      <tr key={a.id}>
-                        <td className="mono" style={{ fontSize: 11.5 }}>{a.prn}</td>
-                        <td>{a.student_name}</td>
-                        <td className="mono" style={{ whiteSpace: 'nowrap' }}>{a.pretest_score}/{selectedTest.pretest_marks}</td>
-                        <td className="mono">{a.coding_score}</td>
-                        <td className="mono">{a.coding_override_score ?? '—'}</td>
-                        <td className="mono" style={{ whiteSpace: 'nowrap' }}>{a.viva_score}/{selectedTest.viva_marks}</td>
-                        <td className="mono" style={{ fontWeight: 600, whiteSpace: 'nowrap' }}>
-                          {a.final_score}/{selectedTest.total_marks}
-                        </td>
-                        <td>
-                          <Chip tone={a.marks_approved ? 'good' : a.code_approved ? 'neutral' : 'warn'}>
-                            {a.marks_approved ? 'Approved' : a.code_approved ? 'Code ok' : 'Pending'}
-                          </Chip>
-                        </td>
-                        <td style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>
-                          <button
-                            type="button"
-                            className="btn field-sm"
-                            style={{ padding: '4px 8px', fontSize: 11.5 }}
-                            onClick={() => {
-                              setInspectCtx({ test: selectedTest, attempt: a });
-                              setGradeApprove(a.code_approved || true);
-                              setGradeOverride(a.coding_override_score !== null ? String(a.coding_override_score) : '');
-                              setGradeReason(a.override_reason ?? '');
-                              setGradeViva(String(a.viva_score ?? 0));
-                            }}
-                          >
-                            Code inspect
-                          </button>
-                        </td>
+                <div style={{ overflowX: 'auto' }}>
+                  <table className="compact-table">
+                    <thead>
+                      <tr>
+                        <th>PRN &amp; Student</th>
+                        <th>Code written &amp; test cases</th>
+                        <th>Marks breakdown</th>
+                        <th>Status</th>
+                        <th style={{ textAlign: 'right', minWidth: 220 }}>Override &amp; Approve</th>
                       </tr>
-                    ))}
-                  </tbody>
-                </table>
+                    </thead>
+                    <tbody>
+                      {dAtts.map((a) => {
+                        const ansList = Object.entries(a.answers ?? {});
+                        const ovVal = inlineOverrides[a.id] ?? (a.coding_override_score !== null ? String(a.coding_override_score) : '');
+                        const reasonVal = inlineReasons[a.id] ?? (a.override_reason ?? '');
+                        return (
+                          <tr key={a.id} style={{ verticalAlign: 'top' }}>
+                            <td style={{ whiteSpace: 'nowrap' }}>
+                              <div className="mono" style={{ fontSize: 11.5, fontWeight: 600 }}>{a.prn}</div>
+                              <div style={{ fontSize: 12.5 }}>{a.student_name}</div>
+                            </td>
+                            <td style={{ minWidth: 320, maxWidth: 460 }}>
+                              {ansList.length === 0 ? (
+                                <span style={{ fontSize: 12, color: 'var(--muted)' }}>No code saved yet.</span>
+                              ) : (
+                                <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                                  {ansList.map(([qid, ans]) => (
+                                    <div key={qid} style={{ border: '1px solid var(--border)', borderRadius: 6, padding: 6 }}>
+                                      <div className="mono" style={{ fontSize: 11, fontWeight: 600, marginBottom: 4, display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+                                        <span>{qid}</span>
+                                        <span>· {ans.lang ?? '—'}</span>
+                                        <span>· Vis {ans.visible_passed ?? 0}/{ans.visible_total ?? 0}</span>
+                                        <span>· Hid {ans.hidden_passed ?? 0}/{ans.hidden_total ?? 0}</span>
+                                        <span>· {ans.marks_awarded ?? 0}m</span>
+                                      </div>
+                                      <pre
+                                        className="mono"
+                                        style={{
+                                          margin: 0,
+                                          maxHeight: 110,
+                                          overflow: 'auto',
+                                          fontSize: 11,
+                                          lineHeight: 1.4,
+                                          padding: 6,
+                                          borderRadius: 4,
+                                          background: '#161614',
+                                          color: '#E8E6DF',
+                                          whiteSpace: 'pre-wrap',
+                                          wordBreak: 'break-word',
+                                        }}
+                                      >
+                                        {ans.code?.trim() ? ans.code : '// No code'}
+                                      </pre>
+                                    </div>
+                                  ))}
+                                </div>
+                              )}
+                            </td>
+                            <td className="mono" style={{ fontSize: 11.5, whiteSpace: 'nowrap' }}>
+                              <div>Pre: {a.pretest_score}/{selectedTest.pretest_marks}</div>
+                              <div>Code: {a.coding_score}</div>
+                              <div>Override: {a.coding_override_score ?? '—'}</div>
+                              <div>Viva: {a.viva_score}/{selectedTest.viva_marks}</div>
+                              <div style={{ fontWeight: 700, marginTop: 2 }}>
+                                Total: {a.final_score}/{selectedTest.total_marks}
+                              </div>
+                            </td>
+                            <td>
+                              <Chip tone={a.marks_approved ? 'good' : a.code_approved ? 'neutral' : 'warn'}>
+                                {a.marks_approved ? 'Approved' : a.code_approved ? 'Code ok' : 'Pending'}
+                              </Chip>
+                            </td>
+                            <td style={{ textAlign: 'right' }}>
+                              <div style={{ display: 'flex', flexDirection: 'column', gap: 5, alignItems: 'flex-end' }}>
+                                <div style={{ display: 'flex', gap: 4, alignItems: 'center' }}>
+                                  <input
+                                    type="number"
+                                    step="0.5"
+                                    min={0}
+                                    max={a.coding_score}
+                                    aria-label={`Override marks for ${a.prn}`}
+                                    className="field field-sm mono"
+                                    style={{ width: 82 }}
+                                    placeholder={`0-${a.coding_score}`}
+                                    value={ovVal}
+                                    onChange={(e) => setInlineOverrides((prev) => ({ ...prev, [a.id]: e.target.value }))}
+                                  />
+                                  <button
+                                    type="button"
+                                    className="btn field-sm"
+                                    style={{ padding: '4px 8px', fontSize: 11 }}
+                                    disabled={busy}
+                                    onClick={() => void saveInlineStudentGrade(a, Boolean(a.code_approved))}
+                                  >
+                                    Save
+                                  </button>
+                                </div>
+                                {ovVal.trim() !== '' ? (
+                                  <input
+                                    type="text"
+                                    className="field field-sm"
+                                    style={{ width: 170, fontSize: 11 }}
+                                    placeholder="Override reason"
+                                    value={reasonVal}
+                                    onChange={(e) => setInlineReasons((prev) => ({ ...prev, [a.id]: e.target.value }))}
+                                  />
+                                ) : null}
+                                <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap', justifyContent: 'flex-end' }}>
+                                  <button
+                                    type="button"
+                                    className={a.code_approved || a.marks_approved ? 'btn field-sm' : 'btn btn-primary field-sm'}
+                                    style={{ padding: '4px 8px', fontSize: 11 }}
+                                    disabled={busy}
+                                    onClick={() => void saveInlineStudentGrade(a, true)}
+                                  >
+                                    {a.code_approved || a.marks_approved ? 'Re-approve' : 'Approve'}
+                                  </button>
+                                  <button
+                                    type="button"
+                                    className="btn field-sm"
+                                    style={{ padding: '4px 8px', fontSize: 11 }}
+                                    onClick={() => {
+                                      setInspectCtx({ test: selectedTest, attempt: a });
+                                      setGradeApprove(a.code_approved || true);
+                                      setGradeOverride(a.coding_override_score !== null ? String(a.coding_override_score) : '');
+                                      setGradeReason(a.override_reason ?? '');
+                                      setGradeViva(String(a.viva_score ?? 0));
+                                    }}
+                                  >
+                                    Full inspect
+                                  </button>
+                                </div>
+                              </div>
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
               )
             ) : null}
           </Card>
@@ -3292,44 +3431,98 @@ export function InstantTestStep({
       })() : null}
 
       <Modal
-        open={reportTest !== null}
-        title={reportTest ? `Performance report · ${reportTest.topic}` : 'Performance report'}
-        onClose={() => setReportTest(null)}
+        open={reportCtx !== null}
+        title={
+          reportCtx
+            ? `${reportCtx.kind === 'attendance' ? 'Attendance report' : 'Marks report'} · ${reportCtx.test.topic}`
+            : 'Report'
+        }
+        onClose={() => setReportCtx(null)}
         printable
       >
-        {reportTest ? (() => {
-          const rParts = participantsByTest[reportTest.id] ?? [];
+        {reportCtx ? (() => {
+          const rTest = reportCtx.test;
+          const rParts = participantsByTest[rTest.id] ?? [];
           const rApprovedIds = new Set(
             rParts.filter((p) => (p.approval_status ?? 'approved') === 'approved').map((p) => p.student_id),
           );
-          const rows = (attemptsByTest[reportTest.id] ?? [])
+          const allAttempts = attemptsByTest[rTest.id] ?? [];
+          const rows = allAttempts
             .filter((a) => rParts.length === 0 || rApprovedIds.has(a.student_id))
             .slice()
             .sort((a, b) => comparePrnLast4(a.prn, b.prn));
+          const attByStudent = new Map(allAttempts.map((a) => [a.student_id, a]));
+          const attendanceRows: AttendanceReportRow[] = rParts
+            .filter((p) => (p.approval_status ?? 'approved') === 'approved')
+            .map((p) => {
+              const prof = studentProfiles.find((s) => s.id === p.student_id);
+              const att = attByStudent.get(p.student_id);
+              const batch = batches.find((b) => b.id === p.batch_id);
+              return {
+                student_id: p.student_id,
+                prn: att?.prn || prof?.roll_no || '—',
+                student_name: att?.student_name || prof?.full_name || prof?.email || 'Student',
+                batch_name: batch?.name ?? '—',
+                attendance_status: p.attendance_status,
+                started_at: att?.started_at ?? null,
+                submitted_at: att?.submitted_at ?? null,
+              };
+            })
+            .sort((a, b) => comparePrnLast4(a.prn, b.prn));
           const generatedAt = formatDateTimeIst(new Date().toISOString());
-          const conductedAt = reportTest.conducted_at ? formatDateTimeIst(reportTest.conducted_at) : '—';
+          const conductedAt = rTest.conducted_at ? formatDateTimeIst(rTest.conducted_at) : '—';
           const facultyName = profile?.full_name ?? 'Course Faculty';
           const universityName = institution?.name ?? 'University';
           return (
             <div className="printable-report-scroll" style={{ display: 'flex', flexDirection: 'column', gap: 12, maxHeight: '76vh', overflowY: 'auto' }}>
-              <InstantTestPerformanceReport
-                universityName={universityName}
-                departmentName={departmentName}
-                facultyName={facultyName}
-                course={course}
-                test={reportTest}
-                outcomes={outcomes}
-                institution={institution}
-                attempts={rows}
-                conductedAt={conductedAt}
-                generatedAt={generatedAt}
-              />
+              <div className="no-print" style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                <button
+                  type="button"
+                  className={reportCtx.kind === 'marks' ? 'btn btn-primary field-sm' : 'btn field-sm'}
+                  onClick={() => setReportCtx({ test: rTest, kind: 'marks' })}
+                >
+                  Marks report
+                </button>
+                <button
+                  type="button"
+                  className={reportCtx.kind === 'attendance' ? 'btn btn-primary field-sm' : 'btn field-sm'}
+                  onClick={() => setReportCtx({ test: rTest, kind: 'attendance' })}
+                >
+                  Attendance report
+                </button>
+              </div>
+              {reportCtx.kind === 'attendance' ? (
+                <InstantTestAttendanceReport
+                  universityName={universityName}
+                  departmentName={departmentName}
+                  facultyName={facultyName}
+                  course={course}
+                  testTopic={rTest.topic}
+                  testCode={rTest.test_code}
+                  conductedAt={conductedAt}
+                  generatedAt={generatedAt}
+                  rows={attendanceRows}
+                />
+              ) : (
+                <InstantTestPerformanceReport
+                  universityName={universityName}
+                  departmentName={departmentName}
+                  facultyName={facultyName}
+                  course={course}
+                  test={rTest}
+                  outcomes={outcomes}
+                  institution={institution}
+                  attempts={rows}
+                  conductedAt={conductedAt}
+                  generatedAt={generatedAt}
+                />
+              )}
               <div className="no-print" style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, paddingTop: 4 }}>
-                <button type="button" className="btn" onClick={() => setReportTest(null)}>
+                <button type="button" className="btn" onClick={() => setReportCtx(null)}>
                   Close
                 </button>
                 <button type="button" className="btn btn-primary" onClick={() => window.print()}>
-                  Print report
+                  Print {reportCtx.kind === 'attendance' ? 'attendance' : 'marks'} report
                 </button>
               </div>
             </div>
