@@ -1613,12 +1613,14 @@ export function InstantTestStep({
                     }}
                   >
                     <div>
-                      <div>
-                        <span className="mono" style={{ fontSize: 13, fontWeight: 700, padding: '2px 8px', background: '#DCEBE6', color: '#0E5E52', borderRadius: 4, marginRight: 8 }}>
-                          {t.test_code}
-                        </span>
-                        <strong>{t.topic}</strong>
-                        <span style={{ marginLeft: 8 }}>
+                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 10 }}>
+                        <div style={{ flex: 1, minWidth: 0 }}>
+                          <span className="mono" style={{ fontSize: 13, fontWeight: 700, padding: '2px 8px', background: '#DCEBE6', color: '#0E5E52', borderRadius: 4, marginRight: 8 }}>
+                            {t.test_code}
+                          </span>
+                          <strong>{t.topic}</strong>
+                        </div>
+                        <span style={{ flexShrink: 0 }}>
                           <Chip tone={t.is_scheduled_exam ? 'good' : 'neutral'}>
                             {t.is_scheduled_exam ? 'Scheduled · Attainment' : 'Additional · Non-attainment'}
                           </Chip>
