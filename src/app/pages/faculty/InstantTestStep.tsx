@@ -14,6 +14,32 @@ import { useSession } from '../../../lib/session';
 import { fn, rpc, supabase } from '../../../lib/supabase';
 import type { Batch, Course, CourseOutcome, Enrollment, Profile } from '../../../lib/types';
 
+function formatTimeOnlyIst(iso: string | null | undefined): string {
+  if (!iso) return '—';
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return '—';
+  return d.toLocaleTimeString('en-IN', {
+    timeZone: 'Asia/Kolkata',
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: true,
+  });
+}
+
+function formatShortIst(iso: string | null | undefined): string {
+  if (!iso) return '—';
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return '—';
+  return d.toLocaleString('en-IN', {
+    timeZone: 'Asia/Kolkata',
+    day: '2-digit',
+    month: 'short',
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: true,
+  });
+}
+
 interface InstantTestCase {
   input: string;
   expected: string;
@@ -1682,59 +1708,59 @@ export function InstantTestStep({
           <Card
             title={`${selectedTest.topic} (${selectedTest.test_code})`}
             actions={
-              <div style={{ display: 'inline-flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
-                {selectedTest.status !== 'finalized' && (
-                  <button
-                    type="button"
-                    className="btn btn-primary field-sm"
-                    disabled={busy}
-                    onClick={() => {
-                      setAttendanceTest(selectedTest);
-                      setPresentIds(
-                        dParts
-                          .filter((p) => p.attendance_status === 'present' || p.attendance_status === 'pending')
-                          .map((p) => p.student_id),
-                      );
-                    }}
-                  >
-                    {selectedTest.status === 'scheduled' ? 'Confirm attendance & activate' : 'Attendance'}
-                  </button>
-                )}
-                {selectedTest.status !== 'finalized' && (
-                  <button
-                    type="button"
-                    className="btn field-sm"
-                    disabled={busy}
-                    onClick={() => {
-                      setAddStudentTest(selectedTest);
-                      setAddStudentIds([]);
-                    }}
-                  >
-                    Add students
-                  </button>
-                )}
-                {selectedTest.status !== 'scheduled' && selectedTest.status !== 'finalized' && (
-                  <button type="button" className="btn field-sm" disabled={busy} onClick={() => void toggleTestActive(selectedTest)}>
-                    {selectedTest.active ? 'Close' : 'Reopen'}
-                  </button>
-                )}
-                {dAtts.length > 0 && selectedTest.status !== 'finalized' && (
-                  <button type="button" className="btn field-sm" disabled={busy} onClick={() => void finalizeMarks(selectedTest)}>
-                    Submit & approve marks
-                  </button>
-                )}
-                <button type="button" className="btn field-sm" onClick={() => setReportCtx({ test: selectedTest, kind: 'marks' })}>
-                  Marks report
-                </button>
-                <button type="button" className="btn field-sm" onClick={() => setReportCtx({ test: selectedTest, kind: 'attendance' })}>
-                  Attendance report
-                </button>
-                <button type="button" className="btn field-sm" onClick={() => setViewMode('dashboard')}>
-                  ← Back to dashboard
-                </button>
-              </div>
+              <button type="button" className="btn field-sm" onClick={() => setViewMode('dashboard')}>
+                ← Back to dashboard
+              </button>
             }
           >
+            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center', marginBottom: 14 }}>
+              {selectedTest.status !== 'finalized' && (
+                <button
+                  type="button"
+                  className="btn btn-primary field-sm"
+                  disabled={busy}
+                  onClick={() => {
+                    setAttendanceTest(selectedTest);
+                    setPresentIds(
+                      dParts
+                        .filter((p) => p.attendance_status === 'present' || p.attendance_status === 'pending')
+                        .map((p) => p.student_id),
+                    );
+                  }}
+                >
+                  {selectedTest.status === 'scheduled' ? 'Confirm attendance & activate' : 'Attendance'}
+                </button>
+              )}
+              {selectedTest.status !== 'finalized' && (
+                <button
+                  type="button"
+                  className="btn field-sm"
+                  disabled={busy}
+                  onClick={() => {
+                    setAddStudentTest(selectedTest);
+                    setAddStudentIds([]);
+                  }}
+                >
+                  Add students
+                </button>
+              )}
+              {selectedTest.status !== 'scheduled' && selectedTest.status !== 'finalized' && (
+                <button type="button" className="btn field-sm" disabled={busy} onClick={() => void toggleTestActive(selectedTest)}>
+                  {selectedTest.active ? 'Close' : 'Reopen'}
+                </button>
+              )}
+              {dAtts.length > 0 && selectedTest.status !== 'finalized' && (
+                <button type="button" className="btn field-sm" disabled={busy} onClick={() => void finalizeMarks(selectedTest)}>
+                  Submit & approve marks
+                </button>
+              )}
+              <button type="button" className="btn field-sm" onClick={() => setReportCtx({ test: selectedTest, kind: 'marks' })}>
+                Marks report
+              </button>
+              <button type="button" className="btn field-sm" onClick={() => setReportCtx({ test: selectedTest, kind: 'attendance' })}>
+                Attendance report
+              </button>
+            </div>
             {dPendingRequests.length > 0 && (
               <div style={{ marginBottom: 14, padding: 10, borderRadius: 6, border: '1px solid var(--assist)', background: 'var(--assist-tint, #FFF8F0)' }}>
                 <div style={{ fontSize: 12.5, fontWeight: 600, marginBottom: 6 }}>
@@ -1810,15 +1836,11 @@ export function InstantTestStep({
                   <table className="compact-table">
                     <thead>
                       <tr>
-                        <th>PRN</th>
                         <th>Student</th>
-                        <th>Status</th>
-                        <th>First / Last active (IST)</th>
+                        <th>Status &amp; proctoring</th>
+                        <th>First / Last active</th>
                         <th>Time per question</th>
-                        <th>Flags</th>
-                        <th>Integrity</th>
-                        <th>Flag timestamps</th>
-                        <th style={{ textAlign: 'right' }}>Live actions</th>
+                        <th style={{ textAlign: 'right' }}>Actions</th>
                       </tr>
                     </thead>
                     <tbody>
@@ -1843,10 +1865,11 @@ export function InstantTestStep({
                         const studentFlags = proctorEvents.filter(
                           (ev) => ev.instant_attempt_id === a.id && ev.level !== 'S0',
                         );
+                        const flagCount = Math.max(a.warning_count ?? 0, studentFlags.length);
                         return (
                           <tr key={a.id} style={{ verticalAlign: 'top' }}>
-                            <td className="mono" style={{ fontSize: 11.5 }}>{a.prn}</td>
-                            <td>
+                            <td style={{ whiteSpace: 'nowrap' }}>
+                              <div className="mono" style={{ fontSize: 11, color: 'var(--muted)' }}>{a.prn}</div>
                               <button
                                 type="button"
                                 onClick={() => setLiveInspectAttemptId(a.id)}
@@ -1859,24 +1882,30 @@ export function InstantTestStep({
                                   cursor: 'pointer',
                                   textDecoration: 'underline',
                                   textAlign: 'left',
-                                  fontSize: 12,
+                                  fontSize: 12.5,
                                 }}
                               >
                                 {a.student_name}
                               </button>
                             </td>
-                            <td style={{ whiteSpace: 'nowrap' }}>
+                            <td>
                               <Chip tone={statusInfo.tone}>
                                 {statusInfo.label}
                               </Chip>
+                              <div className="mono" style={{ fontSize: 11, marginTop: 4, color: flagCount > 0 ? 'var(--warn, #f59e0b)' : 'var(--muted)' }}>
+                                Flags: {flagCount} · Integrity: {Math.round(a.integrity_score ?? 100)}/100
+                              </div>
+                              {studentFlags.length > 0 ? (
+                                <div className="mono" style={{ fontSize: 10.5, color: 'var(--muted)', marginTop: 2 }}>
+                                  {studentFlags.map((ev) => `${ev.rule_id} (${formatTimeOnlyIst(ev.at)})`).join(' · ')}
+                                </div>
+                              ) : null}
                             </td>
                             <td className="mono" style={{ fontSize: 11, whiteSpace: 'nowrap' }}>
-                              <div>First: {a.started_at ? formatDateTimeIst(a.started_at) : '—'}</div>
-                              <div style={{ color: 'var(--muted)' }}>
-                                Last: {lastActiveIso ? formatDateTimeIst(lastActiveIso) : '—'}
-                              </div>
+                              <div>1st: {formatShortIst(a.started_at)}</div>
+                              <div style={{ color: 'var(--muted)' }}>Last: {formatShortIst(lastActiveIso)}</div>
                             </td>
-                            <td className="mono" style={{ fontSize: 11, minWidth: 185 }}>
+                            <td className="mono" style={{ fontSize: 11, whiteSpace: 'nowrap' }}>
                               {qTimings.length === 0 ? (
                                 <span style={{ color: 'var(--muted)' }}>—</span>
                               ) : (
@@ -1890,20 +1919,13 @@ export function InstantTestStep({
                                         : '—'}
                                     {qt.startedAt ? (
                                       <span style={{ color: 'var(--muted)' }}>
-                                        {' '}({formatDateTimeIst(qt.startedAt)}
-                                        {qt.endedAt ? ` → ${formatDateTimeIst(qt.endedAt)}` : ''})
+                                        {' '}({formatTimeOnlyIst(qt.startedAt)}
+                                        {qt.endedAt ? ` → ${formatTimeOnlyIst(qt.endedAt)}` : ''})
                                       </span>
                                     ) : null}
                                   </div>
                                 ))
                               )}
-                            </td>
-                            <td className="mono" style={{ whiteSpace: 'nowrap' }}>{Math.max(a.warning_count ?? 0, studentFlags.length)}</td>
-                            <td className="mono" style={{ whiteSpace: 'nowrap' }}>{Math.round(a.integrity_score ?? 100)}/100</td>
-                            <td className="mono" style={{ fontSize: 11, color: 'var(--muted)' }}>
-                              {studentFlags.length === 0
-                                ? 'None'
-                                : studentFlags.map((ev) => `${ev.rule_id} (${formatDateTimeIst(ev.at)})`).join(' · ')}
                             </td>
                             <td style={{ textAlign: 'right' }}>
                               <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 4, flexWrap: 'wrap' }}>
