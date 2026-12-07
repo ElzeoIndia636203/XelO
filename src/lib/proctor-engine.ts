@@ -30,6 +30,31 @@ export function shouldEmitResizeViolation(opts: {
   return opts.innerWidth < opts.availWidth * 0.9 || opts.innerHeight < opts.availHeight * 0.9;
 }
 
+/** Pure check for whether a docked DevTools gap is large enough to flag BL-08 without false positives from browser toolbars. */
+export function shouldEmitDevtoolsViolation(opts: {
+  isFullscreen: boolean;
+  fullscreenSupported: boolean;
+  isTouchDevice: boolean;
+  outerWidth: number;
+  innerWidth: number;
+  outerHeight: number;
+  innerHeight: number;
+}): boolean {
+  if (!opts.fullscreenSupported || !opts.isFullscreen || opts.isTouchDevice) return false;
+  const wGap = opts.outerWidth - opts.innerWidth;
+  const hGap = opts.outerHeight - opts.innerHeight;
+  return wGap > 220 || hGap > 220;
+}
+
+/** Client-side cooldown gate so periodic rules (AI-01, AI-02, BL-08) do not spam RPCs every tick. */
+export function shouldEmitWithCooldown(
+  lastEmitAtMs: number,
+  cooldownMs: number,
+  nowMs: number = Date.now(),
+): boolean {
+  return lastEmitAtMs <= 0 || nowMs - lastEmitAtMs >= cooldownMs;
+}
+
 export interface ProctorEngineCallbacks {
   onToast: (ruleId: ProctorRuleId, message: string) => void;
   onModal: (ruleId: ProctorRuleId, message: string) => void;
@@ -386,12 +411,35 @@ export function useProctorEngine({
       void videoEl.play().catch(() => {});
     }
 
+    const lastPeriodicEmitAt = new Map<ProctorRuleId, number>();
+    const emitWithCooldown = (
+      ruleId: ProctorRuleId,
+      level: ProctorSeverity,
+      cooldownMs: number,
+      extra?: Omit<QueuedEvent, 'ruleId' | 'level'>,
+    ) => {
+      const nowMs = Date.now();
+      const prev = lastPeriodicEmitAt.get(ruleId) ?? 0;
+      if (!shouldEmitWithCooldown(prev, cooldownMs, nowMs)) return;
+      lastPeriodicEmitAt.set(ruleId, nowMs);
+      emit(ruleId, level, extra);
+    };
+
     const devtoolsTimer = window.setInterval(() => {
-      if (!cap.fullscreenSupported || !document.fullscreenElement || isTouch) return;
-      const wGap = window.outerWidth - window.innerWidth;
-      const hGap = window.outerHeight - window.innerHeight;
-      if (wGap > 160 || hGap > 160) {
-        emit('BL-08', 'S2', { detail: { wGap, hGap } });
+      if (
+        shouldEmitDevtoolsViolation({
+          isFullscreen: Boolean(document.fullscreenElement),
+          fullscreenSupported: cap.fullscreenSupported,
+          isTouchDevice: isTouch,
+          outerWidth: window.outerWidth,
+          innerWidth: window.innerWidth,
+          outerHeight: window.outerHeight,
+          innerHeight: window.innerHeight,
+        })
+      ) {
+        const wGap = window.outerWidth - window.innerWidth;
+        const hGap = window.outerHeight - window.innerHeight;
+        emitWithCooldown('BL-08', 'S2', 30_000, { detail: { wGap, hGap } });
       }
     }, 10_000);
 
@@ -424,13 +472,13 @@ export function useProctorEngine({
             multiFaceSinceRef.current = null;
             if (!noFaceSinceRef.current) noFaceSinceRef.current = now;
             const sec = Math.round((now - noFaceSinceRef.current) / 1000);
-            if (sec >= 20) emit('AI-01', 'S2', { durationSec: sec, confidence: 0.6 });
-            else if (sec >= 5) emit('AI-01', 'S1', { durationSec: sec, confidence: 0.6 });
+            if (sec >= 20) emitWithCooldown('AI-01', 'S2', 30_000, { durationSec: sec, confidence: 0.6 });
+            else if (sec >= 5) emitWithCooldown('AI-01', 'S1', 30_000, { durationSec: sec, confidence: 0.6 });
           } else if (faces >= 2) {
             noFaceSinceRef.current = null;
             if (!multiFaceSinceRef.current) multiFaceSinceRef.current = now;
             const sec = Math.round((now - multiFaceSinceRef.current) / 1000);
-            if (sec >= 3) emit('AI-02', 'S2', { durationSec: sec, confidence: 0.75 });
+            if (sec >= 3) emitWithCooldown('AI-02', 'S2', 30_000, { durationSec: sec, confidence: 0.75 });
           } else {
             noFaceSinceRef.current = null;
             multiFaceSinceRef.current = null;
@@ -464,6 +512,10 @@ export function useProctorEngine({
       window.clearInterval(devtoolsTimer);
       window.clearInterval(heartbeatTimer);
       if (aiTimer !== null) window.clearInterval(aiTimer);
+      if (videoEl) {
+        videoEl.pause();
+        videoEl.srcObject = null;
+      }
     };
   }, [enabled, assessmentType, attemptId, config, accommodation]);
 }
