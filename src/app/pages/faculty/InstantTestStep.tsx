@@ -1639,28 +1639,11 @@ export function InstantTestStep({
                         className="btn btn-primary field-sm"
                         onClick={() => {
                           setSelectedTestId(t.id);
-                          setDetailTab('monitor');
-                          setViewMode('detail');
-                        }}
-                      >
-                        Live monitor & logs
-                      </button>
-                      <button
-                        type="button"
-                        className="btn field-sm"
-                        onClick={() => {
-                          setSelectedTestId(t.id);
                           setDetailTab('preview');
                           setViewMode('detail');
                         }}
                       >
                         Preview
-                      </button>
-                      <button type="button" className="btn field-sm" onClick={() => setReportCtx({ test: t, kind: 'marks' })}>
-                        Marks report
-                      </button>
-                      <button type="button" className="btn field-sm" onClick={() => setReportCtx({ test: t, kind: 'attendance' })}>
-                        Attendance report
                       </button>
                       {t.status === 'scheduled' && (
                         <button type="button" className="btn field-sm" onClick={() => openEditScheduledTest(t)}>
