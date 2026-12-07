@@ -1607,9 +1607,8 @@ export function InstantTestStep({
                       border: '1px solid var(--border)',
                       borderRadius: 8,
                       display: 'flex',
-                      justifyContent: 'space-between',
-                      alignItems: 'center',
-                      flexWrap: 'wrap',
+                      flexDirection: 'column',
+                      alignItems: 'stretch',
                       gap: 10,
                     }}
                   >
