@@ -101,6 +101,9 @@ const MESSAGES: Record<string, string> = {
   'Unsupported provider: provider is not enabled': 'This sign-in provider is not enabled in Supabase Auth.',
   'Error sending magic link email': 'Could not send the sign-in email (SMTP/rate limit). Try Continue with Google or wait a moment.',
   'Error sending confirmation mail': 'Could not send the sign-in email (SMTP/rate limit). Try Continue with Google or wait a moment.',
+  'Invalid login credentials': 'Invalid email or password.',
+  'Email logins are disabled': 'Password sign-in is disabled in Auth settings. Use Email OTP or Google.',
+  'Email not confirmed': 'Email is not confirmed yet. Use Email OTP or Google.',
 };
 
 export function errorMessage(err: unknown): string {

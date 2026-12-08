@@ -515,7 +515,7 @@ export function LoginPage() {
 
           <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
             <label htmlFor="password" style={{ fontSize: 13, fontWeight: 600 }}>
-              Student password (your PRN)
+              Password (students: enter PRN)
             </label>
             <div style={{ display: 'flex', gap: 8 }}>
               <input
