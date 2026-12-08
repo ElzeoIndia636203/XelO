@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { Banner, Card, Chip, Empty, Modal } from '../../../components/ui';
 import { InstantTestAttendanceReport, type AttendanceReportRow } from '../../../components/InstantTestAttendanceReport';
 import { InstantTestPerformanceReport } from '../../../components/InstantTestPerformanceReport';
+import { downloadCsv } from '../../../lib/csv';
 import { errorMessage } from '../../../lib/errors';
 import { formatDateTimeIst, formatShortIst, formatTimeOnlyIst } from '../../../lib/format';
 import {
@@ -13,6 +14,97 @@ import { comparePrnLast4 } from '../../../lib/logic/roster';
 import { useSession } from '../../../lib/session';
 import { fn, rpc, supabase } from '../../../lib/supabase';
 import type { Batch, Course, CourseOutcome, Enrollment, Profile } from '../../../lib/types';
+
+type AttemptFilterKey = 'all' | 'live' | 'flagged' | 'lapsed' | 'submitted' | 'not_started';
+
+function matchesAttemptFilter(
+  a: InstantAttemptRow | undefined,
+  filter: AttemptFilterKey,
+  search: string,
+  prn: string,
+  name: string,
+): boolean {
+  const q = search.trim().toLowerCase();
+  if (q && !prn.toLowerCase().includes(q) && !name.toLowerCase().includes(q)) {
+    return false;
+  }
+  if (filter === 'all') return true;
+  if (!a) return filter === 'not_started';
+  if (filter === 'not_started') return false;
+  if (filter === 'flagged') {
+    return Boolean(a.cheating_marked || a.auto_submitted_breach || a.active_hold_rule || (a.warning_count ?? 0) > 0);
+  }
+  if (filter === 'lapsed') {
+    return Boolean(a.submitted_at && a.ended_reason === 'time_expired' && !a.auto_submitted_breach && !a.cheating_marked);
+  }
+  if (filter === 'submitted') {
+    return Boolean(a.submitted_at);
+  }
+  if (filter === 'live') {
+    return !a.submitted_at && !a.auto_submitted_breach && !a.active_hold_rule && !a.cheating_marked;
+  }
+  return true;
+}
+
+function AttemptFilterBar({
+  search,
+  onSearch,
+  filter,
+  onFilter,
+  includeNotStarted = false,
+}: {
+  search: string;
+  onSearch: (v: string) => void;
+  filter: AttemptFilterKey;
+  onFilter: (k: AttemptFilterKey) => void;
+  includeNotStarted?: boolean;
+}) {
+  const tabs: Array<{ key: AttemptFilterKey; label: string }> = [
+    { key: 'all', label: 'All' },
+    { key: 'live', label: 'Live' },
+    { key: 'flagged', label: 'Flagged / Hold' },
+    { key: 'lapsed', label: 'Time lapsed' },
+    { key: 'submitted', label: 'Submitted' },
+  ];
+  if (includeNotStarted) tabs.push({ key: 'not_started', label: 'Not started' });
+  return (
+    <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
+      <input
+        type="search"
+        value={search}
+        onChange={(e) => onSearch(e.target.value)}
+        placeholder="Search PRN or student name…"
+        aria-label="Search PRN or student name"
+        className="field field-sm"
+        style={{ minWidth: 210, maxWidth: 280 }}
+      />
+      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+        {tabs.map((t) => {
+          const active = filter === t.key;
+          return (
+            <button
+              key={t.key}
+              type="button"
+              onClick={() => onFilter(t.key)}
+              style={{
+                padding: '4px 10px',
+                borderRadius: 999,
+                border: active ? '1px solid var(--brand-light, #007AFF)' : '1px solid var(--border)',
+                background: active ? 'var(--brand-light, #007AFF)' : 'var(--surface-alt)',
+                color: active ? '#FFFFFF' : 'var(--ink)',
+                fontSize: 11.5,
+                fontWeight: 600,
+                cursor: 'pointer',
+              }}
+            >
+              {t.label}
+            </button>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
 
 function getAttemptQuestionTimings(a: InstantAttemptRow, questionCount: number) {
   const answerSubmittedMap: Record<string, string | undefined> = {};
@@ -291,6 +383,8 @@ export function InstantTestStep({
   const [inlineOverrides, setInlineOverrides] = useState<Record<string, string>>({});
   const [inlineReasons, setInlineReasons] = useState<Record<string, string>>({});
   const [reportCtx, setReportCtx] = useState<{ test: InstantTestRow; kind: 'marks' | 'attendance' } | null>(null);
+  const [studentSearch, setStudentSearch] = useState('');
+  const [attemptFilter, setAttemptFilter] = useState<AttemptFilterKey>('all');
   const [reopenSourceTest, setReopenSourceTest] = useState<InstantTestRow | null>(null);
   const [reopenScope, setReopenScope] = useState<'class' | 'batch' | 'students'>('batch');
   const [reopenBatchIds, setReopenBatchIds] = useState<string[]>([]);
@@ -1604,18 +1698,21 @@ export function InstantTestStep({
                     }}
                   >
                     <div>
-                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 10 }}>
-                        <div style={{ flex: 1, minWidth: 0 }}>
+                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 10, flexWrap: 'wrap' }}>
+                        <div style={{ flex: 1, minWidth: 200 }}>
                           <span className="mono" style={{ fontSize: 13, fontWeight: 700, padding: '2px 8px', background: '#DCEBE6', color: '#0E5E52', borderRadius: 4, marginRight: 8 }}>
                             {t.test_code}
                           </span>
                           <strong>{t.topic}</strong>
                         </div>
-                        <span style={{ flexShrink: 0 }}>
+                        <div style={{ display: 'inline-flex', gap: 6, alignItems: 'center', flexShrink: 0, flexWrap: 'wrap' }}>
+                          <Chip tone={t.status === 'active' ? 'good' : t.status === 'scheduled' ? 'warn' : 'neutral'}>
+                            {t.status}
+                          </Chip>
                           <Chip tone={t.is_scheduled_exam ? 'good' : 'neutral'}>
                             {t.is_scheduled_exam ? 'Scheduled · Attainment' : 'Additional · Non-attainment'}
                           </Chip>
-                        </span>
+                        </div>
                       </div>
                       <div style={{ fontSize: 12.5, color: 'var(--muted)', marginTop: 4 }}>
                         {t.question_count} Qs · {t.total_marks} marks · {tAtts.length} attempt(s)
@@ -1623,9 +1720,6 @@ export function InstantTestStep({
                       </div>
                     </div>
                     <div style={{ display: 'inline-flex', gap: 6, alignItems: 'center', flexWrap: 'wrap' }}>
-                      <Chip tone={t.status === 'active' ? 'good' : t.status === 'scheduled' ? 'warn' : 'neutral'}>
-                        {t.status}
-                      </Chip>
                       <button
                         type="button"
                         className="btn btn-primary field-sm"
@@ -1799,15 +1893,35 @@ export function InstantTestStep({
               </button>
             </div>
 
-            {detailTab === 'monitor' ? (
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-                <div style={{ fontSize: 12.5, color: 'var(--muted)' }}>
-                  2nd proctor flag locks &amp; auto-submits the attempt · Faculty can click <strong>Allow to continue</strong> to unlock without resetting progress · Marking cheating terminates immediately.
+            {detailTab === 'monitor' ? (() => {
+              const liveCount = dAtts.filter((a) => !a.submitted_at && !a.auto_submitted_breach && !a.active_hold_rule && !a.cheating_marked).length;
+              const subCount = dAtts.filter((a) => Boolean(a.submitted_at)).length;
+              const lapsedCount = dAtts.filter((a) => Boolean(a.submitted_at && a.ended_reason === 'time_expired')).length;
+              const flaggedCount = dAtts.filter((a) => Boolean(a.auto_submitted_breach || a.active_hold_rule || a.cheating_marked || (a.warning_count ?? 0) > 0)).length;
+              const filteredAtts = dAtts.filter((a) => matchesAttemptFilter(a, attemptFilter, studentSearch, a.prn, a.student_name));
+              return (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+                <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
+                  <div style={{ fontSize: 12.5, color: 'var(--muted)' }}>
+                    2nd proctor flag locks &amp; auto-submits the attempt · Click <strong>Allow to continue</strong> to unlock without resetting progress.
+                  </div>
+                  <div className="mono" style={{ fontSize: 11.5, display: 'flex', gap: 10, flexWrap: 'wrap' }}>
+                    <span style={{ color: '#16a34a', fontWeight: 600 }}>Live: {liveCount}</span>
+                    <span>Submitted: {subCount}</span>
+                    <span style={{ color: '#d97706' }}>Time lapsed: {lapsedCount}</span>
+                    <span style={{ color: flaggedCount > 0 ? '#dc2626' : 'var(--muted)', fontWeight: 600 }}>Flagged: {flaggedCount}</span>
+                  </div>
                 </div>
-                {dAtts.length === 0 ? (
-                  <Empty title="No active attempts yet" body="Students will appear here as soon as they start the test." />
+                <AttemptFilterBar
+                  search={studentSearch}
+                  onSearch={setStudentSearch}
+                  filter={attemptFilter}
+                  onFilter={setAttemptFilter}
+                />
+                {filteredAtts.length === 0 ? (
+                  <Empty title="No matching attempts" body="Adjust your search or status filter, or wait for students to start." />
                 ) : (
-                  <div style={{ overflowX: 'auto' }}>
+                  <div className="sticky-table-wrap">
                   <table className="compact-table">
                     <thead>
                       <tr>
@@ -1819,7 +1933,7 @@ export function InstantTestStep({
                       </tr>
                     </thead>
                     <tbody>
-                      {dAtts.map((a) => {
+                      {filteredAtts.map((a) => {
                         const isLockedByFlags = Boolean(a.auto_submitted_breach || a.active_hold_rule);
                         const statusInfo = formatAttemptStatus(a);
                         const lastActiveIso = a.last_heartbeat_at ?? a.submitted_at ?? a.started_at;
@@ -1969,7 +2083,8 @@ export function InstantTestStep({
                   )}
                 </div>
               </div>
-            ) : null}
+              );
+            })() : null}
 
             {detailTab === 'preview' ? (
               <div style={{ display: 'flex', flexDirection: 'column', gap: 10, fontSize: 13 }}>
@@ -2037,23 +2152,36 @@ export function InstantTestStep({
               </div>
             ) : null}
 
-            {detailTab === 'marks' ? (
-              dAtts.length === 0 ? (
+            {detailTab === 'marks' ? (() => {
+              const filteredMarksAtts = dAtts.filter((a) =>
+                matchesAttemptFilter(a, attemptFilter, studentSearch, a.prn, a.student_name),
+              );
+              return dAtts.length === 0 ? (
                 <Empty title="No student attempts yet" body="Attempts will appear here once students start the assessment." />
               ) : (
-                <div style={{ overflowX: 'auto' }}>
-                  <table className="compact-table">
-                    <thead>
-                      <tr>
-                        <th>PRN &amp; Student</th>
-                        <th>Code written &amp; test cases</th>
-                        <th>Marks breakdown</th>
-                        <th>Status</th>
-                        <th style={{ textAlign: 'right', minWidth: 220 }}>Override &amp; Approve</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {dAtts.map((a) => {
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+                  <AttemptFilterBar
+                    search={studentSearch}
+                    onSearch={setStudentSearch}
+                    filter={attemptFilter}
+                    onFilter={setAttemptFilter}
+                  />
+                  {filteredMarksAtts.length === 0 ? (
+                    <Empty title="No matching students" body="Try clearing your search or status filter." />
+                  ) : (
+                    <div className="sticky-table-wrap">
+                      <table className="compact-table">
+                        <thead>
+                          <tr>
+                            <th>PRN &amp; Student</th>
+                            <th>Code written &amp; test cases</th>
+                            <th>Marks breakdown</th>
+                            <th>Status</th>
+                            <th style={{ textAlign: 'right', minWidth: 220 }}>Override &amp; Approve</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {filteredMarksAtts.map((a) => {
                         const ansList = Object.entries(a.answers ?? {});
                         const ovVal = inlineOverrides[a.id] ?? (a.coding_override_score !== null ? String(a.coding_override_score) : '');
                         const reasonVal = inlineReasons[a.id] ?? (a.override_reason ?? '');
@@ -2182,8 +2310,10 @@ export function InstantTestStep({
                     </tbody>
                   </table>
                 </div>
-              )
-            ) : null}
+                  )}
+                </div>
+              );
+            })() : null}
           </Card>
         );
       })() : null}
@@ -3106,12 +3236,30 @@ export function InstantTestStep({
           const attByStudent = new Map(
             (attemptsByTest[attendanceTest.id] ?? []).map((att) => [att.student_id, att]),
           );
+          const filteredParts = parts.filter((p) => {
+            const sp = studentMap.get(p.student_id);
+            const att = attByStudent.get(p.student_id);
+            return matchesAttemptFilter(
+              att,
+              attemptFilter,
+              studentSearch,
+              att?.prn || sp?.roll_no || '',
+              att?.student_name || sp?.full_name || p.student_id,
+            );
+          });
           return (
             <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
               <div style={{ fontSize: 13, color: 'var(--muted)' }}>
                 Mark present students and click <strong>Confirm attendance & activate</strong>. Questions unlock only for present students once activated.
               </div>
-              <div style={{ maxHeight: '56vh', overflow: 'auto' }}>
+              <AttemptFilterBar
+                search={studentSearch}
+                onSearch={setStudentSearch}
+                filter={attemptFilter}
+                onFilter={setAttemptFilter}
+                includeNotStarted
+              />
+              <div className="sticky-table-wrap">
                 <table className="compact-table">
                   <thead>
                     <tr>
@@ -3123,7 +3271,7 @@ export function InstantTestStep({
                     </tr>
                   </thead>
                   <tbody>
-                    {parts.map((p) => {
+                    {filteredParts.map((p) => {
                       const sp = studentMap.get(p.student_id);
                       const checked = presentIds.includes(p.student_id);
                       const att = attByStudent.get(p.student_id);
@@ -3634,9 +3782,68 @@ export function InstantTestStep({
                   generatedAt={generatedAt}
                 />
               )}
-              <div className="no-print" style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, paddingTop: 4 }}>
+              <div className="no-print" style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, paddingTop: 4, flexWrap: 'wrap' }}>
                 <button type="button" className="btn" onClick={() => setReportCtx(null)}>
                   Close
+                </button>
+                <button
+                  type="button"
+                  className="btn"
+                  onClick={() => {
+                    const safeCode = rTest.test_code.replace(/[^A-Za-z0-9_-]+/g, '_');
+                    if (reportCtx.kind === 'attendance') {
+                      downloadCsv(
+                        `${course.code}_${safeCode}_attendance.csv`,
+                        [
+                          '#',
+                          'PRN',
+                          'Student Name',
+                          'Batch',
+                          'Attendance',
+                          'Attempt Status',
+                          'First Active (IST)',
+                          'Last Active (IST)',
+                          'Time Per Question',
+                          'Submitted (IST)',
+                        ],
+                        attendanceRows.map((r, i) => [
+                          i + 1,
+                          r.prn,
+                          r.student_name,
+                          r.batch_name,
+                          r.attendance_status,
+                          r.attempt_status_label ?? 'Not started',
+                          r.first_active_at ? formatDateTimeIst(r.first_active_at) : '',
+                          r.last_active_at ? formatDateTimeIst(r.last_active_at) : '',
+                          (r.question_timings ?? [])
+                            .map((qt) =>
+                              `Q${qt.idx + 1}: ${
+                                qt.durationSec !== null ? formatDurationSec(qt.durationSec) : '—'
+                              }${qt.startedAt ? ` (${formatTimeOnlyIst(qt.startedAt)}${qt.endedAt ? ` -> ${formatTimeOnlyIst(qt.endedAt)}` : ''})` : ''}`,
+                            )
+                            .join(' | '),
+                          r.submitted_at ? formatDateTimeIst(r.submitted_at) : '',
+                        ]),
+                      );
+                    } else {
+                      downloadCsv(
+                        `${course.code}_${safeCode}_marks.csv`,
+                        ['#', 'PRN', 'Student Name', 'Status', 'Coding Score', 'Pre-test', 'Viva', 'Total Marks'],
+                        rows.map((a, i) => [
+                          i + 1,
+                          a.prn,
+                          a.student_name,
+                          formatAttemptStatus(a).label,
+                          a.coding_override_score ?? a.coding_score ?? 0,
+                          a.pretest_score ?? 0,
+                          a.viva_score ?? 0,
+                          a.total_score ?? 0,
+                        ]),
+                      );
+                    }
+                  }}
+                >
+                  Export CSV
                 </button>
                 <button type="button" className="btn btn-primary" onClick={() => window.print()}>
                   Print {reportCtx.kind === 'attendance' ? 'attendance' : 'marks'} report

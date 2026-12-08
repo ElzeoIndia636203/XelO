@@ -45,6 +45,7 @@ export function LoginPage() {
   const [otpCode, setOtpCode] = useState('');
   const [turnstileToken, setTurnstileToken] = useState('');
   const [whatsappAvailable, setWhatsappAvailable] = useState(true);
+  const [showMoreOtp, setShowMoreOtp] = useState(false);
   const [waCooldownSec, setWaCooldownSec] = useState<number>(() => readRemainingCooldown(WA_OTP_COOLDOWN_UNTIL_KEY));
   const [emailCooldownSec, setEmailCooldownSec] = useState<number>(() =>
     readRemainingCooldown(EMAIL_OTP_COOLDOWN_UNTIL_KEY),
@@ -580,6 +581,21 @@ export function LoginPage() {
 
           <TurnstileWidget onToken={setTurnstileToken} />
 
+          <div
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              gap: 10,
+              fontSize: 11.5,
+              color: 'var(--muted)',
+              margin: '2px 0',
+            }}
+          >
+            <span style={{ flex: 1, height: 1, background: 'var(--border)' }} />
+            <span>or continue with SSO / Email OTP</span>
+            <span style={{ flex: 1, height: 1, background: 'var(--border)' }} />
+          </div>
+
           <button
             type="button"
             className="btn btn-primary"
@@ -618,47 +634,73 @@ export function LoginPage() {
                 : 'Email me a sign-in link / OTP'}
           </button>
 
-          <div style={{ display: 'flex', gap: 8 }}>
+          <div>
             <button
               type="button"
-              className="btn btn-ghost"
-              disabled={busy !== null}
-              onClick={() => void handleInAppLoginOtp('app')}
+              onClick={() => setShowMoreOtp((v) => !v)}
+              aria-expanded={showMoreOtp || Boolean(inAppOtpCtx)}
               style={{
-                flex: 1,
-                height: 38,
-                fontSize: 12.5,
-                border: '1px solid var(--border)',
-                background: 'var(--surface-alt)',
+                background: 'none',
+                border: 0,
+                padding: '2px 0',
+                color: 'var(--muted)',
+                fontSize: 12,
+                fontWeight: 600,
+                cursor: 'pointer',
+                textDecoration: 'underline',
               }}
             >
-              {busy === 'app_otp' ? 'Sending…' : 'XeIO App OTP'}
-            </button>
-            <button
-              type="button"
-              className="btn btn-ghost"
-              disabled={busy !== null || waCooldownSec > 0}
-              onClick={() => void handleInAppLoginOtp('whatsapp')}
-              style={{
-                flex: 1,
-                height: 38,
-                fontSize: 12.5,
-                border: '1px solid var(--border)',
-                background: 'var(--surface-alt)',
-              }}
-            >
-              {busy === 'whatsapp_otp'
-                ? 'Sending…'
-                : waCooldownSec > 0
-                  ? `WhatsApp OTP (${waCooldownSec}s)`
-                  : 'WhatsApp OTP'}
+              {showMoreOtp || inAppOtpCtx
+                ? 'Hide XeIO App / WhatsApp OTP options'
+                : 'More OTP options (XeIO App / WhatsApp)'}
             </button>
           </div>
-          <div style={{ fontSize: 12, color: 'var(--muted)' }}>
-            {whatsappAvailable
-              ? 'XeIO App OTP works only if you are already signed in on another device.'
-              : 'WhatsApp OTP may be temporarily unavailable — if it fails, use Email OTP above (or XeIO App OTP if already signed in on another device).'}
-          </div>
+
+          {showMoreOtp || inAppOtpCtx ? (
+            <>
+              <div style={{ display: 'flex', gap: 8 }}>
+                <button
+                  type="button"
+                  className="btn btn-ghost"
+                  disabled={busy !== null}
+                  onClick={() => void handleInAppLoginOtp('app')}
+                  style={{
+                    flex: 1,
+                    height: 38,
+                    fontSize: 12.5,
+                    border: '1px solid var(--border)',
+                    background: 'var(--surface-alt)',
+                  }}
+                >
+                  {busy === 'app_otp' ? 'Sending…' : 'XeIO App OTP'}
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-ghost"
+                  disabled={busy !== null || waCooldownSec > 0}
+                  onClick={() => void handleInAppLoginOtp('whatsapp')}
+                  style={{
+                    flex: 1,
+                    height: 38,
+                    fontSize: 12.5,
+                    border: '1px solid var(--border)',
+                    background: 'var(--surface-alt)',
+                  }}
+                >
+                  {busy === 'whatsapp_otp'
+                    ? 'Sending…'
+                    : waCooldownSec > 0
+                      ? `WhatsApp OTP (${waCooldownSec}s)`
+                      : 'WhatsApp OTP'}
+                </button>
+              </div>
+              <div style={{ fontSize: 12, color: 'var(--muted)' }}>
+                {whatsappAvailable
+                  ? 'XeIO App OTP works only if you are already signed in on another device.'
+                  : 'WhatsApp OTP may be temporarily unavailable — if it fails, use Email OTP above (or XeIO App OTP if already signed in on another device).'}
+              </div>
+            </>
+          ) : null}
         </form>
 
         {statusMsg ? (
