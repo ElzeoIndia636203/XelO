@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { fn, supabase } from '../../../lib/supabase';
+import { downloadCsv } from '../../../lib/csv';
 import { Modal, TimePicker } from '../../../components/ui';
 import { computeReport, loadCourseData, type ComputedCourseReport } from '../../../lib/api/report';
 import { comparePrnLast4 } from '../../../lib/logic/roster';
@@ -440,6 +441,7 @@ export default function HodConsole() {
   };
   const [courses, setCourses] = useState<Course[]>([]);
   const [approvals, setApprovals] = useState<ApprovalItem[]>([]);
+  const [approvalKindFilter, setApprovalKindFilter] = useState<string>('all');
   const [atRisk, setAtRisk] = useState<AtRiskStudent[]>([]);
   const [atRiskCourseFilter, setAtRiskCourseFilter] = useState('');
   const [atRiskReasonFilter, setAtRiskReasonFilter] = useState('');
@@ -1569,11 +1571,61 @@ export default function HodConsole() {
       )}
 
       {/* ── Approvals ── */}
-      {tab === 'approvals' && (
+      {tab === 'approvals' && (() => {
+        const approvalKinds = ['all', ...Array.from(new Set(approvals.map((a) => a.kind)))];
+        const visibleApprovals =
+          approvalKindFilter === 'all'
+            ? approvals
+            : approvals.filter((a) => a.kind === approvalKindFilter);
+        return (
         <div style={{ padding: 24 }}>
-          <h1 style={{ fontSize: '1.35rem', fontWeight: 700, marginBottom: 16 }}>Approvals</h1>
-          {approvals.length === 0 && <div style={{ color: 'var(--muted)' }}>Nothing waiting. All clear.</div>}
+          <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 10, marginBottom: 14 }}>
+            <h1 style={{ fontSize: '1.35rem', fontWeight: 700, margin: 0 }}>Approvals</h1>
+            <button
+              type="button"
+              className="btn-outline"
+              disabled={visibleApprovals.length === 0}
+              onClick={() =>
+                downloadCsv(
+                  'hod_pending_approvals.csv',
+                  ['Type', 'Course Code', 'Course Title', 'Detail', 'Age (hours)'],
+                  visibleApprovals.map((a) => [a.kind, a.course_code, a.course_title, a.what, Math.round(a.age_hours)]),
+                )
+              }
+              style={{ fontSize: '0.8rem', padding: '5px 12px' }}
+            >
+              Export CSV
+            </button>
+          </div>
           {approvals.length > 0 && (
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginBottom: 14 }}>
+              {approvalKinds.map((k) => {
+                const active = approvalKindFilter === k;
+                const count = k === 'all' ? approvals.length : approvals.filter((a) => a.kind === k).length;
+                return (
+                  <button
+                    key={k}
+                    type="button"
+                    onClick={() => setApprovalKindFilter(k)}
+                    style={{
+                      padding: '4px 10px',
+                      borderRadius: 999,
+                      border: active ? '1px solid var(--brand-light, #007AFF)' : '1px solid var(--border)',
+                      background: active ? 'var(--brand-light, #007AFF)' : 'var(--surface-alt)',
+                      color: active ? '#FFFFFF' : 'var(--ink)',
+                      fontSize: '0.78rem',
+                      fontWeight: 600,
+                      cursor: 'pointer',
+                    }}
+                  >
+                    {k === 'all' ? `All (${count})` : `${k} (${count})`}
+                  </button>
+                );
+              })}
+            </div>
+          )}
+          {visibleApprovals.length === 0 && <div style={{ color: 'var(--muted)' }}>Nothing waiting. All clear.</div>}
+          {visibleApprovals.length > 0 && (
             <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '0.88rem' }}>
               <thead>
                 <tr style={{ borderBottom: '1px solid var(--border)' }}>
@@ -1583,7 +1635,7 @@ export default function HodConsole() {
                 </tr>
               </thead>
               <tbody>
-                {approvals.map(a => {
+                {visibleApprovals.map(a => {
                   const isFinal = a.kind === 'Final marks';
                   return (
                     <React.Fragment key={a.id}>
@@ -1780,7 +1832,8 @@ export default function HodConsole() {
             </table>
           )}
         </div>
-      )}
+        );
+      })()}
 
       {/* ── Courses ── */}
       {tab === 'courses' && (

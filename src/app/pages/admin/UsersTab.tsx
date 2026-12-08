@@ -67,6 +67,9 @@ export function UsersTab({
   const [editHodDeptId, setEditHodDeptId] = useState('');
   const [editDeanSchoolId, setEditDeanSchoolId] = useState('');
   const [busy, setBusy] = useState(false);
+  const [userSearch, setUserSearch] = useState('');
+  const [roleFilter, setRoleFilter] = useState<'all' | UserRole>('all');
+  const [statusFilter, setStatusFilter] = useState<'all' | 'active' | 'disabled'>('all');
 
   const activeInstId = instId || institutions[0]?.id || '';
   const selectedInst = institutions.find((i) => i.id === activeInstId) ?? null;
@@ -391,22 +394,74 @@ export function UsersTab({
           title="No staff users or pending invites"
           body="Create a staff login above to onboard VC, CoE, Dean, HOD, or Faculty users."
         />
-      ) : (
-        <Card flush>
-          <div style={{ overflowX: 'auto' }}>
-            <table style={{ minWidth: 820 }}>
-              <thead>
-                <tr>
-                  <th>Name</th>
-                  <th>Email</th>
-                  <th>Role</th>
-                  <th>Scope</th>
-                  <th>Status</th>
-                  <th style={{ textAlign: 'right' }}>Action</th>
-                </tr>
-              </thead>
-              <tbody>
-                {staffProfiles.map((u) => (
+      ) : (() => {
+        const q = userSearch.trim().toLowerCase();
+        const filteredProfiles = staffProfiles.filter((u) => {
+          if (q && !u.full_name.toLowerCase().includes(q) && !u.email.toLowerCase().includes(q)) return false;
+          const roles = u.roles && u.roles.length > 0 ? u.roles : [u.role];
+          if (roleFilter !== 'all' && !roles.includes(roleFilter)) return false;
+          if (statusFilter === 'active' && !u.active) return false;
+          if (statusFilter === 'disabled' && u.active) return false;
+          return true;
+        });
+        const filteredInvites = pendingInvites.filter((inv) => {
+          if (q && !inv.full_name.toLowerCase().includes(q) && !inv.email.toLowerCase().includes(q)) return false;
+          if (roleFilter !== 'all' && inv.role !== roleFilter) return false;
+          if (statusFilter === 'disabled') return false;
+          return true;
+        });
+        return (
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center' }}>
+            <input
+              type="search"
+              className="field field-sm"
+              placeholder="Search name or email…"
+              aria-label="Search users by name or email"
+              value={userSearch}
+              onChange={(e) => setUserSearch(e.target.value)}
+              style={{ minWidth: 220, flex: '1 1 220px', maxWidth: 300 }}
+            />
+            <select
+              className="field field-sm"
+              aria-label="Filter users by role"
+              value={roleFilter}
+              onChange={(e) => setRoleFilter(e.target.value as 'all' | UserRole)}
+            >
+              <option value="all">All roles</option>
+              {STAFF_ROLES.map((r) => (
+                <option key={r.value} value={r.value}>
+                  {r.label}
+                </option>
+              ))}
+              <option value="super_admin">Super admin</option>
+            </select>
+            <select
+              className="field field-sm"
+              aria-label="Filter users by status"
+              value={statusFilter}
+              onChange={(e) => setStatusFilter(e.target.value as 'all' | 'active' | 'disabled')}
+            >
+              <option value="all">All statuses</option>
+              <option value="active">Active only</option>
+              <option value="disabled">Disabled only</option>
+            </select>
+          </div>
+          <Card flush>
+            <div style={{ overflowX: 'auto' }}>
+              <table style={{ minWidth: 820 }}>
+                <thead>
+                  <tr>
+                    <th>Name</th>
+                    <th>Email</th>
+                    <th>Role</th>
+                    <th>Scope</th>
+                    <th>Status</th>
+                    <th style={{ textAlign: 'right' }}>Action</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {filteredProfiles.map((u) => (
                   <tr key={u.id}>
                     <td style={{ fontWeight: 500 }}>{u.full_name}</td>
                     <td className="mono" style={{ fontSize: 12 }}>
@@ -459,7 +514,7 @@ export function UsersTab({
                     </td>
                   </tr>
                 ))}
-                {pendingInvites.map((inv) => (
+                  {filteredInvites.map((inv) => (
                   <tr key={inv.id}>
                     <td style={{ fontWeight: 500 }}>{inv.full_name}</td>
                     <td className="mono" style={{ fontSize: 12 }}>
@@ -488,11 +543,13 @@ export function UsersTab({
                     </td>
                   </tr>
                 ))}
-              </tbody>
-            </table>
-          </div>
-        </Card>
-      )}
+                </tbody>
+              </table>
+            </div>
+          </Card>
+        </div>
+        );
+      })()}
 
       <div style={{ fontSize: 12, color: 'var(--muted)' }}>
         Students are not created here: faculty onboard them with invitation emails carrying the class code. Currently{' '}

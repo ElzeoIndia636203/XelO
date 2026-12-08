@@ -43,6 +43,7 @@ export function CreditsTab({
   const [busy, setBusy] = useState(false);
   const [history, setHistory] = useState<AiUsageHistoryRow[]>([]);
   const [filterUserId, setFilterUserId] = useState<string>('');
+  const [creditSearch, setCreditSearch] = useState('');
 
   useEffect(() => {
     let cancelled = false;
@@ -114,8 +115,36 @@ export function CreditsTab({
           title="No active faculty accounts"
           body="Faculty and HOD AI credit usage will appear here once accounts sign in."
         />
-      ) : (
-        <Card flush>
+      ) : (() => {
+        const q = creditSearch.trim().toLowerCase();
+        const lowCreditCount = enriched.filter(
+          (cr) => cr.total_cap > 0 && Math.max(0, cr.total_cap - cr.total_used) < cr.total_cap * 0.15,
+        ).length;
+        const filteredCredits = q
+          ? enriched.filter(
+              (cr) =>
+                cr.full_name.toLowerCase().includes(q) ||
+                cr.email.toLowerCase().includes(q) ||
+                (cr.institution_name ?? '').toLowerCase().includes(q),
+            )
+          : enriched;
+        return (
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center', justifyContent: 'space-between' }}>
+            <input
+              type="search"
+              className="field field-sm"
+              placeholder="Search faculty, email, or university…"
+              aria-label="Search faculty AI credits"
+              value={creditSearch}
+              onChange={(e) => setCreditSearch(e.target.value)}
+              style={{ minWidth: 230, maxWidth: 320 }}
+            />
+            {lowCreditCount > 0 ? (
+              <Chip tone="warn">{lowCreditCount} faculty below 15% credits remaining</Chip>
+            ) : null}
+          </div>
+          <Card flush>
           <div style={{ overflowX: 'auto' }}>
             <table style={{ minWidth: 900 }}>
               <thead>
@@ -130,7 +159,7 @@ export function CreditsTab({
                 </tr>
               </thead>
               <tbody>
-                {enriched.map((cr) => {
+                {filteredCredits.map((cr) => {
                   const left = Math.max(0, cr.total_cap - cr.total_used);
                   const pct = usagePct(cr.total_used, cr.total_cap);
                   const barColor =
@@ -209,8 +238,10 @@ export function CreditsTab({
               </tbody>
             </table>
           </div>
-        </Card>
-      )}
+          </Card>
+        </div>
+        );
+      })()}
 
       <Card
         title={

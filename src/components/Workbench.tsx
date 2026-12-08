@@ -157,6 +157,7 @@ export function Workbench({
   const [runOutputs, setRunOutputs] = useState<Map<string, RunResponse>>(() => new Map());
   const [busyMode, setBusyMode] = useState<'run' | 'submit' | null>(null);
   const [saveLabel, setSaveLabel] = useState<string>(isPreview ? 'read-only preview' : 'saved');
+  const [isOnline, setIsOnline] = useState<boolean>(() => (typeof navigator !== 'undefined' ? navigator.onLine : true));
   const [actionErr, setActionErr] = useState<string | null>(null);
   const [mobileTab, setMobileTab] = useState<'problem' | 'code' | 'output'>('code');
   const [editorView, setEditorView] = useState<EditorView | null>(null);
@@ -259,6 +260,17 @@ export function Workbench({
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [qi]);
+
+  useEffect(() => {
+    const onOnline = () => setIsOnline(true);
+    const onOffline = () => setIsOnline(false);
+    window.addEventListener('online', onOnline);
+    window.addEventListener('offline', onOffline);
+    return () => {
+      window.removeEventListener('online', onOnline);
+      window.removeEventListener('offline', onOffline);
+    };
+  }, []);
 
   useEffect(() => {
     if (isPreview || !onSaveDraft) return;
@@ -754,6 +766,23 @@ export function Workbench({
             }}
           >
             {timerLabel}
+          </span>
+        ) : null}
+
+        {!isOnline ? (
+          <span
+            className="mono"
+            role="status"
+            style={{
+              fontSize: 11,
+              fontWeight: 700,
+              padding: '2px 8px',
+              borderRadius: 4,
+              background: '#5B1A18',
+              color: '#FCA5A5',
+            }}
+          >
+            Offline · saving locally
           </span>
         ) : null}
 

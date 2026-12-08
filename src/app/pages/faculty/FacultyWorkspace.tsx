@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { Banner, ErrorNote, Loading } from '../../../components/ui';
 import { Workbench } from '../../../components/Workbench';
@@ -66,6 +66,12 @@ export function FacultyWorkspace() {
   const initialInspectRoll = searchParams.get('roll');
 
   const [notice, setNotice] = useState<{ text: string; ok: boolean } | null>(null);
+
+  useEffect(() => {
+    if (!notice || !notice.ok) return;
+    const t = window.setTimeout(() => setNotice(null), 4000);
+    return () => window.clearTimeout(t);
+  }, [notice]);
 
   const { data, loading, error, reload } = useLoad(async () => {
     if (!courseId) throw new Error('not_found');
@@ -292,7 +298,58 @@ export function FacultyWorkspace() {
       isHod={profile?.role === 'hod'}
       onSignOut={() => void signOut()}
     >
-      {notice ? <Banner tone={notice.ok ? 'ok' : 'err'}>{notice.text}</Banner> : null}
+      {notice && !notice.ok ? (
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10 }}>
+          <div style={{ flex: 1 }}>
+            <Banner tone="err">{notice.text}</Banner>
+          </div>
+          <button type="button" className="btn field-sm" onClick={() => setNotice(null)}>
+            Dismiss
+          </button>
+        </div>
+      ) : null}
+
+      {notice && notice.ok ? (
+        <div
+          role="status"
+          style={{
+            position: 'fixed',
+            top: 18,
+            right: 20,
+            zIndex: 1200,
+            maxWidth: 420,
+            padding: '10px 14px',
+            borderRadius: 8,
+            border: '1px solid #86efac',
+            background: '#f0fdf4',
+            color: '#166534',
+            boxShadow: '0 8px 24px rgba(0,0,0,0.18)',
+            display: 'flex',
+            alignItems: 'center',
+            gap: 10,
+            fontSize: 13,
+            fontWeight: 600,
+          }}
+        >
+          <span style={{ flex: 1 }}>{notice.text}</span>
+          <button
+            type="button"
+            aria-label="Dismiss notification"
+            onClick={() => setNotice(null)}
+            style={{
+              background: 'none',
+              border: 0,
+              color: '#166534',
+              cursor: 'pointer',
+              fontSize: 16,
+              lineHeight: 1,
+              padding: 0,
+            }}
+          >
+            ×
+          </button>
+        </div>
+      ) : null}
 
       {activeStep === 'setup' ? (
         <CourseSetupStep

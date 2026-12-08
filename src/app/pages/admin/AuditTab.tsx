@@ -20,6 +20,8 @@ export function AuditTab({
   const [liveRows, setLiveRows] = useState<readonly AuditFeedRow[]>(rows);
   const [syncing, setSyncing] = useState(false);
   const [realtimeLive, setRealtimeLive] = useState(false);
+  const [auditSearch, setAuditSearch] = useState('');
+  const [actionFilter, setActionFilter] = useState('');
   const seqRef = useRef(0);
 
   const fetchScopedAudit = useCallback(
@@ -95,6 +97,19 @@ export function AuditTab({
   }, [fetchScopedAudit, selectedInstitutionId]);
 
   const selectedInstitution = institutions.find((i) => i.id === selectedInstitutionId);
+  const uniqueActions = Array.from(new Set(liveRows.map((r) => r.action))).sort();
+  const auditQ = auditSearch.trim().toLowerCase();
+  const filteredRows = liveRows.filter((r) => {
+    if (actionFilter && r.action !== actionFilter) return false;
+    if (!auditQ) return true;
+    return (
+      r.action.toLowerCase().includes(auditQ) ||
+      r.object_type.toLowerCase().includes(auditQ) ||
+      r.actor_name.toLowerCase().includes(auditQ) ||
+      (r.institution_name ?? '').toLowerCase().includes(auditQ) ||
+      JSON.stringify(r.detail).toLowerCase().includes(auditQ)
+    );
+  });
 
   function exportCsv() {
     const header = [
@@ -162,12 +177,37 @@ export function AuditTab({
           </Chip>
         </div>
 
-        <button type="button" className="btn" onClick={exportCsv} disabled={liveRows.length === 0}>
+        <button type="button" className="btn" onClick={exportCsv} disabled={filteredRows.length === 0}>
           Export CSV
         </button>
       </div>
 
-      {liveRows.length === 0 ? (
+      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center' }}>
+        <input
+          type="search"
+          className="field field-sm"
+          placeholder="Search actor, action, object, or detail…"
+          aria-label="Search audit events"
+          value={auditSearch}
+          onChange={(e) => setAuditSearch(e.target.value)}
+          style={{ minWidth: 230, flex: '1 1 230px', maxWidth: 320 }}
+        />
+        <select
+          className="field field-sm"
+          aria-label="Filter audit events by action"
+          value={actionFilter}
+          onChange={(e) => setActionFilter(e.target.value)}
+        >
+          <option value="">All actions</option>
+          {uniqueActions.map((act) => (
+            <option key={act} value={act}>
+              {act}
+            </option>
+          ))}
+        </select>
+      </div>
+
+      {filteredRows.length === 0 ? (
         <Empty
           title={
             selectedInstitution
@@ -191,7 +231,7 @@ export function AuditTab({
                 </tr>
               </thead>
               <tbody>
-                {liveRows.map((a) => (
+                {filteredRows.map((a) => (
                   <tr key={a.id}>
                     <td className="mono" style={{ fontSize: 12, color: 'var(--muted)', whiteSpace: 'nowrap' }}>
                       {formatDateTimeIst(a.at)}
