@@ -877,17 +877,21 @@ th {
     text-align: center;
   }
 
+  .printable-table-wrap {
+    overflow: visible !important;
+  }
+
   .printable-report-root table:not(.print-page-table),
   .lab-file-page table {
     width: 100%;
-    font-size: 10.5px !important;
+    font-size: 9.5px !important;
   }
 
   .printable-report-root th,
   .printable-report-root td,
   .lab-file-page th,
   .lab-file-page td {
-    padding: 5px 6px !important;
+    padding: 4px 5px !important;
   }
 
   .printable-report-root tr,

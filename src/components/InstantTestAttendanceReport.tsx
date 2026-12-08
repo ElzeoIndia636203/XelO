@@ -135,28 +135,28 @@ export function InstantTestAttendanceReport({
             No participants recorded for this assessment.
           </div>
         ) : (
-          <div style={{ width: '100%', overflowX: 'auto' }}>
-            <table className="compact-table" style={{ width: '100%', borderCollapse: 'collapse', fontSize: 11 }}>
+          <div className="printable-table-wrap" style={{ width: '100%', overflowX: 'auto' }}>
+            <table className="compact-table" style={{ width: '100%', borderCollapse: 'collapse', fontSize: 10.5 }}>
               <thead>
                 <tr>
-                  <th style={{ width: 28 }}>#</th>
+                  <th style={{ width: 22 }}>#</th>
                   <th>Student</th>
                   <th>Attendance</th>
-                  <th>Attempt Status</th>
-                  <th>First / Last active (IST)</th>
-                  <th>Time per question</th>
+                  <th>Status</th>
+                  <th>First / Last active</th>
+                  <th>Time per Q</th>
                   <th>Submitted (IST)</th>
                 </tr>
               </thead>
               <tbody>
                 {rows.map((r, idx) => (
                   <tr key={r.student_id} style={{ verticalAlign: 'top' }}>
-                    <td className="mono" style={{ fontSize: 10.5 }}>{idx + 1}</td>
+                    <td className="mono" style={{ fontSize: 10 }}>{idx + 1}</td>
                     <td>
-                      <div className="mono" style={{ fontSize: 10.5, color: '#475569' }}>
+                      <div className="mono" style={{ fontSize: 10, color: '#475569' }}>
                         {r.prn}{r.batch_name ? ` · ${r.batch_name}` : ''}
                       </div>
-                      <div style={{ fontWeight: 600, fontSize: 11 }}>{r.student_name}</div>
+                      <div style={{ fontWeight: 600, fontSize: 10.5 }}>{r.student_name}</div>
                     </td>
                     <td>
                       <span
@@ -184,7 +184,7 @@ export function InstantTestAttendanceReport({
                         <span style={printBadgeStyle('neutral')}>Not started</span>
                       )}
                     </td>
-                    <td className="mono" style={{ fontSize: 10.5, whiteSpace: 'nowrap' }}>
+                    <td className="mono" style={{ fontSize: 10, whiteSpace: 'nowrap' }}>
                       {r.first_active_at || r.started_at ? (
                         <>
                           <div>1st: {formatShortIst(r.first_active_at ?? r.started_at)}</div>
@@ -196,29 +196,31 @@ export function InstantTestAttendanceReport({
                         '—'
                       )}
                     </td>
-                    <td className="mono" style={{ fontSize: 10.5, whiteSpace: 'nowrap' }}>
+                    <td className="mono" style={{ fontSize: 10 }}>
                       {!r.question_timings || r.question_timings.length === 0 ? (
                         <span style={{ color: '#64748b' }}>—</span>
                       ) : (
                         r.question_timings.map((qt) => (
                           <div key={qt.idx} style={{ marginBottom: 2 }}>
-                            <strong>Q{qt.idx + 1}:</strong>{' '}
-                            {qt.durationSec !== null
-                              ? formatDurationSec(qt.durationSec)
-                              : qt.startedAt && !r.submitted_at
-                                ? 'In progress'
-                                : '—'}
+                            <div>
+                              <strong>Q{qt.idx + 1}:</strong>{' '}
+                              {qt.durationSec !== null
+                                ? formatDurationSec(qt.durationSec)
+                                : qt.startedAt && !r.submitted_at
+                                  ? 'In progress'
+                                  : '—'}
+                            </div>
                             {qt.startedAt ? (
-                              <span style={{ color: '#475569' }}>
-                                {' '}({formatTimeOnlyIst(qt.startedAt)}
-                                {qt.endedAt ? ` → ${formatTimeOnlyIst(qt.endedAt)}` : ''})
-                              </span>
+                              <div style={{ color: '#475569', whiteSpace: 'nowrap' }}>
+                                {formatTimeOnlyIst(qt.startedAt)}
+                                {qt.endedAt ? ` → ${formatTimeOnlyIst(qt.endedAt)}` : ''}
+                              </div>
                             ) : null}
                           </div>
                         ))
                       )}
                     </td>
-                    <td className="mono" style={{ fontSize: 10.5, whiteSpace: 'nowrap' }}>
+                    <td className="mono" style={{ fontSize: 10, whiteSpace: 'nowrap' }}>
                       {r.submitted_at ? formatShortIst(r.submitted_at) : '—'}
                     </td>
                   </tr>
