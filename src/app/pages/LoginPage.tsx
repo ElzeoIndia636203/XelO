@@ -191,46 +191,50 @@ export function LoginPage() {
 
   async function handlePasswordLogin() {
     if (!password.trim()) {
-      setLocalError('Enter your PRN as password.');
+      setLocalError('Enter your password (students: enter your PRN).');
       return;
     }
     setBusy('password');
-    setLocalError(null);
-    setStatusMsg(null);
-    setAuthError(null);
     try {
-      const clean = email.trim().toLowerCase();
-      if (!clean || !clean.includes('@')) {
-        setLocalError('Enter your institutional email address first.');
-        return;
-      }
-      if (!isDomainAllowed(clean, import.meta.env.VITE_ALLOWED_DOMAINS)) {
-        setLocalError(errorMessage('domain_mismatch'));
-        return;
-      }
+      const validEmail = await validateAndPreflight();
+      if (!validEmail) return;
       if (stateFrom) {
         window.sessionStorage.setItem(POST_LOGIN_FROM_KEY, stateFrom);
       }
-      const res = await fn<{ tokenHash?: string; email?: string }>('student-password-login', {
-        email: clean,
-        password: password.trim(),
-        turnstileToken: turnstileToken || undefined,
-      });
-      if (!res.tokenHash) {
-        setLocalError('Sign in failed. Please try again.');
-        return;
+      try {
+        const res = await fn<{ tokenHash?: string; email?: string }>('student-password-login', {
+          email: validEmail,
+          password: password.trim(),
+          turnstileToken: turnstileToken || undefined,
+        });
+        if (!res.tokenHash) {
+          setLocalError('Sign in failed. Please try again.');
+          return;
+        }
+        const { error } = await supabase.auth.verifyOtp({
+          token_hash: res.tokenHash,
+          type: 'magiclink',
+        });
+        if (error) {
+          setLocalError(errorMessage(error));
+        } else {
+          await reloadSession();
+        }
+      } catch (err) {
+        if (err instanceof Error && err.message === 'student_password_only') {
+          const { error } = await supabase.auth.signInWithPassword({
+            email: validEmail,
+            password: password.trim(),
+          });
+          if (error) {
+            setLocalError(errorMessage(error.message));
+          } else {
+            await reloadSession();
+          }
+        } else {
+          setLocalError(errorMessage(err));
+        }
       }
-      const { error } = await supabase.auth.verifyOtp({
-        token_hash: res.tokenHash,
-        type: 'magiclink',
-      });
-      if (error) {
-        setLocalError(errorMessage(error));
-      } else {
-        await reloadSession();
-      }
-    } catch (err) {
-      setLocalError(errorMessage(err));
     } finally {
       setBusy(null);
     }
@@ -530,7 +534,7 @@ export function LoginPage() {
                     void handlePasswordLogin();
                   }
                 }}
-                placeholder="Enter your PRN (e.g. 2126PMIM1039)"
+                placeholder="Password (students: enter PRN)"
                 style={{
                   flex: 1,
                   height: 44,
@@ -570,7 +574,7 @@ export function LoginPage() {
                 borderColor: '#111827',
               }}
             >
-              {busy === 'password' ? 'Signing in…' : 'Sign in with PRN password'}
+              {busy === 'password' ? 'Signing in…' : 'Sign in with password'}
             </button>
           </div>
 
