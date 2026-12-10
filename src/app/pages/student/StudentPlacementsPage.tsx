@@ -429,21 +429,11 @@ export function StudentPlacementsPage() {
 
         <div className="careerspot-shell-grid">
           {/* Left CareerSpot Sidebar */}
-          <aside
-            style={{
-              background: 'var(--surface)',
-              border: '1px solid var(--border)',
-              borderRadius: 10,
-              padding: 12,
-              display: 'flex',
-              flexDirection: 'column',
-              gap: 16,
-            }}
-          >
+          <aside className="careerspot-sidebar">
             {sidebarNav.map((grp) => (
-              <div key={grp.group} style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+              <div key={grp.group} className="careerspot-sidebar-group">
                 <div
-                  className="mono"
+                  className="mono careerspot-sidebar-label"
                   style={{
                     fontSize: 10.5,
                     fontWeight: 700,
@@ -460,6 +450,7 @@ export function StudentPlacementsPage() {
                     <button
                       key={item.id}
                       type="button"
+                      className="careerspot-sidebar-btn"
                       onClick={() => setSection(item.id)}
                       style={{
                         display: 'flex',

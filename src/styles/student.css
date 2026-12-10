@@ -1467,9 +1467,59 @@ html .btn-teal {
   align-items: start;
 }
 
+.careerspot-sidebar {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.careerspot-sidebar-group {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
 @media (max-width: 767px) {
+  .student-main.st-main-area {
+    padding: 16px 14px 92px;
+  }
+
+  .student-footer {
+    padding-bottom: 80px;
+  }
+
   .careerspot-shell-grid {
     grid-template-columns: minmax(0, 1fr);
+    gap: 12px;
+  }
+
+  .careerspot-sidebar {
+    padding: 8px;
+    gap: 8px;
+  }
+
+  .careerspot-sidebar-group {
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+  }
+
+  .careerspot-sidebar-label {
+    width: 100%;
+    padding: 2px 4px !important;
+  }
+
+  .careerspot-sidebar-btn {
+    width: auto !important;
+    padding: 7px 10px !important;
+    font-size: 12.5px !important;
+    gap: 6px;
+    border: 1px solid var(--border-soft) !important;
   }
 }
 
