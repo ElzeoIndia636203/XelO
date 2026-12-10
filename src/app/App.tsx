@@ -96,6 +96,11 @@ const StudentProfile = lazyRetry(() =>
     default: m.StudentProfilePage,
   })),
 );
+const StudentAcad = lazyRetry(() =>
+  import('./pages/student/StudentAcadPage').then((m) => ({
+    default: m.StudentAcadPage,
+  })),
+);
 const StudentInstantTest = lazyRetry(() =>
   import('./pages/student/StudentInstantTestPage').then((m) => ({
     default: m.StudentInstantTestPage,
@@ -315,6 +320,20 @@ const router = createBrowserRouter(
           ) : (
             <LazyWrap>
               <StudentLabFile />
+            </LazyWrap>
+          )}
+        </RequireRole>
+      ),
+    },
+    {
+      path: '/student/acad',
+      element: (
+        <RequireRole allow={['student']}>
+          {STUDENT_ASSESSMENT_ONLY ? (
+            <Navigate to="/student/endsem" replace />
+          ) : (
+            <LazyWrap>
+              <StudentAcad />
             </LazyWrap>
           )}
         </RequireRole>

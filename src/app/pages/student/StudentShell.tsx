@@ -9,7 +9,7 @@ import { useSession } from '../../../lib/session';
 import { STUDENT_ASSESSMENT_ONLY } from '../../../lib/studentMode';
 import { useAppTheme, type AppThemeMode } from '../../../lib/theme';
 
-export type StudentTabId = 'home' | 'classroom' | 'lab' | 'practice' | 'file' | 'endsem' | 'placements' | 'profile';
+export type StudentTabId = 'home' | 'acad' | 'classroom' | 'lab' | 'practice' | 'file' | 'endsem' | 'placements' | 'profile';
 export type StudentThemeMode = AppThemeMode;
 
 /** Minimal inline SVG icons for the bottom nav */
@@ -17,6 +17,11 @@ const NAV_ICONS: Record<StudentTabId, JSX.Element> = {
   home: (
     <svg viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
       <path d="M10 2.5L2 9.5h2v8h5v-5h2v5h5v-8h2L10 2.5z" />
+    </svg>
+  ),
+  acad: (
+    <svg viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
+      <path d="M10 2L1 6.5l9 4.5 7.5-3.75V14h1.5V6.5L10 2zM4 10.5v4c0 1.66 2.69 3 6 3s6-1.34 6-3v-4l-6 3-6-3z" />
     </svg>
   ),
   classroom: (
@@ -117,22 +122,25 @@ export function StudentShell({
     };
   }, [menuOpen]);
 
+  const isAcadTab =
+    activeTab === 'acad' ||
+    activeTab === 'classroom' ||
+    activeTab === 'lab' ||
+    activeTab === 'practice' ||
+    activeTab === 'file' ||
+    activeTab === 'endsem';
+
   const navItems: Array<{ id: StudentTabId; label: string; to: string; visible: boolean }> = STUDENT_ASSESSMENT_ONLY
     ? [{ id: 'endsem', label: 'Assessment', to: '/student/endsem', visible: true }]
     : [
         { id: 'home', label: 'Home', to: '/student', visible: true },
-        { id: 'classroom', label: 'Courses', to: '/student/classroom', visible: true },
-        {
-          id: 'lab',
-          label: "Today's lab",
-          to: todaySessionId ? `/student/lab/${todaySessionId}` : '/student/lab',
-          visible: hasTodayLab || activeTab === 'lab',
-        },
-        { id: 'practice', label: 'Practice', to: '/student/practice', visible: true },
-        { id: 'file', label: 'Lab file', to: '/student/lab-file', visible: true },
-        { id: 'placements', label: 'Placements', to: '/student/placements', visible: true },
-        { id: 'endsem', label: 'End-sem', to: '/student/endsem', visible: hasScheduledExam || activeTab === 'endsem' },
+        { id: 'acad', label: 'Acad', to: '/student/acad', visible: true },
+        { id: 'placements', label: 'CareerSpot', to: '/student/placements', visible: true },
       ];
+
+  void hasTodayLab;
+  void hasScheduledExam;
+  void todaySessionId;
 
   const themeClass = themeMode === 'dark' ? ' student-theme-dark' : '';
 
@@ -167,7 +175,7 @@ export function StudentShell({
             {navItems
               .filter((item) => item.visible)
               .map((item) => {
-                const active = item.id === activeTab;
+                const active = item.id === activeTab || (item.id === 'acad' && isAcadTab);
                 return (
                   <Link
                     key={item.id}

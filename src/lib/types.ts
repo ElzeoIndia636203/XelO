@@ -624,6 +624,7 @@ export interface PlacementJob {
   title: string;
   company: string;
   location: string;
+  country?: string;
   remote_type: 'remote' | 'hybrid' | 'onsite';
   job_type: string;
   field: string;
@@ -672,6 +673,28 @@ export interface IndustryCertification {
   description: string;
   active: boolean;
   created_at: string;
+}
+
+export interface StudentJobAction {
+  student_id: string;
+  job_id: string;
+  institution_id: string;
+  liked: boolean;
+  saved: boolean;
+  updated_at: string;
+}
+
+export interface CareerNewsItem {
+  id: string;
+  external_id: string;
+  title: string;
+  summary: string;
+  source: string;
+  topic: string;
+  url: string;
+  published_at: string;
+  synced_at: string;
+  active: boolean;
 }
 
 

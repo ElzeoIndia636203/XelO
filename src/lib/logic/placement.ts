@@ -359,3 +359,102 @@ export function buildTailoredCvData(params: {
     verifiedCourses,
   };
 }
+
+export interface RoleReadinessTile {
+  role: string;
+  field: string;
+  demandingSkills: string[];
+  matchedSkills: string[];
+  missingSkills: string[];
+  scorePct: number;
+  openCount: number;
+}
+
+const DEFAULT_ROLE_TRACKS: Array<{ role: string; field: string; fallbackSkills: string[] }> = [
+  {
+    role: 'Full-Stack / Software Engineer',
+    field: 'Software Engineering',
+    fallbackSkills: ['Python', 'JavaScript', 'TypeScript', 'React', 'SQL', 'Git', 'REST API'],
+  },
+  {
+    role: 'Cloud & DevOps Engineer',
+    field: 'Cloud & DevOps',
+    fallbackSkills: ['AWS', 'Docker', 'Kubernetes', 'Linux', 'CI/CD', 'Python', 'Git'],
+  },
+  {
+    role: 'Data & AI Engineer',
+    field: 'Data & AI',
+    fallbackSkills: ['Python', 'SQL', 'PostgreSQL', 'Machine Learning', 'Data Structures', 'Git'],
+  },
+];
+
+export function computeRoleReadinessTiles(
+  studentSkills: readonly string[],
+  jobs: readonly PlacementJob[],
+  preferredRoles: readonly string[] = [],
+): RoleReadinessTile[] {
+  const tracks = DEFAULT_ROLE_TRACKS.map((t, idx) => ({
+    ...t,
+    role: preferredRoles[idx]?.trim() || t.role,
+  }));
+
+  return tracks.map((track) => {
+    const fieldJobs = jobs.filter(
+      (j) =>
+        j.field.toLowerCase() === track.field.toLowerCase() ||
+        j.title.toLowerCase().includes(track.role.split(' ')[0]!.toLowerCase()),
+    );
+    const freq = new Map<string, number>();
+    for (const j of fieldJobs) {
+      for (const sk of normalizeSkillList(j.required_skills)) {
+        freq.set(sk, (freq.get(sk) ?? 0) + 1);
+      }
+    }
+    const topFromJobs = Array.from(freq.entries())
+      .sort((a, b) => b[1] - a[1])
+      .map(([sk]) => sk)
+      .slice(0, 7);
+    const demandingSkills = topFromJobs.length >= 3 ? topFromJobs : track.fallbackSkills;
+    const match = computeSkillMatch(studentSkills, demandingSkills);
+    return {
+      role: track.role,
+      field: track.field,
+      demandingSkills,
+      matchedSkills: match.matchedSkills,
+      missingSkills: match.missingSkills,
+      scorePct: match.scorePct,
+      openCount: fieldJobs.length,
+    };
+  });
+}
+
+export function suggestJobsFromLikes(
+  allJobs: readonly PlacementJob[],
+  likedJobIds: ReadonlySet<string>,
+  studentSkills: readonly string[],
+  limit = 4,
+): PlacementJob[] {
+  if (likedJobIds.size === 0) return [];
+  const likedJobs = allJobs.filter((j) => likedJobIds.has(j.id));
+  const likedFields = new Set(likedJobs.map((j) => j.field.toLowerCase()));
+  const likedSkills = new Set(
+    likedJobs.flatMap((j) => normalizeSkillList(j.required_skills).map((s) => s.toLowerCase())),
+  );
+  const studentSet = new Set(normalizeSkillList(studentSkills).map((s) => s.toLowerCase()));
+
+  return allJobs
+    .filter((j) => !likedJobIds.has(j.id))
+    .map((j) => {
+      const reqs = normalizeSkillList(j.required_skills);
+      let score = likedFields.has(j.field.toLowerCase()) ? 3 : 0;
+      for (const r of reqs) {
+        if (likedSkills.has(r.toLowerCase())) score += 2;
+        if (studentSet.has(r.toLowerCase())) score += 1;
+      }
+      return { job: j, score };
+    })
+    .filter((x) => x.score > 0)
+    .sort((a, b) => b.score - a.score)
+    .slice(0, limit)
+    .map((x) => x.job);
+}

@@ -7,6 +7,7 @@ interface NormalizedJob {
   title: string;
   company: string;
   location: string;
+  country: string;
   remote_type: 'remote' | 'hybrid' | 'onsite';
   job_type: string;
   field: string;
@@ -147,6 +148,49 @@ function inferExperience(title: string, levelHint?: string): string {
   return 'mid';
 }
 
+function inferCountry(location: string): string {
+  const l = location.toLowerCase();
+  if (/\b(india|bangalore|bengaluru|pune|hyderabad|mumbai|delhi|chennai|noida|gurugram)\b/.test(l)) return 'India';
+  if (/\b(usa|united states|u\.s\.|california|new york|san francisco|texas|seattle|austin|boston|chicago)\b/.test(l)) return 'United States';
+  if (/\b(uk|united kingdom|london|manchester|england)\b/.test(l)) return 'United Kingdom';
+  if (/\b(germany|berlin|munich|hamburg|frankfurt|stuttgart|darmstadt)\b/.test(l)) return 'Germany';
+  if (/\b(canada|toronto|vancouver|montreal)\b/.test(l)) return 'Canada';
+  if (/\b(europe|eu|emea)\b/.test(l)) return 'Europe';
+  if (/\b(worldwide|anywhere|global|remote|flexible)\b/.test(l)) return 'Worldwide';
+  return 'Global';
+}
+
+async function fetchCareerNews(nowIso: string) {
+  try {
+    const res = await fetchWithTimeout('https://dev.to/api/articles?top=7&per_page=6', {}, 8_000);
+    if (!res.ok) return [];
+    const items = (await res.json()) as Array<{
+      id?: number;
+      title?: string;
+      description?: string;
+      url?: string;
+      published_at?: string;
+      tag_list?: string[];
+    }>;
+    return (items ?? [])
+      .filter((a) => a.id && a.title && a.url)
+      .slice(0, 6)
+      .map((a) => ({
+        external_id: `devto-${a.id}`,
+        title: String(a.title).trim().slice(0, 180),
+        summary: String(a.description ?? '').trim().slice(0, 260),
+        source: 'DEV Community',
+        topic: Array.isArray(a.tag_list) && a.tag_list[0] ? a.tag_list[0] : 'Engineering',
+        url: String(a.url).trim(),
+        published_at: a.published_at ? new Date(a.published_at).toISOString() : nowIso,
+        synced_at: nowIso,
+        active: true,
+      }));
+  } catch {
+    return [];
+  }
+}
+
 async function fetchRemotive(nowIso: string): Promise<NormalizedJob[]> {
   const urls = [
     'https://remotive.com/api/remote-jobs?category=software-dev&limit=25',
@@ -177,12 +221,14 @@ async function fetchRemotive(nowIso: string): Promise<NormalizedJob[]> {
         const desc = stripHtml(j.description ?? '');
         const tags = Array.isArray(j.tags) ? j.tags : [];
         if (!isEnglishTechJob(String(j.title), desc, tags)) continue;
+        const loc = String(j.candidate_required_location || 'Remote').trim();
         out.push({
           external_id: String(j.id),
           source: 'remotive',
           title: String(j.title).trim(),
           company: String(j.company_name).trim(),
-          location: String(j.candidate_required_location || 'Remote').trim(),
+          location: loc,
+          country: inferCountry(loc),
           remote_type: 'remote',
           job_type: inferJobType(String(j.title), j.job_type),
           field: inferField(String(j.title), j.category),
@@ -228,12 +274,14 @@ async function fetchArbeitnow(nowIso: string): Promise<NormalizedJob[]> {
       const tags = Array.isArray(j.tags) ? j.tags : [];
       if (!isEnglishTechJob(String(j.title), desc, tags)) continue;
       const postedMs = typeof j.created_at === 'number' ? j.created_at * 1000 : Date.now();
+      const loc = String(j.location || (j.remote ? 'Remote' : 'Europe')).trim();
       out.push({
         external_id: String(j.slug),
         source: 'arbeitnow',
         title: String(j.title).trim(),
         company: String(j.company_name).trim(),
-        location: String(j.location || (j.remote ? 'Remote' : 'Europe')).trim(),
+        location: loc,
+        country: inferCountry(loc),
         remote_type: j.remote ? 'remote' : 'onsite',
         job_type: inferJobType(
           String(j.title),
@@ -298,6 +346,7 @@ async function fetchTheMuse(nowIso: string): Promise<NormalizedJob[]> {
           title: String(j.name).trim(),
           company: String(j.company.name).trim(),
           location: loc,
+          country: inferCountry(loc),
           remote_type: isRemote ? 'remote' : 'hybrid',
           job_type: isIntern ? 'internship' : inferJobType(String(j.name), 'full_time'),
           field: inferField(String(j.name)),
@@ -365,11 +414,16 @@ Deno.serve(withHandler(async (req: Request, { origin }) => {
   }
 
   const nowIso = new Date().toISOString();
-  const [remotive, arbeitnow, themuse] = await Promise.all([
+  const [remotive, arbeitnow, themuse, news] = await Promise.all([
     fetchRemotive(nowIso),
     fetchArbeitnow(nowIso),
     fetchTheMuse(nowIso),
+    fetchCareerNews(nowIso),
   ]);
+
+  if (news.length > 0) {
+    await admin.from('career_news').upsert(news, { onConflict: 'external_id' });
+  }
 
   const rawAll = [...remotive, ...arbeitnow, ...themuse];
   const dedupedMap = new Map<string, NormalizedJob>();

@@ -15,19 +15,23 @@ import { formatDateTimeIst } from '../../../lib/format';
 import { useLoad } from '../../../lib/hooks';
 import {
   buildTailoredCvData,
+  computeRoleReadinessTiles,
   computeSkillMatch,
   extractSkillsFromText,
   normalizeSkillList,
   parseEarnedCerts,
   recommendCertifications,
+  suggestJobsFromLikes,
 } from '../../../lib/logic/placement';
 import { useSession } from '../../../lib/session';
 import { fn, rpc, supabase } from '../../../lib/supabase';
 import type {
+  CareerNewsItem,
   IndustryCertification,
   JobApplication,
   PlacementJob,
   StudentCvProfile,
+  StudentJobAction,
 } from '../../../lib/types';
 import { StudentShell } from './StudentShell';
 
@@ -71,10 +75,13 @@ function isFresherJob(job: PlacementJob): boolean {
 
 export function StudentPlacementsPage() {
   const { profile } = useSession();
-  const [tab, setTab] = useState<'fresher' | 'experienced' | 'internships' | 'applications'>('fresher');
+  const [tab, setTab] = useState<'jobs' | 'internships' | 'myjobs'>('jobs');
+  const [expSubFilter, setExpSubFilter] = useState<'all' | 'fresher' | 'experienced'>('all');
   const [search, setSearch] = useState('');
+  const [countryFilter, setCountryFilter] = useState('all');
   const [fieldFilter, setFieldFilter] = useState('all');
   const [remoteFilter, setRemoteFilter] = useState<'all' | 'remote' | 'hybrid' | 'onsite'>('all');
+  const [expandedJobId, setExpandedJobId] = useState<string | null>(null);
   const [syncing, setSyncing] = useState(false);
   const [statusMsg, setStatusMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [meterJob, setMeterJob] = useState<PlacementJob | null>(null);
@@ -88,6 +95,8 @@ export function StudentPlacementsPage() {
       { data: apps },
       { data: certs },
       { data: enr },
+      { data: actions },
+      { data: news },
     ] = await Promise.all([
       supabase
         .from('placement_jobs')
@@ -114,6 +123,16 @@ export function StudentPlacementsPage() {
         .from('enrollments')
         .select('course:courses(code, title, allowed_langs)')
         .eq('student_id', profile?.id ?? ''),
+      supabase
+        .from('student_job_actions')
+        .select('*')
+        .eq('student_id', profile?.id ?? ''),
+      supabase
+        .from('career_news')
+        .select('*')
+        .eq('active', true)
+        .order('published_at', { ascending: false })
+        .limit(6),
     ]);
 
     const courses = (enr ?? [])
@@ -126,6 +145,8 @@ export function StudentPlacementsPage() {
       apps: (apps ?? []) as JobApplication[],
       certs: (certs ?? []) as IndustryCertification[],
       courses,
+      actions: (actions ?? []) as StudentJobAction[],
+      news: (news ?? []) as CareerNewsItem[],
     };
   }, [profile?.id]);
 
@@ -141,19 +162,58 @@ export function StudentPlacementsPage() {
 
   const appByJobId = useMemo(() => {
     const map = new Map<string, JobApplication>();
-    for (const a of data?.apps ?? []) {
-      map.set(a.job_id, a);
-    }
+    for (const a of data?.apps ?? []) map.set(a.job_id, a);
     return map;
   }, [data?.apps]);
 
+  const actionByJobId = useMemo(() => {
+    const map = new Map<string, StudentJobAction>();
+    for (const ac of data?.actions ?? []) map.set(ac.job_id, ac);
+    return map;
+  }, [data?.actions]);
+
+  const likedJobIds = useMemo(() => {
+    const s = new Set<string>();
+    for (const ac of data?.actions ?? []) {
+      if (ac.liked) s.add(ac.job_id);
+    }
+    return s;
+  }, [data?.actions]);
+
+  const savedJobIds = useMemo(() => {
+    const s = new Set<string>();
+    for (const ac of data?.actions ?? []) {
+      if (ac.saved) s.add(ac.job_id);
+    }
+    return s;
+  }, [data?.actions]);
+
+  const roleTiles = useMemo(
+    () =>
+      computeRoleReadinessTiles(
+        studentSkills,
+        data?.jobs ?? [],
+        data?.cv?.preferred_roles ?? [],
+      ),
+    [studentSkills, data?.jobs, data?.cv?.preferred_roles],
+  );
+
+  const suggestedFromLikes = useMemo(
+    () => suggestJobsFromLikes(data?.jobs ?? [], likedJobIds, studentSkills, 4),
+    [data?.jobs, likedJobIds, studentSkills],
+  );
+
   const latestSyncAt = useMemo(() => {
-    const times = (data?.jobs ?? [])
-      .map((j) => j.synced_at)
-      .filter(Boolean)
-      .sort()
-      .reverse();
+    const times = (data?.jobs ?? []).map((j) => j.synced_at).filter(Boolean).sort().reverse();
     return times[0] ?? null;
+  }, [data?.jobs]);
+
+  const countries = useMemo(() => {
+    const set = new Set<string>();
+    for (const j of data?.jobs ?? []) {
+      if (j.country) set.add(j.country);
+    }
+    return Array.from(set).sort();
   }, [data?.jobs]);
 
   const fields = useMemo(() => {
@@ -167,29 +227,52 @@ export function StudentPlacementsPage() {
   const filteredJobs = useMemo(() => {
     const q = search.trim().toLowerCase();
     return (data?.jobs ?? []).filter((j) => {
+      if (countryFilter !== 'all' && (j.country || 'Global') !== countryFilter) return false;
       if (fieldFilter !== 'all' && j.field !== fieldFilter) return false;
       if (remoteFilter !== 'all' && j.remote_type !== remoteFilter) return false;
       if (!q) return true;
       return (
         j.title.toLowerCase().includes(q) ||
         j.company.toLowerCase().includes(q) ||
+        j.location.toLowerCase().includes(q) ||
         j.required_skills.some((s) => s.toLowerCase().includes(q))
       );
     });
-  }, [data?.jobs, search, fieldFilter, remoteFilter]);
+  }, [data?.jobs, search, countryFilter, fieldFilter, remoteFilter]);
+
+  const regularJobs = useMemo(() => {
+    const list = filteredJobs.filter((j) => !isInternshipJob(j));
+    if (expSubFilter === 'fresher') return list.filter(isFresherJob);
+    if (expSubFilter === 'experienced') return list.filter((j) => !isFresherJob(j));
+    return list;
+  }, [filteredJobs, expSubFilter]);
 
   const internshipJobs = useMemo(() => filteredJobs.filter(isInternshipJob), [filteredJobs]);
-  const fresherJobs = useMemo(() => filteredJobs.filter(isFresherJob), [filteredJobs]);
-  const experiencedJobs = useMemo(
-    () => filteredJobs.filter((j) => !isInternshipJob(j) && !isFresherJob(j)),
-    [filteredJobs],
-  );
-  const activeSectionJobs =
-    tab === 'internships'
-      ? internshipJobs
-      : tab === 'experienced'
-        ? experiencedJobs
-        : fresherJobs;
+
+  const myJobs = useMemo(() => {
+    return (data?.jobs ?? []).filter(
+      (j) => savedJobIds.has(j.id) || appByJobId.has(j.id),
+    );
+  }, [data?.jobs, savedJobIds, appByJobId]);
+
+  const activeList =
+    tab === 'internships' ? internshipJobs : tab === 'myjobs' ? myJobs : regularJobs;
+
+  async function handleToggleAction(jobId: string, kind: 'liked' | 'saved') {
+    const cur = actionByJobId.get(jobId);
+    const nextLiked = kind === 'liked' ? !(cur?.liked ?? false) : null;
+    const nextSaved = kind === 'saved' ? !(cur?.saved ?? false) : null;
+    try {
+      await rpc('toggle_job_action', {
+        p_job_id: jobId,
+        p_liked: nextLiked,
+        p_saved: nextSaved,
+      });
+      reload();
+    } catch (err) {
+      setStatusMsg({ ok: false, text: errorMessage(err) });
+    }
+  }
 
   async function handleRefreshFeed() {
     setSyncing(true);
@@ -201,7 +284,7 @@ export function StudentPlacementsPage() {
       if (res.skipped) {
         setStatusMsg({ ok: true, text: 'Feed is already up to date (synced within the last hour).' });
       } else {
-        setStatusMsg({ ok: true, text: `Synced ${res.synced ?? 0} recent jobs from public boards.` });
+        setStatusMsg({ ok: true, text: `Synced ${res.synced ?? 0} recent jobs and career news.` });
       }
       reload();
     } catch (err) {
@@ -238,7 +321,7 @@ export function StudentPlacementsPage() {
       setCvJob(null);
       setStatusMsg({
         ok: true,
-        text: `Applied to ${job.title} at ${job.company} with your tailored CV (${match.scorePct}% skill match).`,
+        text: `Applied to ${job.title} at ${job.company} (${match.scorePct}% skill match).`,
       });
       reload();
       if (job.apply_url) {
@@ -277,9 +360,9 @@ export function StudentPlacementsPage() {
     <StudentShell activeTab="placements">
       <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
         <PageHead
-          kicker="PLACEMENT PORTAL · HOURLY PUBLIC SYNC"
-          title="Placements & Skill Readiness"
-          lead="Live jobs updated every hour, dynamic JD skill meter, tailored CVs, and FLYY4 certifications."
+          kicker="CAREERSPOT · PROFILE-TO-INDUSTRY DASHBOARD"
+          title="CareerSpot"
+          lead="Live industry skill readiness, trending tech news, tailored CVs, and hourly synced jobs."
           actions={
             <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
               <Link className="btn" to="/student/profile">
@@ -302,29 +385,156 @@ export function StudentPlacementsPage() {
 
         {!data?.cv ? (
           <Banner tone="info">
-            Add your skills and projects in{' '}
+            Complete your{' '}
             <Link to="/student/profile" style={{ textDecoration: 'underline', fontWeight: 600 }}>
               CV Profile
             </Link>{' '}
-            to unlock accurate JD skill scores and tailored CVs.
+            to power your 3 role skill meters and tailored CVs.
           </Banner>
         ) : null}
 
+        {/* 3 Role Readiness Skill-Meter Tiles */}
+        <div
+          style={{
+            display: 'grid',
+            gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))',
+            gap: 12,
+          }}
+        >
+          {roleTiles.map((tile) => {
+            const barColor =
+              tile.scorePct >= 75 ? 'var(--teal)' : tile.scorePct >= 45 ? 'var(--assist)' : '#dc2626';
+            return (
+              <Card
+                key={tile.role}
+                title={tile.role}
+                actions={
+                  <Chip tone={tile.scorePct >= 75 ? 'good' : tile.scorePct >= 45 ? 'warn' : 'neutral'}>
+                    {tile.scorePct}% Match
+                  </Chip>
+                }
+              >
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+                  <div style={{ height: 6, background: 'var(--border)', borderRadius: 4, overflow: 'hidden' }}>
+                    <div style={{ height: '100%', width: `${tile.scorePct}%`, background: barColor }} />
+                  </div>
+                  <div className="mono" style={{ fontSize: 11.5, color: 'var(--muted)' }}>
+                    {tile.matchedSkills.length}/{tile.demandingSkills.length} demanding skills · {tile.openCount} open roles
+                  </div>
+                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: 5 }}>
+                    {tile.demandingSkills.map((sk) => {
+                      const has = tile.matchedSkills.some((m) => m.toLowerCase() === sk.toLowerCase());
+                      return (
+                        <Chip key={sk} tone={has ? 'good' : 'neutral'}>
+                          {sk}
+                        </Chip>
+                      );
+                    })}
+                  </div>
+                  <div>
+                    <button
+                      type="button"
+                      className="btn field-sm"
+                      onClick={() => {
+                        setTab('jobs');
+                        setFieldFilter(tile.field);
+                      }}
+                    >
+                      Explore {tile.field}
+                    </button>
+                  </div>
+                </div>
+              </Card>
+            );
+          })}
+        </div>
+
+        {/* Trending Tech & Career News + Suggested Jobs from Likes */}
+        <div
+          style={{
+            display: 'grid',
+            gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))',
+            gap: 14,
+            alignItems: 'start',
+          }}
+        >
+          <Card title="Trending Tech & Career News">
+            {(data?.news ?? []).length === 0 ? (
+              <div style={{ fontSize: 13, color: 'var(--muted)' }}>Click Sync Jobs to load trending articles.</div>
+            ) : (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+                {(data?.news ?? []).slice(0, 4).map((n) => (
+                  <div key={n.id} style={{ paddingBottom: 8, borderBottom: '1px solid var(--border-soft)' }}>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8, alignItems: 'center' }}>
+                      <a
+                        href={n.url}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        style={{ fontWeight: 600, fontSize: 13, textDecoration: 'underline' }}
+                      >
+                        {n.title}
+                      </a>
+                      <Chip tone="neutral">{n.topic}</Chip>
+                    </div>
+                    <div style={{ fontSize: 12, color: 'var(--muted)', marginTop: 2 }}>
+                      {n.source} · {n.summary.slice(0, 120)}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </Card>
+
+          <Card title={`Suggested Based on Your Likes (${suggestedFromLikes.length})`}>
+            {likedJobIds.size === 0 ? (
+              <div style={{ fontSize: 13, color: 'var(--muted)' }}>
+                Click <strong>Like</strong> on any job or internship below to build personalized suggestions here.
+              </div>
+            ) : suggestedFromLikes.length === 0 ? (
+              <div style={{ fontSize: 13, color: 'var(--muted)' }}>No additional matches found yet.</div>
+            ) : (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+                {suggestedFromLikes.map((sj) => (
+                  <div
+                    key={sj.id}
+                    style={{
+                      display: 'flex',
+                      justifyContent: 'space-between',
+                      alignItems: 'center',
+                      gap: 8,
+                      paddingBottom: 8,
+                      borderBottom: '1px solid var(--border-soft)',
+                    }}
+                  >
+                    <div>
+                      <div style={{ fontWeight: 600, fontSize: 13 }}>{sj.title}</div>
+                      <div className="mono" style={{ fontSize: 11.5, color: 'var(--muted)' }}>
+                        {sj.company} · {sj.country || 'Global'}
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      className="btn field-sm"
+                      onClick={() => setMeterJob(sj)}
+                    >
+                      Skill Meter
+                    </button>
+                  </div>
+                ))}
+              </div>
+            )}
+          </Card>
+        </div>
+
+        {/* 3 CareerSpot Tabs: Jobs, Internships, MyJobs */}
         <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', gap: 10 }}>
           <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
             <button
               type="button"
-              className={`btn field-sm ${tab === 'fresher' ? 'btn-primary' : ''}`}
-              onClick={() => setTab('fresher')}
+              className={`btn field-sm ${tab === 'jobs' ? 'btn-primary' : ''}`}
+              onClick={() => setTab('jobs')}
             >
-              Fresher Jobs ({fresherJobs.length})
-            </button>
-            <button
-              type="button"
-              className={`btn field-sm ${tab === 'experienced' ? 'btn-primary' : ''}`}
-              onClick={() => setTab('experienced')}
-            >
-              Experienced Jobs ({experiencedJobs.length})
+              Jobs ({regularJobs.length})
             </button>
             <button
               type="button"
@@ -335,10 +545,10 @@ export function StudentPlacementsPage() {
             </button>
             <button
               type="button"
-              className={`btn field-sm ${tab === 'applications' ? 'btn-primary' : ''}`}
-              onClick={() => setTab('applications')}
+              className={`btn field-sm ${tab === 'myjobs' ? 'btn-primary' : ''}`}
+              onClick={() => setTab('myjobs')}
             >
-              My Applications ({data?.apps.length ?? 0})
+              MyJobs ({myJobs.length})
             </button>
           </div>
           <div className="mono" style={{ fontSize: 12, color: 'var(--muted)' }}>
@@ -348,175 +558,204 @@ export function StudentPlacementsPage() {
 
         {loading && !data ? <Loading /> : null}
 
-        {tab !== 'applications' ? (
-          <>
-            <Card>
-              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10 }}>
-                <input
-                  className="field"
-                  style={{ flex: '2 1 220px' }}
-                  placeholder="Search role, company, or skill (e.g. Python, React, AWS)…"
-                  value={search}
-                  onChange={(e) => setSearch(e.target.value)}
-                />
-                <select
-                  className="field"
-                  style={{ flex: '1 1 160px' }}
-                  value={fieldFilter}
-                  onChange={(e) => setFieldFilter(e.target.value)}
-                >
-                  <option value="all">All fields</option>
-                  {fields.map((f) => (
-                    <option key={f} value={f}>
-                      {f}
-                    </option>
-                  ))}
-                </select>
-                <select
-                  className="field"
-                  style={{ flex: '1 1 130px' }}
-                  value={remoteFilter}
-                  onChange={(e) => setRemoteFilter(e.target.value as typeof remoteFilter)}
-                >
-                  <option value="all">All work modes</option>
-                  <option value="remote">Remote</option>
-                  <option value="hybrid">Hybrid</option>
-                  <option value="onsite">Onsite</option>
-                </select>
-              </div>
-            </Card>
-
-            {activeSectionJobs.length === 0 ? (
-              <Empty
-                title={`No matching ${tab === 'internships' ? 'internships' : tab === 'experienced' ? 'experienced jobs' : 'fresher jobs'} yet`}
-                body="Switch section tabs or click Sync Jobs above to pull the latest openings."
+        {tab !== 'myjobs' ? (
+          <Card>
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10 }}>
+              <input
+                className="field"
+                style={{ flex: '2 1 200px', minWidth: 0 }}
+                placeholder="Search role, company, location, or skill…"
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
               />
-            ) : (
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-                {activeSectionJobs.map((job) => {
-                  const jdSkills =
-                    job.required_skills.length > 0
-                      ? job.required_skills
-                      : extractSkillsFromText(job.description);
-                  const match = computeSkillMatch(data?.cv?.skills ?? [], jdSkills, verifiedLabSkills);
-                  const existingApp = appByJobId.get(job.id);
-                  const scoreTone =
-                    match.band === 'strong' ? 'good' : match.band === 'moderate' ? 'warn' : 'neutral';
+              {tab === 'jobs' ? (
+                <select
+                  className="field"
+                  style={{ flex: '1 1 130px', minWidth: 0 }}
+                  value={expSubFilter}
+                  onChange={(e) => setExpSubFilter(e.target.value as typeof expSubFilter)}
+                >
+                  <option value="all">All experience</option>
+                  <option value="fresher">Fresher / Entry</option>
+                  <option value="experienced">Experienced</option>
+                </select>
+              ) : null}
+              <select
+                className="field"
+                style={{ flex: '1 1 140px', minWidth: 0 }}
+                value={countryFilter}
+                onChange={(e) => setCountryFilter(e.target.value)}
+              >
+                <option value="all">All countries / regions</option>
+                {countries.map((c) => (
+                  <option key={c} value={c}>
+                    {c}
+                  </option>
+                ))}
+              </select>
+              <select
+                className="field"
+                style={{ flex: '1 1 150px', minWidth: 0 }}
+                value={fieldFilter}
+                onChange={(e) => setFieldFilter(e.target.value)}
+              >
+                <option value="all">All fields</option>
+                {fields.map((f) => (
+                  <option key={f} value={f}>
+                    {f}
+                  </option>
+                ))}
+              </select>
+              <select
+                className="field"
+                style={{ flex: '1 1 120px', minWidth: 0 }}
+                value={remoteFilter}
+                onChange={(e) => setRemoteFilter(e.target.value as typeof remoteFilter)}
+              >
+                <option value="all">All modes</option>
+                <option value="remote">Remote</option>
+                <option value="hybrid">Hybrid</option>
+                <option value="onsite">Onsite</option>
+              </select>
+            </div>
+          </Card>
+        ) : null}
 
-                  return (
-                    <Card
-                      key={job.id}
-                      title={`${job.title} · ${job.company}`}
-                      actions={
-                        <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
-                          <Chip tone={scoreTone}>{match.scorePct}% Match</Chip>
-                          {existingApp && existingApp.status !== 'withdrawn' ? (
-                            <Chip tone="good">{existingApp.status}</Chip>
-                          ) : null}
-                        </div>
-                      }
-                    >
-                      <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-                        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, fontSize: 12, color: 'var(--muted)' }}>
-                          <span>{job.field}</span>
-                          <span>·</span>
-                          <span>{job.location}</span>
-                          <span>·</span>
-                          <span className="mono">{job.remote_type}</span>
-                          <span>·</span>
-                          <span className="mono">source: {job.source}</span>
-                          {job.salary_text ? (
-                            <>
-                              <span>·</span>
-                              <span>{job.salary_text}</span>
-                            </>
-                          ) : null}
-                        </div>
-
-                        {jdSkills.length > 0 ? (
-                          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
-                            {jdSkills.slice(0, 8).map((sk) => {
-                              const hasSkill = studentSkills.some(
-                                (s) => s.toLowerCase() === sk.toLowerCase(),
-                              );
-                              return (
-                                <Chip key={sk} tone={hasSkill ? 'good' : 'neutral'}>
-                                  {sk}
-                                </Chip>
-                              );
-                            })}
-                          </div>
-                        ) : null}
-
-                        <div style={{ fontSize: 13, color: 'var(--muted)', lineHeight: 1.5 }}>
-                          {(() => {
-                            const plain = cleanPlainText(job.description);
-                            return plain.length > 220 ? `${plain.slice(0, 220)}…` : plain;
-                          })()}
-                        </div>
-
-                        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
-                          <button
-                            type="button"
-                            className="btn field-sm"
-                            onClick={() => setMeterJob(job)}
-                          >
-                            Skill Meter & FLYY4 Plan
-                          </button>
-                          <button
-                            type="button"
-                            className="btn btn-primary field-sm"
-                            onClick={() => setCvJob(job)}
-                          >
-                            {existingApp && existingApp.status !== 'withdrawn'
-                              ? 'Update CV & Re-apply'
-                              : 'Tailor CV & Apply'}
-                          </button>
-                        </div>
-                      </div>
-                    </Card>
-                  );
-                })}
-              </div>
-            )}
-          </>
+        {activeList.length === 0 ? (
+          <Empty
+            title={
+              tab === 'myjobs'
+                ? 'No saved or applied jobs yet'
+                : `No matching ${tab === 'internships' ? 'internships' : 'jobs'} yet`
+            }
+            body={
+              tab === 'myjobs'
+                ? 'Save jobs from the Jobs or Internships tab to shortlist and apply from here.'
+                : 'Adjust filters or click Sync Jobs above to pull the latest openings.'
+            }
+          />
         ) : (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-            {(data?.apps ?? []).length === 0 ? (
-              <Empty
-                title="No applications yet"
-                body="Open any job to check your skill meter and apply with a tailored CV."
-              />
-            ) : (
-              (data?.apps ?? []).map((app) => {
-                const job = (data?.jobs ?? []).find((j) => j.id === app.job_id);
-                return (
-                  <Card
-                    key={app.id}
-                    title={job ? `${job.title} · ${job.company}` : `Application ${app.id.slice(0, 8)}`}
-                    actions={<Chip tone={app.status === 'withdrawn' ? 'neutral' : 'good'}>{app.status}</Chip>}
-                  >
-                    <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-                      <div className="mono" style={{ fontSize: 12, color: 'var(--muted)' }}>
-                        Match: {app.match_score}% · Applied {formatDateTimeIst(app.applied_at)}
-                      </div>
-                      {job?.apply_url ? (
-                        <div>
-                          <a
-                            href={job.apply_url}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className="btn field-sm"
-                          >
-                            Open Job Posting
-                          </a>
-                        </div>
+            {activeList.map((job) => {
+              const jdSkills =
+                job.required_skills.length > 0
+                  ? job.required_skills
+                  : extractSkillsFromText(job.description);
+              const match = computeSkillMatch(data?.cv?.skills ?? [], jdSkills, verifiedLabSkills);
+              const existingApp = appByJobId.get(job.id);
+              const isLiked = likedJobIds.has(job.id);
+              const isSaved = savedJobIds.has(job.id);
+              const isExpanded = expandedJobId === job.id;
+              const plainDesc = cleanPlainText(job.description);
+              const scoreTone =
+                match.band === 'strong' ? 'good' : match.band === 'moderate' ? 'warn' : 'neutral';
+
+              return (
+                <Card
+                  key={job.id}
+                  title={`${job.title} · ${job.company}`}
+                  actions={
+                    <div style={{ display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap' }}>
+                      <Chip tone={scoreTone}>{match.scorePct}% Match</Chip>
+                      {existingApp && existingApp.status !== 'withdrawn' ? (
+                        <Chip tone="good">{existingApp.status}</Chip>
+                      ) : null}
+                      {isSaved && !existingApp ? <Chip tone="warn">Saved</Chip> : null}
+                    </div>
+                  }
+                >
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, fontSize: 12, color: 'var(--muted)' }}>
+                      <span>{job.field}</span>
+                      <span>·</span>
+                      <strong>{job.country || 'Global'}</strong>
+                      <span>({job.location})</span>
+                      <span>·</span>
+                      <span className="mono">{job.remote_type}</span>
+                      <span>·</span>
+                      <span className="mono">source: {job.source}</span>
+                      {job.salary_text ? (
+                        <>
+                          <span>·</span>
+                          <span>{job.salary_text}</span>
+                        </>
                       ) : null}
                     </div>
-                  </Card>
-                );
-              })
-            )}
+
+                    {jdSkills.length > 0 ? (
+                      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+                        {jdSkills.slice(0, 10).map((sk) => {
+                          const hasSkill = studentSkills.some(
+                            (s) => s.toLowerCase() === sk.toLowerCase(),
+                          );
+                          return (
+                            <Chip key={sk} tone={hasSkill ? 'good' : 'neutral'}>
+                              {sk}
+                            </Chip>
+                          );
+                        })}
+                      </div>
+                    ) : null}
+
+                    <div style={{ fontSize: 13, color: 'var(--muted)', lineHeight: 1.55, whiteSpace: isExpanded ? 'pre-wrap' : 'normal' }}>
+                      {isExpanded || plainDesc.length <= 240 ? plainDesc : `${plainDesc.slice(0, 240)}…`}
+                    </div>
+
+                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center' }}>
+                      <button
+                        type="button"
+                        className={`btn field-sm ${isLiked ? 'btn-primary' : ''}`}
+                        onClick={() => void handleToggleAction(job.id, 'liked')}
+                      >
+                        {isLiked ? 'Liked' : 'Like'}
+                      </button>
+                      <button
+                        type="button"
+                        className={`btn field-sm ${isSaved ? 'btn-primary' : ''}`}
+                        onClick={() => void handleToggleAction(job.id, 'saved')}
+                      >
+                        {isSaved ? 'Saved' : 'Save'}
+                      </button>
+                      <button
+                        type="button"
+                        className="btn field-sm"
+                        onClick={() => setMeterJob(job)}
+                      >
+                        Skill Meter & FLYY4
+                      </button>
+                      <button
+                        type="button"
+                        className="btn btn-primary field-sm"
+                        onClick={() => setCvJob(job)}
+                      >
+                        {existingApp && existingApp.status !== 'withdrawn'
+                          ? 'Update CV & Re-apply'
+                          : 'Tailor CV & Apply'}
+                      </button>
+                      {plainDesc.length > 240 ? (
+                        <button
+                          type="button"
+                          className="btn field-sm"
+                          onClick={() => setExpandedJobId(isExpanded ? null : job.id)}
+                        >
+                          {isExpanded ? 'Show less' : 'Full details'}
+                        </button>
+                      ) : null}
+                      {job.apply_url ? (
+                        <a
+                          href={job.apply_url}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="btn field-sm"
+                        >
+                          Source link
+                        </a>
+                      ) : null}
+                    </div>
+                  </div>
+                </Card>
+              );
+            })}
           </div>
         )}
       </div>
@@ -541,14 +780,7 @@ export function StudentPlacementsPage() {
               }}
             >
               <svg width="76" height="76" viewBox="0 0 80 80" aria-label={`Skill match ${meterData.match.scorePct}%`}>
-                <circle
-                  cx="40"
-                  cy="40"
-                  r="34"
-                  fill="none"
-                  stroke="var(--border)"
-                  strokeWidth="8"
-                />
+                <circle cx="40" cy="40" r="34" fill="none" stroke="var(--border)" strokeWidth="8" />
                 <circle
                   cx="40"
                   cy="40"
@@ -566,20 +798,13 @@ export function StudentPlacementsPage() {
                   strokeDasharray={`${(meterData.match.scorePct / 100) * 213.6} 213.6`}
                   transform="rotate(-90 40 40)"
                 />
-                <text
-                  x="40"
-                  y="45"
-                  textAnchor="middle"
-                  fontSize="16"
-                  fontWeight="700"
-                  fill="currentColor"
-                >
+                <text x="40" y="45" textAnchor="middle" fontSize="16" fontWeight="700" fill="currentColor">
                   {meterData.match.scorePct}%
                 </text>
               </svg>
               <div style={{ flex: 1 }}>
                 <div style={{ fontWeight: 700, fontSize: 15 }}>
-                  {meterData.job.company} · {meterData.job.field}
+                  {meterData.job.company} · {meterData.job.country || 'Global'}
                 </div>
                 <div style={{ fontSize: 13, color: 'var(--muted)', marginTop: 4 }}>
                   {meterData.match.matchedSkills.length} of {meterData.jdSkills.length || 0} JD skills matched
@@ -594,9 +819,7 @@ export function StudentPlacementsPage() {
               ) : (
                 <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
                   {meterData.match.matchedSkills.map((s) => (
-                    <Chip key={s} tone="good">
-                      {s}
-                    </Chip>
+                    <Chip key={s} tone="good">{s}</Chip>
                   ))}
                 </div>
               )}
@@ -609,9 +832,7 @@ export function StudentPlacementsPage() {
               ) : (
                 <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
                   {meterData.match.missingSkills.map((s) => (
-                    <Chip key={s} tone="bad">
-                      {s}
-                    </Chip>
+                    <Chip key={s} tone="bad">{s}</Chip>
                   ))}
                 </div>
               )}
@@ -629,65 +850,50 @@ export function StudentPlacementsPage() {
             <div>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
                 <strong style={{ fontSize: 13 }}>Recommended FLYY4 Industry Certifications</strong>
-                <a
-                  href="https://flyy4.com"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  style={{ fontSize: 12, textDecoration: 'underline' }}
-                >
+                <a href="https://flyy4.com" target="_blank" rel="noopener noreferrer" style={{ fontSize: 12, textDecoration: 'underline' }}>
                   flyy4.com
                 </a>
               </div>
-              {meterData.certs.length === 0 ? (
-                <div style={{ fontSize: 12, color: 'var(--muted)' }}>
-                  Explore career-aligned tracks on{' '}
-                  <a href="https://flyy4.com" target="_blank" rel="noopener noreferrer">
-                    flyy4.com
-                  </a>
-                  .
-                </div>
-              ) : (
-                <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-                  {meterData.certs.map(({ certification, coveredGaps }) => (
-                    <div
-                      key={certification.id}
-                      style={{
-                        padding: 10,
-                        borderRadius: 6,
-                        border: '1px solid var(--border-soft)',
-                        display: 'flex',
-                        flexDirection: 'column',
-                        gap: 4,
-                      }}
-                    >
-                      <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8, alignItems: 'center' }}>
-                        <strong style={{ fontSize: 13 }}>
-                          {certification.provider} · {certification.title}
-                        </strong>
-                        <Chip tone="good">{certification.level}</Chip>
-                      </div>
-                      <div style={{ fontSize: 12, color: 'var(--muted)' }}>
-                        {certification.description} ({certification.duration_hint})
-                      </div>
-                      {coveredGaps.length > 0 ? (
-                        <div style={{ fontSize: 12, color: 'var(--assist)' }}>
-                          Closes gaps: {coveredGaps.join(', ')}
-                        </div>
-                      ) : null}
-                      <div>
-                        <a
-                          href={certification.flyy4_url || 'https://flyy4.com'}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="btn field-sm"
-                        >
-                          View on FLYY4
-                        </a>
-                      </div>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                {meterData.certs.map(({ certification, coveredGaps }) => (
+                  <div
+                    key={certification.id}
+                    style={{
+                      padding: 10,
+                      borderRadius: 6,
+                      border: '1px solid var(--border-soft)',
+                      display: 'flex',
+                      flexDirection: 'column',
+                      gap: 4,
+                    }}
+                  >
+                    <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8, alignItems: 'center' }}>
+                      <strong style={{ fontSize: 13 }}>
+                        {certification.provider} · {certification.title}
+                      </strong>
+                      <Chip tone="good">{certification.level}</Chip>
                     </div>
-                  ))}
-                </div>
-              )}
+                    <div style={{ fontSize: 12, color: 'var(--muted)' }}>
+                      {certification.description} ({certification.duration_hint})
+                    </div>
+                    {coveredGaps.length > 0 ? (
+                      <div style={{ fontSize: 12, color: 'var(--assist)' }}>
+                        Closes gaps: {coveredGaps.join(', ')}
+                      </div>
+                    ) : null}
+                    <div>
+                      <a
+                        href={certification.flyy4_url || 'https://flyy4.com'}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="btn field-sm"
+                      >
+                        View on FLYY4
+                      </a>
+                    </div>
+                  </div>
+                ))}
+              </div>
             </div>
 
             <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
