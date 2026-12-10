@@ -40,6 +40,17 @@ const LANG_SKILL_MAP: Record<string, string> = {
   go: 'Go',
 };
 
+function cleanPlainText(raw: string): string {
+  return raw
+    .replace(/&lt;/gi, '<')
+    .replace(/&gt;/gi, '>')
+    .replace(/&amp;/gi, '&')
+    .replace(/&nbsp;/gi, ' ')
+    .replace(/<[^>]+>/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
 function isInternshipJob(job: PlacementJob): boolean {
   return (
     job.job_type.toLowerCase().includes('intern') ||
@@ -49,6 +60,9 @@ function isInternshipJob(job: PlacementJob): boolean {
 
 function isFresherJob(job: PlacementJob): boolean {
   if (isInternshipJob(job)) return false;
+  if (/\b(senior|sr\.?|staff|principal|lead|architect|manager|director|head)\b/i.test(job.title)) {
+    return false;
+  }
   return (
     job.experience_level === 'entry' ||
     /\bfresher\b|\bjunior\b|\bgraduate\b|\bentry\b/i.test(job.title)
@@ -435,8 +449,10 @@ export function StudentPlacementsPage() {
                         ) : null}
 
                         <div style={{ fontSize: 13, color: 'var(--muted)', lineHeight: 1.5 }}>
-                          {job.description.slice(0, 220)}
-                          {job.description.length > 220 ? '…' : ''}
+                          {(() => {
+                            const plain = cleanPlainText(job.description);
+                            return plain.length > 220 ? `${plain.slice(0, 220)}…` : plain;
+                          })()}
                         </div>
 
                         <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>

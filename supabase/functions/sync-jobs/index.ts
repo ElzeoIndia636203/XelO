@@ -57,19 +57,29 @@ const SKILL_PATTERNS: Array<{ label: string; re: RegExp }> = [
   { label: 'Testing', re: /\bunit test\b|\bplaywright\b|\bcypress\b|\bjest\b/i },
 ];
 
+function decodeEntities(text: string): string {
+  return text
+    .replace(/&nbsp;/gi, ' ')
+    .replace(/&amp;/gi, '&')
+    .replace(/&lt;/gi, '<')
+    .replace(/&gt;/gi, '>')
+    .replace(/&quot;/gi, '"')
+    .replace(/&#39;/gi, "'")
+    .replace(/&#x27;/gi, "'");
+}
+
 function stripHtml(html: string): string {
-  return html
-    .replace(/<style[\s\S]*?<\/style>/gi, ' ')
-    .replace(/<script[\s\S]*?<\/script>/gi, ' ')
-    .replace(/<(?:br|\/p|\/div|\/li|\/h[1-6])[^>]*>/gi, '\n')
-    .replace(/<li[^>]*>/gi, '• ')
+  // Decode entities first in case source double-encoded HTML tags (&lt;p&gt;)
+  const decoded = decodeEntities(html);
+  return decodeEntities(
+    decoded
+      .replace(/<style[\s\S]*?<\/style>/gi, ' ')
+      .replace(/<script[\s\S]*?<\/script>/gi, ' ')
+      .replace(/<(?:br|\/p|\/div|\/li|\/h[1-6])[^>]*>/gi, '\n')
+      .replace(/<li[^>]*>/gi, '• ')
+      .replace(/<[^>]+>/g, ' '),
+  )
     .replace(/<[^>]+>/g, ' ')
-    .replace(/&nbsp;/g, ' ')
-    .replace(/&amp;/g, '&')
-    .replace(/&lt;/g, '<')
-    .replace(/&gt;/g, '>')
-    .replace(/&quot;/g, '"')
-    .replace(/&#39;/g, "'")
     .replace(/[ \t]+\n/g, '\n')
     .replace(/\n{3,}/g, '\n\n')
     .replace(/[ \t]{2,}/g, ' ')
@@ -95,63 +105,85 @@ function extractSkills(title: string, description: string, tags: string[] = []):
   return Array.from(found).slice(0, 14);
 }
 
+function isEnglishTechJob(title: string, description: string, tags: string[] = []): boolean {
+  const t = title.toLowerCase();
+  const d = description.slice(0, 400).toLowerCase();
+  // Reject obvious non-English (German/French) postings
+  if (
+    /\(m\/w\/d\)|\(w\/m\/d\)|\(m\/f\/d\)|werkstudent|entwickler|kaufmann|berater/.test(t) ||
+    /\b(und|für|mit|wir suchen|deine aufgaben|das bringst du mit)\b/.test(d)
+  ) {
+    return false;
+  }
+  // Require tech/CS/engineering role keywords
+  const techTitle =
+    /\b(software|developer|engineer|programmer|sde|swe|frontend|front-end|backend|back-end|full[- ]?stack|devops|cloud|sre|data|ml|ai|machine learning|cyber\s?security|infosec|qa|sdet|test|android|ios|mobile|web|python|java|react|node|golang|rust|linux|network|sysadmin|systems|database|sql|it\s+intern|tech)\b/i;
+  if (techTitle.test(title)) return true;
+  if (tags.some((tg) => techTitle.test(tg))) return true;
+  return false;
+}
+
 function inferField(title: string, category?: string): string {
   const t = `${title} ${category ?? ''}`.toLowerCase();
-  if (/data|ml|ai|machine learning|analyst|scientist/.test(t)) return 'Data & AI';
-  if (/devops|cloud|sre|platform|infra|kubernetes/.test(t)) return 'Cloud & DevOps';
-  if (/security|cyber|soc|pentest|infosec/.test(t)) return 'Cybersecurity';
-  if (/frontend|react|ui|ux|angular|vue/.test(t)) return 'Frontend Engineering';
-  if (/backend|api|node|java|spring|django|go|rust/.test(t)) return 'Backend Engineering';
-  if (/qa|test|sdet|automation/.test(t)) return 'QA & Testing';
+  if (/\b(data|ml|ai|machine learning|analytics|scientist)\b/.test(t)) return 'Data & AI';
+  if (/\b(devops|cloud|sre|platform|infra|kubernetes)\b/.test(t)) return 'Cloud & DevOps';
+  if (/\b(security|cyber|soc|pentest|infosec|appsec)\b/.test(t)) return 'Cybersecurity';
+  if (/\b(frontend|front-end|react|ui|ux|angular|vue)\b/.test(t)) return 'Frontend Engineering';
+  if (/\b(backend|back-end|api|node|java|spring|django|golang|rust)\b/.test(t)) return 'Backend Engineering';
+  if (/\b(qa|test|sdet|automation)\b/.test(t)) return 'QA & Testing';
   return 'Software Engineering';
 }
 
 function inferJobType(title: string, rawType?: string): string {
   const combined = `${title} ${rawType ?? ''}`.toLowerCase();
-  if (/\bintern(ship)?\b|\btrainee\b|\bco-?op\b/.test(combined)) return 'internship';
+  if (/\bintern(ship)?\b|\btrainee\b|\bco-?op\b|\bapprentice\b/.test(combined)) return 'internship';
   return String(rawType || 'full_time').trim() || 'full_time';
 }
 
-function inferExperience(title: string): string {
-  const t = title.toLowerCase();
-  if (/intern|trainee|graduate|fresher|junior|jr\.?|entry/.test(t)) return 'entry';
-  if (/senior|sr\.?|staff|principal|lead|architect/.test(t)) return 'senior';
+function inferExperience(title: string, levelHint?: string): string {
+  const t = `${title} ${levelHint ?? ''}`.toLowerCase();
+  if (/\b(senior|sr\.?|staff|principal|lead|architect|manager|director|head)\b/.test(t)) return 'senior';
+  if (/\b(intern(ship)?|trainee|graduate|fresher|junior|jr\.?|entry|associate|i\b)\b/.test(t)) return 'entry';
   return 'mid';
 }
 
 async function fetchRemotive(nowIso: string): Promise<NormalizedJob[]> {
-  try {
-    const res = await fetchWithTimeout('https://remotive.com/api/remote-jobs?limit=30', {}, 12_000);
-    if (!res.ok) return [];
-    const data = (await res.json()) as {
-      jobs?: Array<{
-        id?: number;
-        title?: string;
-        company_name?: string;
-        category?: string;
-        tags?: string[];
-        job_type?: string;
-        publication_date?: string;
-        candidate_required_location?: string;
-        salary?: string;
-        description?: string;
-        url?: string;
-      }>;
-    };
-    const jobs = data.jobs ?? [];
-    return jobs
-      .filter((j) => j.id && j.title && j.company_name && j.url)
-      .slice(0, 25)
-      .map((j) => {
+  const urls = [
+    'https://remotive.com/api/remote-jobs?category=software-dev&limit=25',
+    'https://remotive.com/api/remote-jobs?category=data&limit=10',
+  ];
+  const out: NormalizedJob[] = [];
+  for (const url of urls) {
+    try {
+      const res = await fetchWithTimeout(url, {}, 12_000);
+      if (!res.ok) continue;
+      const data = (await res.json()) as {
+        jobs?: Array<{
+          id?: number;
+          title?: string;
+          company_name?: string;
+          category?: string;
+          tags?: string[];
+          job_type?: string;
+          publication_date?: string;
+          candidate_required_location?: string;
+          salary?: string;
+          description?: string;
+          url?: string;
+        }>;
+      };
+      for (const j of data.jobs ?? []) {
+        if (!j.id || !j.title || !j.company_name || !j.url) continue;
         const desc = stripHtml(j.description ?? '');
         const tags = Array.isArray(j.tags) ? j.tags : [];
-        return {
+        if (!isEnglishTechJob(String(j.title), desc, tags)) continue;
+        out.push({
           external_id: String(j.id),
-          source: 'remotive' as const,
+          source: 'remotive',
           title: String(j.title).trim(),
           company: String(j.company_name).trim(),
           location: String(j.candidate_required_location || 'Remote').trim(),
-          remote_type: 'remote' as const,
+          remote_type: 'remote',
           job_type: inferJobType(String(j.title), j.job_type),
           field: inferField(String(j.title), j.category),
           experience_level: inferExperience(String(j.title)),
@@ -162,11 +194,13 @@ async function fetchRemotive(nowIso: string): Promise<NormalizedJob[]> {
           posted_at: j.publication_date ? new Date(j.publication_date).toISOString() : nowIso,
           synced_at: nowIso,
           active: true,
-        };
-      });
-  } catch {
-    return [];
+        });
+      }
+    } catch {
+      // Ignore transient feed failure
+    }
   }
+  return out;
 }
 
 async function fetchArbeitnow(nowIso: string): Promise<NormalizedJob[]> {
@@ -187,88 +221,101 @@ async function fetchArbeitnow(nowIso: string): Promise<NormalizedJob[]> {
         created_at?: number;
       }>;
     };
-    const jobs = data.data ?? [];
-    return jobs
-      .filter((j) => j.slug && j.title && j.company_name && j.url)
-      .slice(0, 25)
-      .map((j) => {
-        const desc = stripHtml(j.description ?? '');
-        const tags = Array.isArray(j.tags) ? j.tags : [];
-        const postedMs = typeof j.created_at === 'number' ? j.created_at * 1000 : Date.now();
-        return {
-          external_id: String(j.slug),
-          source: 'arbeitnow' as const,
-          title: String(j.title).trim(),
-          company: String(j.company_name).trim(),
-          location: String(j.location || (j.remote ? 'Remote' : 'Europe')).trim(),
-          remote_type: j.remote ? ('remote' as const) : ('onsite' as const),
-          job_type: inferJobType(String(j.title), Array.isArray(j.job_types) && j.job_types[0] ? j.job_types[0] : 'full_time'),
-          field: inferField(String(j.title), tags.join(' ')),
-          experience_level: inferExperience(String(j.title)),
-          salary_text: '',
-          description: desc,
-          required_skills: extractSkills(String(j.title), desc, tags),
-          apply_url: String(j.url).trim(),
-          posted_at: new Date(postedMs).toISOString(),
-          synced_at: nowIso,
-          active: true,
-        };
+    const out: NormalizedJob[] = [];
+    for (const j of data.data ?? []) {
+      if (!j.slug || !j.title || !j.company_name || !j.url) continue;
+      const desc = stripHtml(j.description ?? '');
+      const tags = Array.isArray(j.tags) ? j.tags : [];
+      if (!isEnglishTechJob(String(j.title), desc, tags)) continue;
+      const postedMs = typeof j.created_at === 'number' ? j.created_at * 1000 : Date.now();
+      out.push({
+        external_id: String(j.slug),
+        source: 'arbeitnow',
+        title: String(j.title).trim(),
+        company: String(j.company_name).trim(),
+        location: String(j.location || (j.remote ? 'Remote' : 'Europe')).trim(),
+        remote_type: j.remote ? 'remote' : 'onsite',
+        job_type: inferJobType(
+          String(j.title),
+          Array.isArray(j.job_types) && j.job_types[0] ? j.job_types[0] : 'full_time',
+        ),
+        field: inferField(String(j.title), tags.join(' ')),
+        experience_level: inferExperience(String(j.title)),
+        salary_text: '',
+        description: desc,
+        required_skills: extractSkills(String(j.title), desc, tags),
+        apply_url: String(j.url).trim(),
+        posted_at: new Date(postedMs).toISOString(),
+        synced_at: nowIso,
+        active: true,
       });
+      if (out.length >= 20) break;
+    }
+    return out;
   } catch {
     return [];
   }
 }
 
 async function fetchTheMuse(nowIso: string): Promise<NormalizedJob[]> {
-  try {
-    const res = await fetchWithTimeout(
-      'https://www.themuse.com/api/public/jobs?category=Software%20Engineering&page=1',
-      {},
-      12_000,
-    );
-    if (!res.ok) return [];
-    const data = (await res.json()) as {
-      results?: Array<{
-        id?: number;
-        name?: string;
-        contents?: string;
-        publication_date?: string;
-        locations?: Array<{ name?: string }>;
-        levels?: Array<{ name?: string; short_name?: string }>;
-        company?: { name?: string };
-        refs?: { landing_page?: string };
-      }>;
-    };
-    const jobs = data.results ?? [];
-    return jobs
-      .filter((j) => j.id && j.name && j.company?.name && j.refs?.landing_page)
-      .slice(0, 25)
-      .map((j) => {
+  const endpoints = [
+    'https://www.themuse.com/api/public/jobs?category=Software%20Engineering&level=Internship&page=1',
+    'https://www.themuse.com/api/public/jobs?category=Software%20Engineering&level=Entry%20Level&page=1',
+    'https://www.themuse.com/api/public/jobs?category=Software%20Engineering&page=1',
+  ];
+  const out: NormalizedJob[] = [];
+  const seenIds = new Set<string>();
+
+  for (const url of endpoints) {
+    try {
+      const res = await fetchWithTimeout(url, {}, 12_000);
+      if (!res.ok) continue;
+      const data = (await res.json()) as {
+        results?: Array<{
+          id?: number;
+          name?: string;
+          contents?: string;
+          publication_date?: string;
+          locations?: Array<{ name?: string }>;
+          levels?: Array<{ name?: string; short_name?: string }>;
+          company?: { name?: string };
+          refs?: { landing_page?: string };
+        }>;
+      };
+      for (const j of data.results ?? []) {
+        if (!j.id || !j.name || !j.company?.name || !j.refs?.landing_page) continue;
+        const extId = String(j.id);
+        if (seenIds.has(extId)) continue;
+        seenIds.add(extId);
         const desc = stripHtml(j.contents ?? '');
         const loc = j.locations?.map((l) => l.name).filter(Boolean).join(', ') || 'Flexible';
         const isRemote = /remote|flexible/i.test(loc);
-        return {
-          external_id: String(j.id),
-          source: 'themuse' as const,
+        const levelHint = j.levels?.map((l) => `${l.name ?? ''} ${l.short_name ?? ''}`).join(' ') ?? '';
+        const isIntern = /intern/i.test(levelHint) || /\bintern\b/i.test(String(j.name));
+        out.push({
+          external_id: extId,
+          source: 'themuse',
           title: String(j.name).trim(),
-          company: String(j.company!.name).trim(),
+          company: String(j.company.name).trim(),
           location: loc,
-          remote_type: isRemote ? ('remote' as const) : ('hybrid' as const),
-          job_type: inferJobType(String(j.name), 'full_time'),
+          remote_type: isRemote ? 'remote' : 'hybrid',
+          job_type: isIntern ? 'internship' : inferJobType(String(j.name), 'full_time'),
           field: inferField(String(j.name)),
-          experience_level: j.levels?.[0]?.short_name ?? inferExperience(String(j.name)),
+          experience_level: inferExperience(String(j.name), levelHint),
           salary_text: '',
           description: desc,
           required_skills: extractSkills(String(j.name), desc),
-          apply_url: String(j.refs!.landing_page).trim(),
+          apply_url: String(j.refs.landing_page).trim(),
           posted_at: j.publication_date ? new Date(j.publication_date).toISOString() : nowIso,
           synced_at: nowIso,
           active: true,
-        };
-      });
-  } catch {
-    return [];
+        });
+      }
+    } catch {
+      // Ignore transient feed failure
+    }
   }
+  return out;
 }
 
 Deno.serve(withHandler(async (req: Request, { origin }) => {
@@ -301,7 +348,6 @@ Deno.serve(withHandler(async (req: Request, { origin }) => {
     }
     const rolesList = Array.isArray(prof.roles) ? prof.roles : [prof.role];
     if (!rolesList.includes('super_admin')) {
-      // Non-admins can only trigger a sync if the latest sync is older than 55 minutes
       const { data: latest } = await admin
         .from('placement_jobs')
         .select('synced_at')
@@ -327,6 +373,13 @@ Deno.serve(withHandler(async (req: Request, { origin }) => {
 
   const all = [...remotive, ...arbeitnow, ...themuse];
   if (all.length > 0) {
+    // Deactivate previously synced non-manual jobs that were not in this clean tech sync
+    await admin
+      .from('placement_jobs')
+      .update({ active: false })
+      .neq('source', 'manual')
+      .lt('synced_at', nowIso);
+
     const { error: upErr } = await admin
       .from('placement_jobs')
       .upsert(all, { onConflict: 'source,external_id' });
