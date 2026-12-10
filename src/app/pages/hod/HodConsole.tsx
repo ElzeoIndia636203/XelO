@@ -1513,7 +1513,7 @@ export default function HodConsole() {
     { id: 'calendar',  label: 'Academic calendar' },
     { id: 'feedback',  label: 'Feedback loop' },
     { id: 'live',      label: 'Live', badge: liveCount > 0 ? liveCount : undefined },
-    { id: 'bank',      label: 'Question bank' },
+    { id: 'bank',      label: 'End-sem questions' },
     { id: 'performance', label: 'Student performance' },
     { id: 'final',     label: 'Final marks' },
   ];
@@ -2912,26 +2912,17 @@ export default function HodConsole() {
       {/* ── Feedback loop ── */}
       {tab === 'feedback' && <FeedbackLoopTab departmentId={hodDeptId} />}
 
-      {/* ── Question bank ── */}
+      {/* ── End semester questions ── */}
       {tab === 'bank' && (
-        <div style={{ padding: 24 }}>
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end', flexWrap: 'wrap', gap: 12, marginBottom: 16 }}>
+        <div style={{ padding: 24, display: 'flex', flexDirection: 'column', gap: 16 }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end', flexWrap: 'wrap', gap: 12 }}>
             <div>
-              <h1 style={{ fontSize: '1.35rem', fontWeight: 700 }}>Department question bank</h1>
+              <h1 style={{ fontSize: '1.35rem', fontWeight: 700 }}>End semester questions</h1>
               <p style={{ fontSize: '0.84rem', color: 'var(--muted)', marginTop: 4 }}>
-                End-sem questions stored across department courses and batches, tagged by CO, difficulty, approval status, and exam usage.
+                Department end-semester question bank grouped by course.
               </p>
             </div>
             <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-              <select
-                aria-label="Filter bank by course"
-                value={bankCourseFilter}
-                onChange={(e) => setBankCourseFilter(e.target.value)}
-                style={{ borderRadius: 4, border: '1px solid var(--border)', padding: '6px 10px', fontSize: '0.82rem', background: 'var(--surface)', color: 'var(--text)' }}
-              >
-                <option value="">All courses</option>
-                {courses.map((c) => <option key={c.id} value={c.id}>{c.code} · {c.title}</option>)}
-              </select>
               <select
                 aria-label="Filter bank by difficulty"
                 value={bankDiffFilter}
@@ -2945,7 +2936,7 @@ export default function HodConsole() {
               </select>
               <input
                 type="search"
-                aria-label="Search question bank"
+                aria-label="Search end semester questions"
                 placeholder="Search title or CO…"
                 value={bankSearch}
                 onChange={(e) => setBankSearch(e.target.value)}
@@ -2954,37 +2945,92 @@ export default function HodConsole() {
             </div>
           </div>
 
+          {/* Course tabs */}
+          <div role="tablist" aria-label="Course question banks" style={{ display: 'flex', gap: 6, flexWrap: 'wrap', borderBottom: '1px solid var(--border)', paddingBottom: 10 }}>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={bankCourseFilter === ''}
+              className={bankCourseFilter === '' ? 'btn btn-primary field-sm' : 'btn field-sm'}
+              onClick={() => setBankCourseFilter('')}
+            >
+              All courses
+            </button>
+            {courses.map((c) => (
+              <button
+                key={c.id}
+                type="button"
+                role="tab"
+                aria-selected={bankCourseFilter === c.id}
+                className={bankCourseFilter === c.id ? 'btn btn-primary field-sm' : 'btn field-sm'}
+                onClick={() => setBankCourseFilter(c.id)}
+              >
+                {c.code} · {c.title}
+              </button>
+            ))}
+          </div>
+
           {bankLoading ? (
-            <div style={{ color: 'var(--muted)' }}>Loading question bank…</div>
+            <div style={{ color: 'var(--muted)' }}>Loading end semester questions…</div>
           ) : bankRows.length === 0 ? (
-            <div style={{ color: 'var(--muted)' }}>No end-sem questions in the department bank matching the current filters.</div>
-          ) : (
-            <div style={{ overflowX: 'auto' }}>
-              <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '0.85rem', minWidth: 800 }}>
-                <thead>
-                  <tr style={{ borderBottom: '1px solid var(--border)' }}>
-                    {['Course', 'Batch', 'CO', 'Difficulty', 'Title', 'Approved', 'Valid', 'Exam usage'].map(h => (
-                      <th key={h} style={{ textAlign: 'left', padding: '6px 10px', color: 'var(--muted)', fontWeight: 500, whiteSpace: 'nowrap' }}>{h}</th>
-                    ))}
-                  </tr>
-                </thead>
-                <tbody>
-                  {bankRows.map((q) => (
-                    <tr key={q.question_id} style={{ borderBottom: '1px solid var(--border)' }}>
-                      <td style={{ padding: '8px 10px', fontFamily: 'var(--mono)', fontWeight: 600 }}>{q.course_code}</td>
-                      <td style={{ padding: '8px 10px', color: 'var(--muted)' }}>{q.batch_name || '—'}</td>
-                      <td style={{ padding: '8px 10px', fontFamily: 'var(--mono)' }}>{q.co_code}</td>
-                      <td style={{ padding: '8px 10px', textTransform: 'capitalize' }}>{q.difficulty}</td>
-                      <td style={{ padding: '8px 10px', fontWeight: 500 }}>{q.title}</td>
-                      <td style={{ padding: '8px 10px' }}><StatusChip status={q.approved ? 'approved' : 'draft'} /></td>
-                      <td style={{ padding: '8px 10px', color: q.valid ? '#16a34a' : '#dc2626' }}>{q.valid ? 'Yes' : 'No'}</td>
-                      <td style={{ padding: '8px 10px', fontFamily: 'var(--mono)' }}>{q.usage_count}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          )}
+            <div style={{ color: 'var(--muted)' }}>No end semester questions matching the current filters.</div>
+          ) : (() => {
+            const grouped = new Map<string, { code: string; title: string; rows: typeof bankRows }>();
+            for (const q of bankRows) {
+              const key = q.course_code || 'Other';
+              const courseObj = courses.find((c) => c.code === q.course_code);
+              const existing = grouped.get(key);
+              if (existing) {
+                existing.rows.push(q);
+              } else {
+                grouped.set(key, {
+                  code: key,
+                  title: courseObj?.title ?? '',
+                  rows: [q],
+                });
+              }
+            }
+            return (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
+                {Array.from(grouped.values()).map((grp) => (
+                  <div key={grp.code} style={{ border: '1px solid var(--border)', borderRadius: 6, overflow: 'hidden', background: 'var(--surface)' }}>
+                    <div style={{ padding: '10px 14px', borderBottom: '1px solid var(--border)', background: 'var(--surface-alt)', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+                      <strong style={{ fontSize: '0.92rem' }}>
+                        {grp.code}{grp.title ? ` · ${grp.title}` : ''} — End semester questions
+                      </strong>
+                      <span className="mono" style={{ fontSize: '0.78rem', color: 'var(--muted)' }}>
+                        {grp.rows.length} question{grp.rows.length === 1 ? '' : 's'}
+                      </span>
+                    </div>
+                    <div style={{ overflowX: 'auto' }}>
+                      <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '0.85rem', minWidth: 760 }}>
+                        <thead>
+                          <tr style={{ borderBottom: '1px solid var(--border)' }}>
+                            {['Batch', 'CO', 'Difficulty', 'Title', 'Approved', 'Valid', 'Exam usage'].map(h => (
+                              <th key={h} style={{ textAlign: 'left', padding: '6px 10px', color: 'var(--muted)', fontWeight: 500, whiteSpace: 'nowrap' }}>{h}</th>
+                            ))}
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {grp.rows.map((q) => (
+                            <tr key={q.question_id} style={{ borderBottom: '1px solid var(--border)' }}>
+                              <td style={{ padding: '8px 10px', color: 'var(--muted)' }}>{q.batch_name || '—'}</td>
+                              <td style={{ padding: '8px 10px', fontFamily: 'var(--mono)' }}>{q.co_code}</td>
+                              <td style={{ padding: '8px 10px', textTransform: 'capitalize' }}>{q.difficulty}</td>
+                              <td style={{ padding: '8px 10px', fontWeight: 500 }}>{q.title}</td>
+                              <td style={{ padding: '8px 10px' }}><StatusChip status={q.approved ? 'approved' : 'draft'} /></td>
+                              <td style={{ padding: '8px 10px', color: q.valid ? '#16a34a' : '#dc2626' }}>{q.valid ? 'Yes' : 'No'}</td>
+                              <td style={{ padding: '8px 10px', fontFamily: 'var(--mono)' }}>{q.usage_count}</td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            );
+          })()}
         </div>
       )}
 
