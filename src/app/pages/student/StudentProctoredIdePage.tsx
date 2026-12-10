@@ -6,12 +6,14 @@ import { Workbench, type WorkbenchQuestion } from '../../../components/Workbench
 import { errorMessage } from '../../../lib/errors';
 import {
   AUTOSAVE_INTERVAL_MS,
+  defaultProctorConfig,
   FACE_CHECK_INTERVAL_MS,
   formatExamCountdown,
   NO_FACE_TRIGGER_MS,
   PROCTOR_WARNING_THRESHOLD,
   type ProctorEventKind,
 } from '../../../lib/logic/proctor';
+import { PreflightChecklist } from './components/PreflightChecklist';
 import {
   detectFacesInFrame,
   getProctorStreams,
@@ -54,6 +56,17 @@ export function StudentProctoredIdePage() {
   const [tabSwitches, setTabSwitches] = useState(0);
   const [fullscreenOk, setFullscreenOk] = useState(Boolean(document.fullscreenElement));
   const [saveState, setSaveState] = useState('Saved');
+  const [preflightPassed, setPreflightPassed] = useState(() => {
+    const { camStream } = getProctorStreams();
+    return Boolean(
+      camStream?.active &&
+        camStream.getVideoTracks().some((t) => t.readyState === 'live') &&
+        camStream.getAudioTracks().some((t) => t.readyState === 'live') &&
+        typeof document !== 'undefined' &&
+        Boolean(document.fullscreenElement) &&
+        (typeof navigator === 'undefined' || navigator.onLine),
+    );
+  });
 
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const noFaceSinceRef = useRef<number | null>(null);
@@ -146,14 +159,15 @@ export function StudentProctoredIdePage() {
     [paperId, warnings],
   );
 
-  // Attach camera stream from waiting room
+  // Attach camera stream from waiting room or preflight check
   useEffect(() => {
+    if (!preflightPassed) return;
     const { camStream } = getProctorStreams();
     if (videoRef.current && camStream) {
       videoRef.current.srcObject = camStream;
       void videoRef.current.play().catch(() => undefined);
     }
-  }, [loading]);
+  }, [loading, preflightPassed]);
 
   // Countdown timer
   useEffect(() => {
@@ -169,6 +183,7 @@ export function StudentProctoredIdePage() {
 
   // Face detection every 2s
   useEffect(() => {
+    if (!preflightPassed || loading || !paper) return;
     let active = true;
     const timer = setInterval(async () => {
       if (!active || !videoRef.current || videoRef.current.readyState < 2) return;
@@ -198,10 +213,11 @@ export function StudentProctoredIdePage() {
       active = false;
       clearInterval(timer);
     };
-  }, [recordViolation]);
+  }, [preflightPassed, loading, paper, recordViolation]);
 
   // Lockdown listeners
   useEffect(() => {
+    if (!preflightPassed || loading || !paper) return;
     const onVisibility = () => {
       if (document.hidden) {
         setTabSwitches((c) => c + 1);
@@ -246,7 +262,7 @@ export function StudentProctoredIdePage() {
       document.removeEventListener('drop', blockContext);
       window.removeEventListener('keydown', onKeyDown);
     };
-  }, [recordViolation]);
+  }, [preflightPassed, loading, paper, recordViolation]);
 
   // Periodic save status heartbeat (10s)
   useEffect(() => {
@@ -279,6 +295,24 @@ export function StudentProctoredIdePage() {
       <main className="st-main-narrow">
         <ErrorState message={err || 'Exam paper not found.'} onRetry={() => void loadExam()} />
       </main>
+    );
+  }
+
+  if (!preflightPassed && !paper.submitted_at) {
+    return (
+      <ExamDeviceGate required>
+        <main className="st-main-medium st-stack-md">
+          <PreflightChecklist
+            title={`${course.code} · End-sem practical`}
+            config={defaultProctorConfig(3)}
+            submitLabel="Enter fullscreen & start exam"
+            onReadyToStart={() => {
+              setFullscreenOk(Boolean(document.fullscreenElement));
+              setPreflightPassed(true);
+            }}
+          />
+        </main>
+      </ExamDeviceGate>
     );
   }
 

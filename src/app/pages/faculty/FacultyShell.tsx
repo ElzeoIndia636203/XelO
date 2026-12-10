@@ -16,6 +16,7 @@ interface StepDef {
   phase: 'Plan' | 'Prepare' | 'Run' | 'Complete';
   done: boolean;
   locked: boolean;
+  lockReason?: string;
   meta: string;
 }
 
@@ -109,7 +110,12 @@ export function FacultyShell({
   const navigate = useNavigate();
   const [cmd, setCmd] = useState('');
   const [askReply, setAskReply] = useState<string | null>(null);
-  const [railHidden, setRailHidden] = useState(false);
+  const [railHidden, setRailHidden] = useState(() =>
+    typeof window !== 'undefined' ? window.innerWidth < 900 : false,
+  );
+  const [assistHidden, setAssistHidden] = useState(() =>
+    typeof window !== 'undefined' ? window.innerWidth < 1100 : false,
+  );
 
   const planApproved = course.plan_status === 'approved';
   const activeCount = sessions.filter((s) => s.status === 'active' || s.status === 'conducted').length;
@@ -120,6 +126,41 @@ export function FacultyShell({
     sessions.length > 0 && pickedSessionsCount === sessions.length,
     sessions.length > 0 && banksReadySessionsCount === sessions.length,
   ].filter(Boolean).length;
+
+  const prepLockReason =
+    !planApproved && sessions.length === 0
+      ? 'Missing: HOD approval on Course setup (Step 1) and at least 1 planned session (Step 3).'
+      : !planApproved
+        ? 'Missing: HOD approval on Course setup (Step 1).'
+        : sessions.length === 0
+          ? 'Missing: at least 1 planned session in Session plan (Step 3).'
+          : undefined;
+
+  const sessionsLockReason =
+    activeCount === 0
+      ? !planApproved
+        ? 'Missing: HOD approval on Course setup (Step 1), then activate a session.'
+        : sessions.length === 0
+          ? 'Missing: create a session plan (Step 3) and prepare questions & banks.'
+          : pickedSessionsCount === 0
+            ? 'Missing: approve 2 lab questions (Step 4) and both test banks (Step 5) for at least 1 session.'
+            : banksReadySessionsCount === 0
+              ? 'Missing: approve pre-test and post-test banks (Step 5) for a session with picked questions.'
+              : 'Missing: at least 1 active session (approve 2 questions + both banks).'
+      : undefined;
+
+  const batchPlanLockReason =
+    !planApproved && batches.length === 0
+      ? 'Missing: HOD approval on Course setup (Step 1) and at least 1 batch (Step 2).'
+      : !planApproved
+        ? 'Missing: HOD approval on Course setup (Step 1).'
+        : batches.length === 0
+          ? 'Missing: at least 1 batch created in Batches (Step 2).'
+          : undefined;
+
+  const reportsLockReason = !planApproved
+    ? 'Missing: HOD approval on Course setup (Step 1).'
+    : undefined;
 
   const steps: StepDef[] = [
     {
@@ -156,6 +197,7 @@ export function FacultyShell({
       phase: 'Prepare',
       done: sessions.length > 0 && pickedSessionsCount === sessions.length,
       locked: !planApproved || sessions.length === 0,
+      lockReason: prepLockReason,
       meta: `${pickedSessionsCount}/${sessions.length || 30}`,
     },
     {
@@ -165,6 +207,7 @@ export function FacultyShell({
       phase: 'Prepare',
       done: sessions.length > 0 && banksReadySessionsCount === sessions.length,
       locked: !planApproved || sessions.length === 0,
+      lockReason: prepLockReason,
       meta: `${banksReadySessionsCount}/${sessions.length || 30}`,
     },
     {
@@ -174,6 +217,7 @@ export function FacultyShell({
       phase: 'Run',
       done: false,
       locked: activeCount === 0,
+      lockReason: sessionsLockReason,
       meta: activeCount > 0 ? 'ready' : 'locked',
     },
     {
@@ -183,6 +227,7 @@ export function FacultyShell({
       phase: 'Run',
       done: false,
       locked: !planApproved || batches.length === 0,
+      lockReason: batchPlanLockReason,
       meta: batches.length > 0 ? `${batches.length} batches` : 'locked',
     },
     {
@@ -210,6 +255,7 @@ export function FacultyShell({
       phase: 'Run',
       done: false,
       locked: !planApproved || batches.length === 0,
+      lockReason: batchPlanLockReason,
       meta: 'end-sem',
     },
     {
@@ -219,6 +265,7 @@ export function FacultyShell({
       phase: 'Complete',
       done: false,
       locked: !planApproved,
+      lockReason: reportsLockReason,
       meta: '—',
     },
   ];
@@ -246,6 +293,9 @@ export function FacultyShell({
   const todaySessions = sessions.filter((s) => s.scheduled_date === today);
 
   function goStep(stepId: FacultyStepId, query = '') {
+    if (typeof window !== 'undefined' && window.innerWidth < 900) {
+      setRailHidden(true);
+    }
     navigate(`/faculty/c/${course.id}/${stepId}${query}`);
   }
 
@@ -271,14 +321,26 @@ export function FacultyShell({
   return (
     <div className="console-wrap">
       <aside
+        id="faculty-lifecycle-rail"
         className="console-rail dark-surface no-print"
         aria-label="Lab lifecycle"
         data-collapsed={railHidden ? 'true' : 'false'}
         aria-hidden={railHidden}
       >
         <div style={{ padding: '0 6px', display: 'flex', flexDirection: 'column', gap: 4 }}>
-          <div style={{ fontSize: 20, lineHeight: 1.2 }}>
-            <Wordmark dark sub="Assist" />
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
+            <div style={{ fontSize: 20, lineHeight: 1.2 }}>
+              <Wordmark dark sub="Assist" />
+            </div>
+            <button
+              type="button"
+              className="btn field-sm faculty-rail-close"
+              onClick={() => setRailHidden(true)}
+              aria-label="Close steps panel"
+              style={{ background: '#2C2B28', borderColor: '#4A4842', color: '#E8E6DF', padding: '0 8px' }}
+            >
+              Close
+            </button>
           </div>
           <div style={{ fontSize: 11, color: '#A8A69E' }}>Faculty workspace</div>
           <Link to="/faculty" style={{ fontSize: 12, color: '#CFCDC5', marginTop: 4 }}>
@@ -328,52 +390,79 @@ export function FacultyShell({
                 .map((s) => {
                   const isCurrent = s.id === activeStep;
                   return (
-                    <button
+                    <div
                       key={s.id}
-                      type="button"
-                      disabled={s.locked}
-                      aria-current={isCurrent ? 'step' : undefined}
-                      onClick={() => goStep(s.id)}
-                      style={{
-                        display: 'flex',
-                        alignItems: 'center',
-                        gap: 10,
-                        width: '100%',
-                        minHeight: 36,
-                        padding: '0 8px',
-                        border: 0,
-                        borderRadius: 5,
-                        cursor: s.locked ? 'not-allowed' : 'pointer',
-                        fontSize: 13,
-                        background: isCurrent ? '#2C2B28' : 'transparent',
-                        color: s.locked ? '#6B6A63' : isCurrent ? '#FFFFFF' : '#CFCDC5',
-                        fontWeight: isCurrent ? 600 : 400,
-                      }}
+                      className="faculty-step-item"
+                      data-locked={s.locked ? 'true' : 'false'}
+                      title={s.locked ? s.lockReason : undefined}
                     >
-                      <span
-                        className="mono"
+                      <button
+                        type="button"
+                        disabled={s.locked}
+                        aria-current={isCurrent ? 'step' : undefined}
+                        aria-describedby={s.locked && s.lockReason ? `step-lock-${s.id}` : undefined}
+                        onClick={() => goStep(s.id)}
                         style={{
-                          width: 18,
-                          height: 18,
-                          flex: 'none',
-                          borderRadius: '50%',
                           display: 'flex',
                           alignItems: 'center',
-                          justifyContent: 'center',
-                          fontSize: 10,
-                          fontWeight: 600,
-                          background: s.done ? 'var(--teal)' : 'transparent',
-                          border: `1px solid ${s.done ? 'var(--teal)' : s.locked ? '#3E3D39' : '#57554F'}`,
-                          color: s.locked ? '#6B6A63' : '#FFFFFF',
+                          gap: 10,
+                          width: '100%',
+                          minHeight: 36,
+                          padding: '0 8px',
+                          border: 0,
+                          borderRadius: 5,
+                          cursor: s.locked ? 'not-allowed' : 'pointer',
+                          fontSize: 13,
+                          background: isCurrent ? '#2C2B28' : 'transparent',
+                          color: s.locked ? '#8A887E' : isCurrent ? '#FFFFFF' : '#CFCDC5',
+                          fontWeight: isCurrent ? 600 : 400,
                         }}
                       >
-                        {s.done ? '✓' : s.num}
-                      </span>
-                      <span style={{ flex: 1, textAlign: 'left' }}>{s.label}</span>
-                      <span className="mono" style={{ fontSize: 11, color: s.locked ? '#6B6A63' : '#A8A69E' }}>
-                        {s.meta}
-                      </span>
-                    </button>
+                        <span
+                          className="mono"
+                          style={{
+                            width: 18,
+                            height: 18,
+                            flex: 'none',
+                            borderRadius: '50%',
+                            display: 'flex',
+                            alignItems: 'center',
+                            justifyContent: 'center',
+                            fontSize: 10,
+                            fontWeight: 600,
+                            background: s.done ? 'var(--teal)' : 'transparent',
+                            border: `1px solid ${s.done ? 'var(--teal)' : s.locked ? '#3E3D39' : '#57554F'}`,
+                            color: s.locked ? '#8A887E' : '#FFFFFF',
+                          }}
+                        >
+                          {s.done ? '✓' : s.num}
+                        </span>
+                        <span style={{ flex: 1, textAlign: 'left' }}>{s.label}</span>
+                        {s.locked ? (
+                          <svg
+                            width="11"
+                            height="11"
+                            viewBox="0 0 24 24"
+                            fill="none"
+                            stroke="currentColor"
+                            strokeWidth="2"
+                            aria-hidden="true"
+                            style={{ flex: 'none', opacity: 0.75 }}
+                          >
+                            <rect x="4" y="11" width="16" height="10" rx="2" />
+                            <path d="M8 11V7a4 4 0 0 1 8 0v4" />
+                          </svg>
+                        ) : null}
+                        <span className="mono" style={{ fontSize: 11, color: s.locked ? '#8A887E' : '#A8A69E' }}>
+                          {s.meta}
+                        </span>
+                      </button>
+                      {s.locked && s.lockReason ? (
+                        <div id={`step-lock-${s.id}`} role="tooltip" className="faculty-step-tooltip">
+                          {s.lockReason}
+                        </div>
+                      ) : null}
+                    </div>
                   );
                 })}
             </div>
@@ -441,9 +530,10 @@ export function FacultyShell({
             type="button"
             className="btn field-sm"
             aria-expanded={!railHidden}
+            aria-controls="faculty-lifecycle-rail"
             onClick={() => setRailHidden((v) => !v)}
           >
-            {railHidden ? 'Show panel' : 'Hide panel'}
+            {railHidden ? 'Show steps' : 'Hide steps'}
           </button>
           <form onSubmit={handleAsk} style={{ flex: '1 1 320px', display: 'flex', gap: 8 }}>
             <label htmlFor="ask-assist" style={{ position: 'absolute', left: -9999 }}>
@@ -501,6 +591,15 @@ export function FacultyShell({
           </div>
 
           <ThemeToggle />
+          <button
+            type="button"
+            className="btn field-sm"
+            aria-expanded={!assistHidden}
+            aria-controls="faculty-assist-rail"
+            onClick={() => setAssistHidden((v) => !v)}
+          >
+            {assistHidden ? 'Show Assist' : 'Hide Assist'}
+          </button>
           <NotificationBell variant="light" />
           <div style={{ fontSize: 12, color: 'var(--muted)' }}>{facultyName}</div>
         </header>
@@ -513,8 +612,8 @@ export function FacultyShell({
           </div>
         ) : null}
 
-        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 24, padding: 24, alignItems: 'flex-start' }}>
-          <main style={{ flex: '999 1 560px', minWidth: 0, display: 'flex', flexDirection: 'column', gap: 18 }}>
+        <div className="faculty-workspace-grid">
+          <main className="faculty-workspace-main">
             <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'baseline', justifyContent: 'space-between', gap: 8 }}>
               <div>
                 <div className="page-kicker">{meta.kicker}</div>
@@ -526,9 +625,11 @@ export function FacultyShell({
           </main>
 
           <aside
+            id="faculty-assist-rail"
             aria-label="Assist"
-            className="no-print"
-            style={{ flex: '1 1 280px', maxWidth: 340, display: 'flex', flexDirection: 'column', gap: 14 }}
+            className="no-print faculty-assist-rail"
+            data-collapsed={assistHidden ? 'true' : 'false'}
+            aria-hidden={assistHidden}
           >
             <div className="card">
               <div className="card-head">

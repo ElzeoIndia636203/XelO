@@ -15,7 +15,7 @@ import { rpc, supabase } from '../../../lib/supabase';
 import type { AttendanceState, BankType, Course, SessionStatus } from '../../../lib/types';
 import { CourseSummaryCard } from './components/CourseSummaryCard';
 import { JoinCodeCard } from './components/JoinCodeCard';
-import { TodayActionCard } from './components/TodayActionCard';
+import { TodayActionCard, type HomeEndsemItem } from './components/TodayActionCard';
 import { StudentShell } from './StudentShell';
 
 export interface StudentHomeSummary {
@@ -120,6 +120,78 @@ export function StudentHomePage() {
   const reload = () => {
     void queryClient.invalidateQueries({ queryKey: studentQueryKeys.all });
   };
+
+  const batchIdsKey = (data?.enrollments ?? []).map((e) => e.batch_id).sort().join(',');
+  const { data: endsemItems = [] } = useQuery<HomeEndsemItem[]>({
+    queryKey: ['student', 'home-endsem', uid, batchIdsKey],
+    enabled: Boolean(uid) && (data?.enrollments.length ?? 0) > 0,
+    queryFn: async () => {
+      try {
+        const batchIds = (data?.enrollments ?? []).map((e) => e.batch_id);
+        if (batchIds.length === 0) return [];
+        const { data: assessRows, error: ae } = await supabase
+          .from('assessments')
+          .select('id, course_id, batch_id, stage, scheduled_at, room')
+          .in('batch_id', batchIds)
+          .in('stage', ['live', 'scheduled']);
+        if (ae || !assessRows || assessRows.length === 0) return [];
+        const typedAssess = assessRows as Array<{
+          id: string;
+          course_id: string;
+          batch_id: string;
+          stage: 'scheduled' | 'live';
+          scheduled_at: string | null;
+          room: string;
+        }>;
+        const { data: paperRows } = await supabase
+          .from('exam_papers')
+          .select('id, assessment_id, submitted_at')
+          .eq('student_id', uid)
+          .in('assessment_id', typedAssess.map((a) => a.id));
+        const paperByAssess = new Map(
+          ((paperRows ?? []) as Array<{ id: string; assessment_id: string; submitted_at: string | null }>).map((p) => [
+            p.assessment_id,
+            p,
+          ]),
+        );
+        const courseMap = new Map((data?.courses ?? []).map((c) => [c.id, c]));
+        return typedAssess.map((a) => {
+          const co = courseMap.get(a.course_id);
+          const paper = paperByAssess.get(a.id);
+          return {
+            assessmentId: a.id,
+            courseId: a.course_id,
+            courseCode: co?.code ?? 'Course',
+            courseTitle: co?.title ?? 'End-sem practical',
+            stage: a.stage,
+            scheduledAt: a.scheduled_at,
+            room: a.room ?? '',
+            paperId: paper?.id ?? null,
+            paperSubmitted: Boolean(paper?.submitted_at),
+          };
+        });
+      } catch {
+        return [];
+      }
+    },
+  });
+
+  const liveEndsem = endsemItems.find((e) => e.stage === 'live' && !e.paperSubmitted) ?? null;
+  const scheduledEndsem = endsemItems.find((e) => e.stage === 'scheduled') ?? null;
+
+  async function startCourseInstantTest(testId: string) {
+    setLaunchingTestId(testId);
+    try {
+      const res = await rpc<{ attempt_id: string }>('student_start_course_instant_test', {
+        p_test_id: testId,
+      });
+      navigate(`/student/instant-test/${res.attempt_id}`);
+    } catch (err) {
+      setJoinMsg({ text: errorMessage(err), ok: false });
+    } finally {
+      setLaunchingTestId(null);
+    }
+  }
 
   const hasPendingOrLiveInstant = (data?.instantTests ?? []).some(
     (t) => t.status === 'scheduled' || t.status === 'active' || t.approval_status === 'pending',
@@ -297,6 +369,7 @@ export function StudentHomePage() {
     <StudentShell
       activeTab="home"
       hasTodayLab={Boolean(todaySession)}
+      hasScheduledExam={Boolean(liveEndsem || scheduledEndsem)}
       todaySessionId={todaySession?.id ?? null}
     >
       <div className="st-stack-lg">
@@ -388,19 +461,25 @@ export function StudentHomePage() {
               t.status === 'active' &&
               t.active &&
               (t.approval_status ?? 'approved') === 'approved' &&
-              t.attendance_status === 'present' &&
               !t.submitted_at,
+          );
+          const upcomingInstantTest = data.instantTests.find(
+            (t) => !t.submitted_at && (t.status === 'scheduled' || t.approval_status === 'pending'),
           );
           const nextDeadline = data.classTasks[0] ?? null;
           return (
             <TodayActionCard
+              liveEndsem={liveEndsem}
+              scheduledEndsem={scheduledEndsem}
               liveReadyTest={liveReadyTest}
+              upcomingInstantTest={upcomingInstantTest}
               todaySession={todaySession}
               todayCourse={todayCourse}
               todayBatch={todayBatch}
               nextDeadline={nextDeadline}
               launchingTestId={launchingTestId}
               onEnterTest={(attemptId) => navigate(`/student/instant-test/${attemptId}`)}
+              onStartCourseTest={(testId) => void startCourseInstantTest(testId)}
             />
           );
         })() : null}

@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { Banner, Card, Chip, Elzeo, Empty, Kpis, Loading, Seg, Wordmark } from '../../../components/ui';
 import { PrintableReportFrame } from '../../../components/DigitalReportFooter';
 import { computeReport, loadCourseData } from '../../../lib/api/report';
+import { downloadCsv } from '../../../lib/csv';
 import { errorMessage } from '../../../lib/errors';
 import { formatDateTimeIst, formatTimeIst } from '../../../lib/format';
 import { useLoad } from '../../../lib/hooks';
@@ -136,6 +137,20 @@ export function ReportsStep({
     downloadXlsx(`${course.code}-mark-list.xlsx`, 'Mark List', headers, rows);
   }
 
+  function exportMarkListCsv() {
+    const headers = ['Roll', 'Name', 'Batch', 'Attendance %', 'Internal /100', 'Overall %', 'Last submitted'];
+    const rows = report.rows.map((r) => [
+      r.student.roll_no ?? '',
+      r.student.full_name,
+      r.batch?.name ?? '',
+      r.attendancePct,
+      r.internalPct,
+      r.overallPct,
+      r.lastSubmittedAt ? formatTimeIst(r.lastSubmittedAt) : '',
+    ]);
+    downloadCsv(`${course.code}-mark-list.csv`, headers, rows);
+  }
+
   function exportActualLogXlsx() {
     const headers = ['Session', 'Topic', 'Planned date', 'Batches run', 'Status', 'Remarks'];
     const rows = report.actualLogRows.map((lg) => [
@@ -147,6 +162,19 @@ export function ReportsStep({
       lg.remark,
     ]);
     downloadXlsx(`${course.code}-actual-log.xlsx`, 'Actual Log', headers, rows);
+  }
+
+  function exportActualLogCsv() {
+    const headers = ['Session', 'Topic', 'Planned date', 'Batches run', 'Status', 'Remarks'];
+    const rows = report.actualLogRows.map((lg) => [
+      `S${lg.sessionNumber}`,
+      lg.topic,
+      lg.plannedDate ?? '—',
+      lg.batchesRun,
+      lg.status,
+      lg.remark,
+    ]);
+    downloadCsv(`${course.code}-actual-log.csv`, headers, rows);
   }
 
   function exportInternalSheetXlsx() {
@@ -165,6 +193,37 @@ export function ReportsStep({
       ...currentDataset.outcomes.map((co) => r.coInternal.get(co.id) ?? 0),
     ]);
     downloadXlsx(`${course.code}-internal-sheet.xlsx`, 'Internal Sheet', headers, rows);
+  }
+
+  function exportInternalSheetCsv() {
+    const headers = [
+      'Roll',
+      'Name',
+      'Attendance %',
+      'Internal /100',
+      ...currentDataset.outcomes.map((co) => `${co.code} %`),
+    ];
+    const rows = report.rows.map((r) => [
+      r.student.roll_no ?? '',
+      r.student.full_name,
+      r.attendancePct,
+      r.internalPct,
+      ...currentDataset.outcomes.map((co) => r.coInternal.get(co.id) ?? 0),
+    ]);
+    downloadCsv(`${course.code}-internal-sheet.csv`, headers, rows);
+  }
+
+  function exportStudentRosterCsv() {
+    const headers = ['Roll', 'Student', 'Batch', 'Attendance %', 'Internal /100', 'Last submitted'];
+    const rows = report.rows.map((r) => [
+      r.student.roll_no ?? '',
+      r.student.full_name,
+      r.batch?.name ?? '',
+      r.attendancePct,
+      r.internalPct,
+      r.lastSubmittedAt ? formatTimeIst(r.lastSubmittedAt) : '',
+    ]);
+    downloadCsv(`${course.code}-student-lab-files.csv`, headers, rows);
   }
 
   function downloadAllZip() {
@@ -348,6 +407,12 @@ export function ReportsStep({
             title="Course file (14 NBA/NAAC sections)"
             actions={
               <div className="no-print" style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+                <button type="button" className="btn field-sm" onClick={exportMarkListCsv}>
+                  Export CSV
+                </button>
+                <button type="button" className="btn field-sm" onClick={exportActualLogCsv}>
+                  Actual log (CSV)
+                </button>
                 <button type="button" className="btn field-sm" onClick={exportMarkListXlsx}>
                   Mark list (Excel)
                 </button>
@@ -837,6 +902,7 @@ export function ReportsStep({
                           {st?.roll_no ?? fl.student_id} ({fl.kind})
                           <button
                             type="button"
+                            className="no-print"
                             aria-label={`Remove flag for ${st?.roll_no ?? fl.student_id}`}
                             disabled={busyKey === `rm-flag-${fl.id}`}
                             onClick={() => void removeFlag(fl.id)}
@@ -851,7 +917,7 @@ export function ReportsStep({
                 ) : null}
 
                 {report.rows.length > 0 ? (
-                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, paddingTop: 6, borderTop: '1px solid var(--border-soft)' }}>
+                  <div className="no-print" style={{ display: 'flex', flexWrap: 'wrap', gap: 6, paddingTop: 6, borderTop: '1px solid var(--border-soft)' }}>
                     <select
                       aria-label="Student to flag"
                       className="field field-sm"
@@ -1059,9 +1125,15 @@ export function ReportsStep({
             );
           })()}
 
-          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+          <div className="no-print" style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+            <button type="button" className="btn" onClick={exportInternalSheetCsv}>
+              Export CSV
+            </button>
             <button type="button" className="btn" onClick={exportInternalSheetXlsx}>
               Mark sheet (Excel)
+            </button>
+            <button type="button" className="btn" onClick={() => window.print()}>
+              Print / save as PDF
             </button>
             <button
               type="button"
@@ -1077,37 +1149,42 @@ export function ReportsStep({
 
       {tab === 'students' ? (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-          <Card>
-            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 12, justifyContent: 'space-between', alignItems: 'center' }}>
-              <label className="field-label">
-                Student selector
-                <select
-                  className="field field-sm"
-                  value={activeStudent?.student.id ?? ''}
-                  onChange={(e) => setSelectedStudentId(e.target.value)}
-                >
-                  {report.rows.map((r) => (
-                    <option key={r.student.id} value={r.student.id}>
-                      {r.student.roll_no ?? '—'} · {r.student.full_name} ({r.internalPct}/100)
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
-                {activeStudent ? (
-                  <Link className="btn btn-teal field-sm" to={`/faculty/c/${course.id}/lab-file/${activeStudent.student.id}`}>
-                    Open full lab file
-                  </Link>
-                ) : null}
-                <button type="button" className="btn field-sm" onClick={() => window.print()}>
-                  Print all lab files
-                </button>
-                <button type="button" className="btn field-sm" onClick={downloadAllZip}>
-                  All students (ZIP)
-                </button>
+          <div className="no-print">
+            <Card>
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 12, justifyContent: 'space-between', alignItems: 'center' }}>
+                <label className="field-label">
+                  Student selector
+                  <select
+                    className="field field-sm"
+                    value={activeStudent?.student.id ?? ''}
+                    onChange={(e) => setSelectedStudentId(e.target.value)}
+                  >
+                    {report.rows.map((r) => (
+                      <option key={r.student.id} value={r.student.id}>
+                        {r.student.roll_no ?? '—'} · {r.student.full_name} ({r.internalPct}/100)
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+                  {activeStudent ? (
+                    <Link className="btn btn-teal field-sm" to={`/faculty/c/${course.id}/lab-file/${activeStudent.student.id}`}>
+                      Open full lab file
+                    </Link>
+                  ) : null}
+                  <button type="button" className="btn field-sm" onClick={exportStudentRosterCsv}>
+                    Export CSV
+                  </button>
+                  <button type="button" className="btn field-sm" onClick={() => window.print()}>
+                    Print all lab files
+                  </button>
+                  <button type="button" className="btn field-sm" onClick={downloadAllZip}>
+                    All students (ZIP)
+                  </button>
+                </div>
               </div>
-            </div>
-          </Card>
+            </Card>
+          </div>
 
           <Card title="Student lab files roster" flush>
             <div style={{ overflowX: 'auto' }}>
@@ -1230,7 +1307,7 @@ export function ReportsStep({
                 <Banner tone="err">Returned with remark: {latestFinalRemark}</Banner>
               ) : null}
 
-              <div>
+              <div className="no-print">
                 <button
                   type="button"
                   className="btn btn-primary"

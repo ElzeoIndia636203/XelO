@@ -3,7 +3,7 @@ import { useNavigate, useParams } from 'react-router-dom';
 import { ExamDeviceGate } from '../../../components/ExamDeviceGate';
 import { ProctorBar } from '../../../components/ProctorBar';
 import { QuestionTimer } from '../../../components/QuestionTimer';
-import { SecureCheckPanel } from '../../../components/SecureCheckPanel';
+import { PreflightChecklist } from './components/PreflightChecklist';
 import { Banner, Card, Chip, ErrorNote, ErrorState, Skeleton } from '../../../components/ui';
 import { Workbench, type WorkbenchHandle, type WorkbenchQuestion } from '../../../components/Workbench';
 import { errorMessage } from '../../../lib/errors';
@@ -637,20 +637,21 @@ export function StudentInstantTestPage() {
   if (!secureChecked) {
     return (
       <ExamDeviceGate required={proctorConfig.level > 0}>
-        <main style={{ maxWidth: 680, margin: '40px auto', padding: '0 16px', display: 'flex', flexDirection: 'column', gap: 12 }}>
-        <h1 style={{ fontSize: 18, fontWeight: 700 }}>{payload.topic} ({payload.test_code})</h1>
-        <SecureCheckPanel
-          config={proctorConfig}
-          onReadyToStart={async (record) => {
-            await rpc('student_save_proctor_start', {
-              p_assessment_type: 'instant',
-              p_attempt_id: payload.attempt_id,
-              p_start_record: record,
-            });
-            setSecureChecked(true);
-          }}
-        />
-      </main>
+        <main className="st-main-medium st-stack-md">
+          <PreflightChecklist
+            title={`${payload.topic} (${payload.test_code})`}
+            config={proctorConfig}
+            submitLabel="Enter fullscreen & start assessment"
+            onReadyToStart={async (record) => {
+              await rpc('student_save_proctor_start', {
+                p_assessment_type: 'instant',
+                p_attempt_id: payload.attempt_id,
+                p_start_record: record,
+              });
+              setSecureChecked(true);
+            }}
+          />
+        </main>
       </ExamDeviceGate>
     );
   }

@@ -107,7 +107,7 @@ export function AuditTab({
       r.object_type.toLowerCase().includes(auditQ) ||
       r.actor_name.toLowerCase().includes(auditQ) ||
       (r.institution_name ?? '').toLowerCase().includes(auditQ) ||
-      JSON.stringify(r.detail).toLowerCase().includes(auditQ)
+      (JSON.stringify(r.detail ?? {}) ?? '').toLowerCase().includes(auditQ)
     );
   });
 
@@ -121,14 +121,14 @@ export function AuditTab({
       'Actor',
       'Detail',
     ];
-    const lines = liveRows.map((r) => [
+    const lines = filteredRows.map((r) => [
       csvCell(formatDateTimeIst(r.at)),
       csvCell(r.institution_name ?? selectedInstitution?.name ?? 'Platform'),
       csvCell(r.action),
       csvCell(r.object_type),
       csvCell(r.object_id ?? ''),
       csvCell(`${r.actor_name} (${r.actor_role ?? 'system'})`),
-      csvCell(JSON.stringify(r.detail)),
+      csvCell(JSON.stringify(r.detail ?? {})),
     ]);
     const csv = [header.map(csvCell).join(','), ...lines.map((l) => l.join(','))].join('\n');
     const blob = new Blob([csv], { type: 'text/csv;charset=utf-8' });

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { errorMessage } from '../../../lib/errors';
 import { formatDateTimeIst } from '../../../lib/format';
 import { fn, supabase } from '../../../lib/supabase';
@@ -73,9 +73,11 @@ export function FeedbackLoopTab({ departmentId }: { departmentId: string | null 
   const [progression, setProgression] = useState<CoProgressionRow[]>([]);
   const [loops, setLoops] = useState<FeedbackLoopRow[]>([]);
   const [responsesByLoop, setResponsesByLoop] = useState<Record<string, FeedbackResponseRow[]>>({});
+  const [loading, setLoading] = useState(Boolean(departmentId));
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
   const [notice, setNotice] = useState('');
+  const fetchSeqRef = useRef(0);
 
   // Builder state
   const [selectedCo, setSelectedCo] = useState<CoProgressionRow | null>(null);
@@ -100,7 +102,7 @@ export function FeedbackLoopTab({ departmentId }: { departmentId: string | null 
     const { data: progRows, error: pe } = await supabase.rpc('hod_co_progression', {
       p_department_id: departmentId,
     });
-    const { data: loopRows } = await supabase
+    const { data: loopRows, error: le } = await supabase
       .from('feedback_loops')
       .select('id, course_id, co_code, co_statement, title, status, due_at, questions, hod_remarks, shared_at, created_at')
       .eq('department_id', departmentId)
@@ -120,36 +122,65 @@ export function FeedbackLoopTab({ departmentId }: { departmentId: string | null 
     }
     return {
       progRows: (progRows ?? []) as CoProgressionRow[],
-      progErr: pe ? errorMessage(pe.message) : '',
+      progErr: pe ? errorMessage(pe.message) : le ? errorMessage(le.message) : '',
       typedLoops,
       grouped,
     };
   }, [departmentId]);
 
   const loadData = useCallback(async () => {
-    const res = await fetchAll();
-    if (!res) return;
-    setErr(res.progErr);
-    setProgression(res.progRows);
-    setLoops(res.typedLoops);
-    setResponsesByLoop(res.grouped);
-    setNowMs(Date.now());
-  }, [fetchAll]);
-
-  useEffect(() => {
-    let cancelled = false;
-    void fetchAll().then((res) => {
-      if (cancelled || !res) return;
+    const seq = ++fetchSeqRef.current;
+    setLoading(true);
+    try {
+      const res = await fetchAll();
+      if (seq !== fetchSeqRef.current) return;
+      if (!res) {
+        setLoading(false);
+        return;
+      }
       setErr(res.progErr);
       setProgression(res.progRows);
       setLoops(res.typedLoops);
       setResponsesByLoop(res.grouped);
       setNowMs(Date.now());
-    });
+    } catch (e) {
+      if (seq === fetchSeqRef.current) {
+        setErr(errorMessage(e));
+      }
+    } finally {
+      if (seq === fetchSeqRef.current) {
+        setLoading(false);
+      }
+    }
+  }, [fetchAll]);
+
+  useEffect(() => {
+    let cancelled = false;
+    const seq = ++fetchSeqRef.current;
+    void fetchAll()
+      .then((res) => {
+        if (cancelled || seq !== fetchSeqRef.current) return;
+        if (!res) {
+          setLoading(false);
+          return;
+        }
+        setErr(res.progErr);
+        setProgression(res.progRows);
+        setLoops(res.typedLoops);
+        setResponsesByLoop(res.grouped);
+        setNowMs(Date.now());
+        setLoading(false);
+      })
+      .catch((e: unknown) => {
+        if (!cancelled && seq === fetchSeqRef.current) {
+          setErr(errorMessage(e));
+          setLoading(false);
+        }
+      });
     return () => {
       cancelled = true;
     };
-  }, [fetchAll]);
+  }, [departmentId, fetchAll]);
 
   function openBuilderFor(row: CoProgressionRow) {
     setSelectedCo(row);
@@ -200,45 +231,65 @@ export function FeedbackLoopTab({ departmentId }: { departmentId: string | null 
       setErr('Add at least one 5→1 rating question and a title before launching.');
       return;
     }
-    setBusy(true);
-    setErr('');
-    const { error } = await supabase.rpc('hod_launch_feedback_loop', {
-      p_course_id: selectedCo.course_id,
-      p_co_id: selectedCo.co_id,
-      p_co_code: selectedCo.co_code,
-      p_co_statement: selectedCo.co_statement,
-      p_title: loopTitle.trim(),
-      p_due_at: dueAt ? new Date(dueAt).toISOString() : new Date(Date.now() + 3 * 86_400_000).toISOString(),
-      p_questions: questions,
-    });
-    setBusy(false);
-    if (error) {
-      setErr(errorMessage(error.message));
+    const dueMs = dueAt ? Date.parse(dueAt) : Date.now() + 3 * 86_400_000;
+    if (Number.isNaN(dueMs)) {
+      setErr('Enter a valid due date and time.');
       return;
     }
-    setSelectedCo(null);
-    setQuestions([]);
-    setNotice('Feedback loop launched. Enrolled students will be prompted to complete it upon opening the portal.');
-    await loadData();
+    setBusy(true);
+    setErr('');
+    try {
+      const { error } = await supabase.rpc('hod_launch_feedback_loop', {
+        p_course_id: selectedCo.course_id,
+        p_co_id: selectedCo.co_id,
+        p_co_code: selectedCo.co_code,
+        p_co_statement: selectedCo.co_statement,
+        p_title: loopTitle.trim(),
+        p_due_at: new Date(dueMs).toISOString(),
+        p_questions: questions,
+      });
+      if (error) {
+        setErr(errorMessage(error.message));
+        return;
+      }
+      setSelectedCo(null);
+      setQuestions([]);
+      setNotice('Feedback loop launched. Enrolled students will be prompted to complete it upon opening the portal.');
+      await loadData();
+    } catch (e) {
+      setErr(errorMessage(e));
+    } finally {
+      setBusy(false);
+    }
   }
 
   async function handleExtendDue(loopId: string) {
     if (!extendDue) return;
-    setBusy(true);
-    setErr('');
-    const { error } = await supabase.rpc('hod_update_feedback_due', {
-      p_loop_id: loopId,
-      p_due_at: new Date(extendDue).toISOString(),
-    });
-    setBusy(false);
-    if (error) {
-      setErr(errorMessage(error.message));
+    const extendMs = Date.parse(extendDue);
+    if (Number.isNaN(extendMs)) {
+      setErr('Enter a valid due date and time.');
       return;
     }
-    setExtendLoopId(null);
-    setExtendDue('');
-    setNotice('Feedback due date extended.');
-    await loadData();
+    setBusy(true);
+    setErr('');
+    try {
+      const { error } = await supabase.rpc('hod_update_feedback_due', {
+        p_loop_id: loopId,
+        p_due_at: new Date(extendMs).toISOString(),
+      });
+      if (error) {
+        setErr(errorMessage(error.message));
+        return;
+      }
+      setExtendLoopId(null);
+      setExtendDue('');
+      setNotice('Feedback due date extended.');
+      await loadData();
+    } catch (e) {
+      setErr(errorMessage(e));
+    } finally {
+      setBusy(false);
+    }
   }
 
   async function handleCloseAndShare(loopId: string) {
@@ -248,19 +299,24 @@ export function FeedbackLoopTab({ departmentId }: { departmentId: string | null 
     }
     setBusy(true);
     setErr('');
-    const { error } = await supabase.rpc('hod_close_and_share_feedback', {
-      p_loop_id: loopId,
-      p_hod_remarks: hodRemarks.trim(),
-    });
-    setBusy(false);
-    if (error) {
-      setErr(errorMessage(error.message));
-      return;
+    try {
+      const { error } = await supabase.rpc('hod_close_and_share_feedback', {
+        p_loop_id: loopId,
+        p_hod_remarks: hodRemarks.trim(),
+      });
+      if (error) {
+        setErr(errorMessage(error.message));
+        return;
+      }
+      setCloseLoopId(null);
+      setHodRemarks('');
+      setNotice('Feedback loop closed. Dashboard insights and HoD remarks shared with concerned Faculty and notified to Dean.');
+      await loadData();
+    } catch (e) {
+      setErr(errorMessage(e));
+    } finally {
+      setBusy(false);
     }
-    setCloseLoopId(null);
-    setHodRemarks('');
-    setNotice('Feedback loop closed. Dashboard insights and HoD remarks shared with concerned Faculty and notified to Dean.');
-    await loadData();
   }
 
   const eligibleCos = progression.filter((r) => r.co_completed && !r.existing_loop_id);
@@ -276,6 +332,7 @@ export function FeedbackLoopTab({ departmentId }: { departmentId: string | null 
 
       {err && <div style={{ padding: '10px 14px', borderRadius: 6, background: '#FDE8E8', color: 'var(--bad)', fontSize: '0.86rem' }}>{err}</div>}
       {notice && <div style={{ padding: '10px 14px', borderRadius: 6, background: '#DCEBE6', color: '#0E5E52', fontSize: '0.86rem' }}>{notice}</div>}
+      {loading && <div style={{ color: 'var(--muted)', fontSize: '0.86rem' }}>Loading feedback loops…</div>}
 
       {/* Assist popup for newly completed eligible COs */}
       {eligibleCos.length > 0 && (

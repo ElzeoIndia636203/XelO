@@ -583,17 +583,87 @@ th {
   display: flex;
   flex-direction: column;
   gap: 16px;
-  overflow: hidden;
+  overflow-x: hidden;
+  overflow-y: auto;
   transition: flex-basis 180ms ease, max-width 180ms ease, padding 180ms ease, opacity 180ms ease;
 }
 
 .console-rail[data-collapsed='true'] {
   flex: 0 0 0px;
   max-width: 0;
-  padding-left: 0;
-  padding-right: 0;
+  padding: 0;
   opacity: 0;
+  overflow: hidden;
   pointer-events: none;
+}
+
+.faculty-rail-close {
+  display: none;
+}
+
+.faculty-workspace-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 24px;
+  padding: 24px;
+  align-items: flex-start;
+}
+
+.faculty-workspace-main {
+  flex: 999 1 560px;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+.faculty-assist-rail {
+  flex: 1 1 280px;
+  max-width: 340px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.faculty-assist-rail[data-collapsed='true'] {
+  display: none;
+}
+
+.faculty-step-item {
+  position: relative;
+}
+
+.faculty-step-tooltip {
+  position: absolute;
+  left: 8px;
+  right: 8px;
+  top: calc(100% + 4px);
+  z-index: 30;
+  padding: 6px 8px;
+  border-radius: 5px;
+  background: #1f1f1d;
+  border: 1px solid #4a4842;
+  color: #f4f3ef;
+  font-size: 11px;
+  line-height: 1.4;
+  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.35);
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transition: opacity 120ms ease;
+}
+
+.faculty-step-item[data-locked='true']:hover .faculty-step-tooltip,
+.faculty-step-item[data-locked='true']:focus-within .faculty-step-tooltip {
+  opacity: 1;
+  visibility: visible;
+}
+
+@media (max-width: 1023px) {
+  .faculty-assist-rail {
+    flex: 1 1 100%;
+    max-width: none;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -716,6 +786,23 @@ th {
     padding: 14px;
   }
 
+  .console-rail[data-collapsed='true'] {
+    display: none;
+  }
+
+  .faculty-rail-close {
+    display: inline-flex;
+  }
+
+  .faculty-workspace-grid {
+    padding: 14px;
+    gap: 16px;
+  }
+
+  .faculty-workspace-main {
+    flex-basis: 100%;
+  }
+
   .console-rail[data-mobile-open='false'] .console-nav,
   .console-rail[data-mobile-open='false'] .console-rail-footer {
     display: none;
@@ -762,6 +849,24 @@ th {
 }
 
 @media print {
+  :root,
+  [data-theme='dark'] {
+    --paper: #ffffff;
+    --surface: #ffffff;
+    --surface-alt: #ffffff;
+    --border: #333333;
+    --border-soft: #999999;
+    --ink: #000000;
+    --muted: #222222;
+    --faint: #444444;
+    --teal: #000000;
+    --teal-tint: #f2f2f2;
+    --assist: #000000;
+    --assist-tint: #f2f2f2;
+    --danger: #000000;
+    --danger-tint: #f2f2f2;
+  }
+
   .no-print,
   nav,
   aside {
@@ -776,10 +881,80 @@ th {
   body {
     overflow: visible !important;
     height: auto !important;
-    background: #ffffff;
-    color: #141413;
+    background: #ffffff !important;
+    color: #000000 !important;
     -webkit-print-color-adjust: exact;
     print-color-adjust: exact;
+  }
+
+  .console-wrap,
+  .console-body,
+  .faculty-workspace-grid,
+  .faculty-workspace-main {
+    display: block !important;
+    padding: 0 !important;
+    margin: 0 !important;
+    background: #ffffff !important;
+    color: #000000 !important;
+  }
+
+  .card,
+  .kpi,
+  .banner {
+    background: #ffffff !important;
+    color: #000000 !important;
+    border: 1px solid #333333 !important;
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+
+  .card-head {
+    background: #f4f4f4 !important;
+    color: #000000 !important;
+    border-bottom: 1px solid #333333 !important;
+  }
+
+  .kpi-label,
+  .page-kicker,
+  .page-lead {
+    color: #222222 !important;
+  }
+
+  .chip {
+    background: #ffffff !important;
+    color: #000000 !important;
+    border: 1px solid #333333 !important;
+    font-weight: 600 !important;
+  }
+
+  table {
+    border-collapse: collapse !important;
+  }
+
+  th {
+    background: #f0f0f0 !important;
+    color: #000000 !important;
+    border-bottom: 1.5px solid #000000 !important;
+  }
+
+  td {
+    color: #000000 !important;
+    border-bottom: 1px solid #999999 !important;
+  }
+
+  input,
+  textarea,
+  select {
+    background: #ffffff !important;
+    color: #000000 !important;
+    border: 1px solid #555555 !important;
+  }
+
+  .print-clean-input {
+    border: 0 !important;
+    background: transparent !important;
+    padding: 0 !important;
+    font-weight: 600 !important;
   }
 
   body.print-modal-active #root {

@@ -2,6 +2,7 @@ const IST = 'Asia/Kolkata';
 
 export function formatDateIst(input: string | Date): string {
   const d = typeof input === 'string' ? new Date(input) : input;
+  if (Number.isNaN(d.getTime())) return '—';
   return new Intl.DateTimeFormat('en-IN', {
     timeZone: IST,
     day: '2-digit',
@@ -12,6 +13,7 @@ export function formatDateIst(input: string | Date): string {
 
 export function formatTimeIst(input: string | Date): string {
   const d = typeof input === 'string' ? new Date(input) : input;
+  if (Number.isNaN(d.getTime())) return '—';
   return new Intl.DateTimeFormat('en-IN', {
     timeZone: IST,
     hour: '2-digit',
@@ -21,7 +23,9 @@ export function formatTimeIst(input: string | Date): string {
 }
 
 export function formatDateTimeIst(input: string | Date): string {
-  return `${formatDateIst(input)}, ${formatTimeIst(input)}`;
+  const d = typeof input === 'string' ? new Date(input) : input;
+  if (Number.isNaN(d.getTime())) return '—';
+  return `${formatDateIst(d)}, ${formatTimeIst(d)}`;
 }
 
 export function formatTimeOnlyIst(iso: string | null | undefined): string {

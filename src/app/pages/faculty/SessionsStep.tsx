@@ -1154,7 +1154,11 @@ export function SessionsStep({
                   aria-pressed={isSelected}
                   onClick={() => setManualSessionId(s.id)}
                   className="mono"
-                  title={`${s.topic} · ${s.scheduled_date ? formatDateIst(s.scheduled_date) : ''}`}
+                  title={
+                    ready
+                      ? `${s.topic}${s.scheduled_date ? ` · ${formatDateIst(s.scheduled_date)}` : ''}`
+                      : `${s.topic}${s.scheduled_date ? ` · ${formatDateIst(s.scheduled_date)}` : ''} — Locked: approve 2 lab questions (Step 4) and both test banks (Step 5) to activate.`
+                  }
                   style={{
                     minHeight: 34,
                     borderRadius: 4,

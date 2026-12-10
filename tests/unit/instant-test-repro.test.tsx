@@ -86,6 +86,8 @@ vi.mock('../../src/lib/proctor-engine', () => ({
 vi.mock('../../src/lib/proctor-runtime', () => ({
   requestEntireScreenShare: vi.fn(async () => true),
   requestExamFullscreen: vi.fn(async () => true),
+  requestCameraAndMic: vi.fn(async () => ({ camOk: true, micOk: true })),
+  checkSingleMonitor: vi.fn(async () => ({ ok: true, extended: false })),
   stopProctorStreams: vi.fn(),
   getProctorStreams: vi.fn(() => ({ camStream: null, screenStream: null })),
 }));
@@ -96,6 +98,14 @@ vi.mock('../../src/components/ExamDeviceGate', () => ({
 
 vi.mock('../../src/components/SecureCheckPanel', () => ({
   SecureCheckPanel: ({ onReadyToStart }: { onReadyToStart: (r: Record<string, unknown>) => void }) => (
+    <button type="button" onClick={() => onReadyToStart({ ok: true })}>
+      Start Secure Check
+    </button>
+  ),
+}));
+
+vi.mock('../../src/app/pages/student/components/PreflightChecklist', () => ({
+  PreflightChecklist: ({ onReadyToStart }: { onReadyToStart: (r: Record<string, unknown>) => void }) => (
     <button type="button" onClick={() => onReadyToStart({ ok: true })}>
       Start Secure Check
     </button>
@@ -327,8 +337,10 @@ describe('Phase 0 Instant Coding Test bug reproduction', () => {
     await waitFor(() => expect(screen.getByText(/attendance has not been marked/i)).toBeInTheDocument());
 
     mockPayload = makeTwoQuestionPayload({ attendance_status: 'present' });
+    await waitFor(() =>
+      expect(realtimeListeners.find((l) => l.table === 'instant_test_participants')).toBeDefined(),
+    );
     const partListener = realtimeListeners.find((l) => l.table === 'instant_test_participants');
-    expect(partListener).toBeDefined();
     partListener?.cb({ new: { attendance_status: 'present' } });
 
     await waitFor(() => expect(screen.getByText('Start Secure Check')).toBeInTheDocument());

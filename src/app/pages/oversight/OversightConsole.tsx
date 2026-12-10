@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { supabase } from '../../../lib/supabase';
 import { errorMessage } from '../../../lib/errors';
 import { useSession } from '../../../lib/session';
@@ -137,6 +137,7 @@ export default function OversightConsole() {
   const [newHolidayDay, setNewHolidayDay] = useState('');
   const [newHolidayLabel, setNewHolidayLabel] = useState('');
   const [savingMinAtt, setSavingMinAtt] = useState(false);
+  const [addingHoliday, setAddingHoliday] = useState(false);
   const [fetchingInternals, setFetchingInternals] = useState(false);
   const [approvingId, setApprovingId] = useState<string | null>(null);
   const [remarkFor, setRemarkFor] = useState<string | null>(null);
@@ -144,64 +145,85 @@ export default function OversightConsole() {
   const [err, setErr] = useState('');
 
   const [loading, setLoading] = useState(false);
+  const loadSeqRef = useRef(0);
+  const internalsSeqRef = useRef(0);
 
   const loadAll = useCallback(async () => {
+    const seq = ++loadSeqRef.current;
     setLoading(true);
     setErr('');
-    const { data: { user } } = await supabase.auth.getUser();
-    setUserEmail(user?.email ?? '');
+    try {
+      const { data: { user } } = await supabase.auth.getUser();
+      if (seq !== loadSeqRef.current) return;
+      setUserEmail(user?.email ?? '');
 
-    const { data: profile } = await supabase.from('profiles').select('role').eq('id', user?.id).single();
-    if (profile?.role) setRole(profile.role as OversightRole);
+      if (user?.id) {
+        const { data: prof } = await supabase.from('profiles').select('role').eq('id', user.id).maybeSingle();
+        if (seq !== loadSeqRef.current) return;
+        if (prof?.role) setRole(prof.role as OversightRole);
+      }
 
-    // load dept stats
-    const { data: ds, error: de } = await supabase.rpc('dept_stats');
-    if (de) { setErr(errorMessage(de.message)); setLoading(false); return; }
-    setDepts(ds ?? []);
+      // load dept stats
+      const { data: ds, error: de } = await supabase.rpc('dept_stats');
+      if (seq !== loadSeqRef.current) return;
+      if (de) { setErr(errorMessage(de.message)); return; }
+      setDepts(ds ?? []);
 
-    // load courses with stats
-    const { data: rawC, error: ce } = await supabase
-      .from('courses')
-      .select(`
-        id, code, title, final_status, plan_status,
-        batches(name),
-        profiles!courses_faculty_id_fkey(full_name),
-        departments(name)
-      `);
-    if (ce) { setErr(errorMessage(ce.message)); setLoading(false); return; }
+      // load courses with stats
+      const { data: rawC, error: ce } = await supabase
+        .from('courses')
+        .select(`
+          id, code, title, final_status, plan_status,
+          batches(name),
+          profiles!courses_faculty_id_fkey(full_name),
+          departments(name)
+        `);
+      if (seq !== loadSeqRef.current) return;
+      if (ce) { setErr(errorMessage(ce.message)); return; }
 
-    const typedC = (rawC ?? []) as unknown as RawOversightCourse[];
-    const courseIds = typedC.map((c) => c.id);
-    const statsMap: Record<string, OversightStatRow> = {};
-    if (courseIds.length > 0) {
-      const { data: stats } = await supabase.rpc('course_stats', { p_course_ids: courseIds });
-      ((stats ?? []) as OversightStatRow[]).forEach((s) => { statsMap[s.course_id] = s; });
+      const typedC = (rawC ?? []) as unknown as RawOversightCourse[];
+      const courseIds = typedC.map((c) => c.id);
+      const statsMap: Record<string, OversightStatRow> = {};
+      if (courseIds.length > 0) {
+        const { data: stats } = await supabase.rpc('course_stats', { p_course_ids: courseIds });
+        if (seq !== loadSeqRef.current) return;
+        ((stats ?? []) as OversightStatRow[]).forEach((s) => { statsMap[s.course_id] = s; });
+      }
+
+      const merged: CourseRow[] = typedC.map((c) => ({
+        id: c.id,
+        code: c.code,
+        title: c.title,
+        department_name: c.departments?.name ?? '',
+        faculty_name: c.profiles?.full_name ?? '',
+        students: statsMap[c.id]?.students ?? 0,
+        sessions_conducted: statsMap[c.id]?.sessions_conducted ?? 0,
+        sessions_total: statsMap[c.id]?.sessions_total ?? 0,
+        attendance_pct: statsMap[c.id]?.attendance_pct ?? 0,
+        plan_status: c.plan_status,
+        final_status: c.final_status,
+        batch_name: c.batches?.name ?? '',
+      }));
+      setCourses(merged);
+
+      // load institution settings
+      const { data: inst } = await supabase.from('institutions').select('min_attendance_pct').maybeSingle();
+      if (seq !== loadSeqRef.current) return;
+      setMinAtt(inst?.min_attendance_pct ?? 75);
+
+      // load holidays
+      const { data: hols } = await supabase.from('holidays').select('id, day, label').order('day');
+      if (seq !== loadSeqRef.current) return;
+      setHolidays(hols ?? []);
+    } catch (e) {
+      if (seq === loadSeqRef.current) {
+        setErr(errorMessage(e));
+      }
+    } finally {
+      if (seq === loadSeqRef.current) {
+        setLoading(false);
+      }
     }
-
-    const merged: CourseRow[] = typedC.map((c) => ({
-      id: c.id,
-      code: c.code,
-      title: c.title,
-      department_name: c.departments?.name ?? '',
-      faculty_name: c.profiles?.full_name ?? '',
-      students: statsMap[c.id]?.students ?? 0,
-      sessions_conducted: statsMap[c.id]?.sessions_conducted ?? 0,
-      sessions_total: statsMap[c.id]?.sessions_total ?? 0,
-      attendance_pct: statsMap[c.id]?.attendance_pct ?? 0,
-      plan_status: c.plan_status,
-      final_status: c.final_status,
-      batch_name: c.batches?.name ?? '',
-    }));
-    setCourses(merged);
-
-    // load institution settings
-    const { data: inst } = await supabase.from('institutions').select('min_attendance_pct').single();
-    setMinAtt(inst?.min_attendance_pct ?? 75);
-
-    // load holidays
-    const { data: hols } = await supabase.from('holidays').select('id, day, label').order('day');
-    setHolidays(hols ?? []);
-    setLoading(false);
   }, []);
 
   useEffect(() => {
@@ -210,91 +232,136 @@ export default function OversightConsole() {
   }, [loadAll]);
 
   const fetchInternals = async () => {
+    const seq = ++internalsSeqRef.current;
     setFetchingInternals(true);
     setErr('');
-    const { data, error } = await supabase
-      .from('courses')
-      .select(`
-        id, code, title, final_status,
-        departments(name),
-        course_snapshots(overall_pct),
-        approvals!approvals_entity_id_fkey(actor_id, created_at, profiles(full_name))
-      `)
-      .eq('final_status', 'hod_approved');
-    setFetchingInternals(false);
-    if (error) { setErr(errorMessage(error.message)); return; }
+    try {
+      const { data, error } = await supabase
+        .from('courses')
+        .select(`
+          id, code, title, final_status,
+          departments(name),
+          course_snapshots(overall_pct),
+          approvals!approvals_entity_id_fkey(actor_id, created_at, profiles(full_name))
+        `)
+        .eq('final_status', 'hod_approved');
+      if (seq !== internalsSeqRef.current) return;
+      if (error) { setErr(errorMessage(error.message)); return; }
 
-    // compute below-40 count per course from enrollments
-    const typedData = (data ?? []) as unknown as RawInternalCourse[];
-    const rows: InternalRow[] = await Promise.all(typedData.map(async (c) => {
-      const { count } = await supabase
-        .from('enrollments')
-        .select('*', { count: 'exact', head: true })
-        .eq('course_id', c.id)
-        .eq('role', 'student');
-      const approval = c.approvals?.[0];
-      return {
-        id: c.id,
-        code: c.code,
-        title: c.title,
-        department_name: c.departments?.name ?? '',
-        hod_name: approval?.profiles?.full_name ?? '—',
-        hod_approved_at: approval?.created_at ?? null,
-        students: count ?? 0,
-        mean_pct: c.course_snapshots?.[0]?.overall_pct ?? null,
-        below_40: 0, // computed server-side in production; mocked 0 for now
-        final_status: c.final_status ?? 'hod_approved',
-      };
-    }));
-    setInternals(rows);
+      // compute below-40 count per course from enrollments
+      const typedData = (data ?? []) as unknown as RawInternalCourse[];
+      const rows: InternalRow[] = await Promise.all(typedData.map(async (c) => {
+        const { count } = await supabase
+          .from('enrollments')
+          .select('*', { count: 'exact', head: true })
+          .eq('course_id', c.id)
+          .eq('role', 'student');
+        const approval = c.approvals?.[0];
+        return {
+          id: c.id,
+          code: c.code,
+          title: c.title,
+          department_name: c.departments?.name ?? '',
+          hod_name: approval?.profiles?.full_name ?? '—',
+          hod_approved_at: approval?.created_at ?? null,
+          students: count ?? 0,
+          mean_pct: c.course_snapshots?.[0]?.overall_pct ?? null,
+          below_40: 0, // computed server-side in production; mocked 0 for now
+          final_status: c.final_status ?? 'hod_approved',
+        };
+      }));
+      if (seq === internalsSeqRef.current) {
+        setInternals(rows);
+      }
+    } catch (e) {
+      if (seq === internalsSeqRef.current) {
+        setErr(errorMessage(e));
+      }
+    } finally {
+      if (seq === internalsSeqRef.current) {
+        setFetchingInternals(false);
+      }
+    }
   };
 
   async function acceptInternal(courseId: string) {
     setApprovingId(courseId);
     setErr('');
-    const { error } = await supabase.rpc('decide_final_marks', {
-      p_course_id: courseId, p_approve: true, p_remark: '',
-    });
-    setApprovingId(null);
-    if (error) setErr(errorMessage(error.message));
-    else { setInternals(prev => prev.filter(i => i.id !== courseId)); }
+    try {
+      const { error } = await supabase.rpc('decide_final_marks', {
+        p_course_id: courseId, p_approve: true, p_remark: '',
+      });
+      if (error) setErr(errorMessage(error.message));
+      else { setInternals(prev => prev.filter(i => i.id !== courseId)); }
+    } catch (e) {
+      setErr(errorMessage(e));
+    } finally {
+      setApprovingId(null);
+    }
   }
 
   async function returnInternal(courseId: string) {
     if (!remark.trim()) { setErr('A remark is required to return.'); return; }
     setApprovingId(courseId);
     setErr('');
-    const { error } = await supabase.rpc('decide_final_marks', {
-      p_course_id: courseId, p_approve: false, p_remark: remark,
-    });
-    setApprovingId(null);
-    setRemarkFor(null);
-    setRemark('');
-    if (error) setErr(errorMessage(error.message));
-    else setInternals(prev => prev.filter(i => i.id !== courseId));
+    try {
+      const { error } = await supabase.rpc('decide_final_marks', {
+        p_course_id: courseId, p_approve: false, p_remark: remark,
+      });
+      setRemarkFor(null);
+      setRemark('');
+      if (error) setErr(errorMessage(error.message));
+      else setInternals(prev => prev.filter(i => i.id !== courseId));
+    } catch (e) {
+      setErr(errorMessage(e));
+    } finally {
+      setApprovingId(null);
+    }
   }
 
   async function saveMinAtt() {
+    if (!Number.isFinite(minAtt) || minAtt < 0 || minAtt > 100) {
+      setErr('Minimum attendance must be between 0 and 100.');
+      return;
+    }
     setSavingMinAtt(true);
     setErr('');
-    const { error } = await supabase.rpc('set_min_attendance', { p_pct: minAtt });
-    setSavingMinAtt(false);
-    if (error) setErr(errorMessage(error.message));
+    try {
+      const { error } = await supabase.rpc('set_min_attendance', { p_pct: minAtt });
+      if (error) setErr(errorMessage(error.message));
+    } catch (e) {
+      setErr(errorMessage(e));
+    } finally {
+      setSavingMinAtt(false);
+    }
   }
 
   async function addHoliday() {
-    if (!newHolidayDay || !newHolidayLabel.trim()) return;
-    const { error } = await supabase.rpc('add_holiday', { p_day: newHolidayDay, p_label: newHolidayLabel });
-    if (error) { setErr(errorMessage(error.message)); return; }
-    setNewHolidayDay('');
-    setNewHolidayLabel('');
-    loadAll();
+    if (!newHolidayDay || !newHolidayLabel.trim() || addingHoliday) return;
+    setAddingHoliday(true);
+    setErr('');
+    try {
+      const { error } = await supabase.rpc('add_holiday', { p_day: newHolidayDay, p_label: newHolidayLabel });
+      if (error) { setErr(errorMessage(error.message)); return; }
+      setNewHolidayDay('');
+      setNewHolidayLabel('');
+      await loadAll();
+    } catch (e) {
+      setErr(errorMessage(e));
+    } finally {
+      setAddingHoliday(false);
+    }
   }
 
   async function removeHoliday(id: string) {
-    const { error } = await supabase.rpc('remove_holiday', { p_id: id });
-    if (error) { setErr(errorMessage(error.message)); return; }
-    setHolidays(prev => prev.filter(h => h.id !== id));
+    setErr('');
+    try {
+      const { error } = await supabase.rpc('remove_holiday', { p_id: id });
+      if (error) { setErr(errorMessage(error.message)); return; }
+      setHolidays(prev => prev.filter(h => h.id !== id));
+    } catch (e) {
+      setErr(errorMessage(e));
+    }
   }
 
   const filteredCourses = deptFilter
@@ -639,11 +706,11 @@ export default function OversightConsole() {
                 />
                 <button
                   onClick={addHoliday}
-                  disabled={!newHolidayDay || !newHolidayLabel.trim()}
+                  disabled={!newHolidayDay || !newHolidayLabel.trim() || addingHoliday}
                   className="btn-primary"
                   style={{ fontSize: '0.88rem', whiteSpace: 'nowrap' }}
                 >
-                  Add holiday
+                  {addingHoliday ? 'Adding…' : 'Add holiday'}
                 </button>
               </div>
             </div>

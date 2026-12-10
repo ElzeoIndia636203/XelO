@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Modal } from '../../../components/ui';
+import { downloadCsv } from '../../../lib/csv';
 import { errorMessage } from '../../../lib/errors';
 import {
   assistPickBest30,
@@ -617,11 +618,46 @@ export function AssessmentsStep({
   const unreviewedFlagCount = events.filter(
     (ev) => ev.reviewed_at === null && papers.some((p) => p.id === ev.paper_id && p.flagged),
   ).length;
+  const activeBatchName = batches.find((b) => b.id === batchId)?.name ?? 'Batch';
+
+  function handleExportMarksCsv() {
+    const headers = ['Roll', 'Name', 'Coding', 'Viva', 'Total /60', 'Proctor'];
+    const rows = batchStudents.map((s) => {
+      const paper = papers.find((p) => p.student_id === s.id);
+      const codingMarks = paper
+        ? paper.q_ids.reduce((acc, qid) => {
+            const sub = subs.find((x) => x.student_id === s.id && x.question_id === qid);
+            return acc + (sub?.marks ?? 0);
+          }, 0)
+        : 0;
+      const viva = vivaMap[s.id] ?? 0;
+      const total = paper ? codingMarks + viva : null;
+      const paperEvents = paper ? events.filter((e) => e.paper_id === paper.id) : [];
+      const pendingRev = paperEvents.some((e) => e.reviewed_at === null);
+      const proctorStatus = !paper
+        ? '—'
+        : !paper.flagged
+          ? 'Clean'
+          : pendingRev
+            ? 'Flagged (review below)'
+            : 'Reviewed';
+      return [
+        s.roll_no ?? '',
+        s.full_name,
+        paper ? codingMarks : 'Absent',
+        paper ? viva : '',
+        total !== null ? `${total}/60` : 'Absent',
+        proctorStatus,
+      ];
+    });
+    const safeBatch = activeBatchName.replace(/[^a-zA-Z0-9_-]+/g, '_');
+    downloadCsv(`${course.code}-${safeBatch}-endsem-marks.csv`, headers, rows);
+  }
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
       {/* Batch selector */}
-      <div className="card" style={{ padding: 16, display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
+      <div className="card no-print" style={{ padding: 16, display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
         <h1 style={{ fontSize: '1.25rem', fontWeight: 700, margin: 0, marginRight: 'auto' }}>
           End-sem assessments
         </h1>
@@ -641,32 +677,55 @@ export function AssessmentsStep({
       </div>
 
       {/* Six-stage stepper */}
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(6, 1fr)', gap: 8 }}>
+      <div className="no-print" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(140px, 1fr))', gap: 8 }}>
         {STAGE_ORDER.map((s, idx) => {
           const locked = idx > currentStageIdx;
           const active = viewStage === s.key;
+          const prevStage = STAGE_ORDER[currentStageIdx];
+          const lockHint = locked
+            ? `Complete ${prevStage?.code ?? 'earlier'} (${prevStage?.label ?? 'previous stage'}) first to unlock ${s.code}.`
+            : undefined;
           return (
-            <button
+            <div
               key={s.key}
-              type="button"
-              disabled={locked}
-              onClick={() => setViewStage(s.key)}
-              style={{
-                padding: '10px 12px',
-                borderRadius: 6,
-                border: active ? '2px solid var(--accent)' : '1px solid var(--border)',
-                background: locked ? 'var(--surface-alt)' : 'var(--surface)',
-                color: locked ? '#94a3b8' : 'var(--text)',
-                textAlign: 'left',
-                cursor: locked ? 'not-allowed' : 'pointer',
-                opacity: locked ? 0.65 : 1,
-              }}
+              className="faculty-step-item"
+              data-locked={locked ? 'true' : 'false'}
+              title={lockHint}
             >
-              <div style={{ fontSize: 11, fontWeight: 700, color: locked ? '#94a3b8' : 'var(--muted)' }}>
-                {s.code}
-              </div>
-              <div style={{ fontSize: 13, fontWeight: active ? 700 : 500 }}>{s.label}</div>
-            </button>
+              <button
+                type="button"
+                disabled={locked}
+                aria-describedby={locked ? `endsem-lock-${s.key}` : undefined}
+                onClick={() => setViewStage(s.key)}
+                style={{
+                  width: '100%',
+                  padding: '10px 12px',
+                  borderRadius: 6,
+                  border: active ? '2px solid var(--accent)' : '1px solid var(--border)',
+                  background: locked ? 'var(--surface-alt)' : 'var(--surface)',
+                  color: locked ? 'var(--muted)' : 'var(--text)',
+                  textAlign: 'left',
+                  cursor: locked ? 'not-allowed' : 'pointer',
+                  opacity: locked ? 0.72 : 1,
+                }}
+              >
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', fontSize: 11, fontWeight: 700, color: 'var(--muted)' }}>
+                  <span>{s.code}</span>
+                  {locked ? (
+                    <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
+                      <rect x="4" y="11" width="16" height="10" rx="2" />
+                      <path d="M8 11V7a4 4 0 0 1 8 0v4" />
+                    </svg>
+                  ) : null}
+                </div>
+                <div style={{ fontSize: 13, fontWeight: active ? 700 : 500 }}>{s.label}</div>
+              </button>
+              {locked && lockHint ? (
+                <div id={`endsem-lock-${s.key}`} role="tooltip" className="faculty-step-tooltip">
+                  {lockHint}
+                </div>
+              ) : null}
+            </div>
           );
         })}
       </div>
@@ -1127,18 +1186,31 @@ export function AssessmentsStep({
       {/* E6: Marks & attainment */}
       {viewStage === 'marks' && (
         <div className="card" style={{ padding: 20 }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 12 }}>
+          <div className="print-only print-official-header">
+            <div className="print-official-uni">{course.code} · {course.title}</div>
+            <div className="print-official-title">End-sem Practical — Marks &amp; Attainment</div>
+            <div className="print-official-sub">{activeBatchName} · Semester {course.semester} · {course.academic_year}</div>
+          </div>
+          <div style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 8, marginBottom: 12 }}>
             <h2 style={{ fontSize: '1.05rem', fontWeight: 600, margin: 0, marginRight: 'auto' }}>
               E6 · Marks & attainment
             </h2>
-            <button
-              type="button"
-              className="btn-primary"
-              disabled={busy || assessment?.added_to_file || unreviewedFlagCount > 0}
-              onClick={handleAddToCourseFile}
-            >
-              {assessment?.added_to_file ? 'Added to course file' : 'Add to course file'}
-            </button>
+            <div className="no-print" style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+              <button type="button" className="btn field-sm" onClick={handleExportMarksCsv}>
+                Export CSV
+              </button>
+              <button type="button" className="btn field-sm" onClick={() => window.print()}>
+                Print / save as PDF
+              </button>
+              <button
+                type="button"
+                className="btn btn-primary field-sm"
+                disabled={busy || assessment?.added_to_file || unreviewedFlagCount > 0}
+                onClick={handleAddToCourseFile}
+              >
+                {assessment?.added_to_file ? 'Added to course file' : 'Add to course file'}
+              </button>
+            </div>
           </div>
           {unreviewedFlagCount > 0 && (
             <div style={{ marginBottom: 12, padding: 10, borderRadius: 6, background: 'var(--assist-tint, #fff7ed)', color: 'var(--assist, #9a3412)', fontSize: 13 }}>
@@ -1178,6 +1250,7 @@ export function AssessmentsStep({
                       {paper ? (
                         <input
                           type="number"
+                          className="print-clean-input"
                           min={0}
                           max={rules.viva_marks}
                           value={viva}
@@ -1222,7 +1295,7 @@ export function AssessmentsStep({
                   {ev.reviewed_at ? (
                     <span style={{ color: '#16a34a' }}>Reviewed</span>
                   ) : (
-                    <button type="button" className="btn" onClick={() => handleReviewEvent(ev.id)}>
+                    <button type="button" className="btn no-print" onClick={() => handleReviewEvent(ev.id)}>
                       Mark reviewed
                     </button>
                   )}

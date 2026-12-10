@@ -42,18 +42,31 @@ export function CreditsTab({
 }) {
   const [busy, setBusy] = useState(false);
   const [history, setHistory] = useState<AiUsageHistoryRow[]>([]);
+  const [historyError, setHistoryError] = useState<string | null>(null);
   const [filterUserId, setFilterUserId] = useState<string>('');
   const [creditSearch, setCreditSearch] = useState('');
 
   useEffect(() => {
     let cancelled = false;
     void (async () => {
-      const { data, error } = await supabase.rpc('admin_ai_usage_history', {
-        p_user_id: filterUserId || null,
-        p_limit: 100,
-      });
-      if (!cancelled && !error && Array.isArray(data)) {
-        setHistory(data as AiUsageHistoryRow[]);
+      try {
+        const { data, error } = await supabase.rpc('admin_ai_usage_history', {
+          p_user_id: filterUserId || null,
+          p_limit: 100,
+        });
+        if (cancelled) return;
+        if (error) {
+          setHistoryError(errorMessage(error.message));
+          return;
+        }
+        setHistoryError(null);
+        if (Array.isArray(data)) {
+          setHistory(data as AiUsageHistoryRow[]);
+        }
+      } catch (err) {
+        if (!cancelled) {
+          setHistoryError(errorMessage(err));
+        }
       }
     })();
     return () => {
@@ -258,7 +271,11 @@ export function CreditsTab({
         }
         flush
       >
-        {history.length === 0 ? (
+        {historyError ? (
+          <div style={{ padding: 16, fontSize: 13, color: 'var(--danger)' }}>
+            {historyError}
+          </div>
+        ) : history.length === 0 ? (
           <div style={{ padding: 16, fontSize: 13, color: 'var(--muted)' }}>
             No AI credit runs recorded yet.
           </div>

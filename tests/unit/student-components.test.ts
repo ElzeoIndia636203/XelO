@@ -62,7 +62,7 @@ describe('Phase 7 extracted student components', () => {
         }),
       ),
     );
-    expect(html).toContain('Today / Next action');
+    expect(html).toContain('Up Next and Live Now');
     expect(html).toContain('CSL-101');
     expect(html).toContain('Pointers');
   });

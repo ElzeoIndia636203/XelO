@@ -547,216 +547,272 @@ export default function HodConsole() {
     suggested_remark: string;
   } | null>(null);
   const liveTimer = useRef<ReturnType<typeof setInterval> | null>(null);
+  const loadSeqRef = useRef(0);
+  const deptConfigSeqRef = useRef(0);
+  const liveSeqRef = useRef(0);
+  const bankSeqRef = useRef(0);
+  const perfSeqRef = useRef(0);
 
   const [loading, setLoading] = useState(false);
 
   const hodDeptId = profile?.hod_department_id ?? profile?.department_id ?? null;
 
   const loadDeptConfig = useCallback(async () => {
-    const facRes = await supabase.rpc('hod_faculty_summary', { p_department_id: hodDeptId });
-    if (!facRes.error && facRes.data) {
-      setFacultyStats((facRes.data as FacultyCourseStatRow[]) ?? []);
-    }
+    const seq = ++deptConfigSeqRef.current;
+    try {
+      const facRes = await supabase.rpc('hod_faculty_summary', { p_department_id: hodDeptId });
+      if (seq !== deptConfigSeqRef.current) return;
+      if (!facRes.error && facRes.data) {
+        setFacultyStats((facRes.data as FacultyCourseStatRow[]) ?? []);
+      }
 
-    if (!hodDeptId) return;
-    const [poRes, calRes] = await Promise.all([
-      supabase
-        .from('department_outcomes')
-        .select('id, kind, code, statement')
-        .eq('department_id', hodDeptId)
-        .order('kind', { ascending: true })
-        .order('code', { ascending: true }),
-      supabase
-        .from('academic_calendars')
-        .select('id, first_working_day, last_working_day, expected_endsem_date, saturday_rule, approved, updated_at')
-        .eq('department_id', hodDeptId)
-        .maybeSingle(),
-    ]);
+      if (!hodDeptId) return;
+      const [poRes, calRes] = await Promise.all([
+        supabase
+          .from('department_outcomes')
+          .select('id, kind, code, statement')
+          .eq('department_id', hodDeptId)
+          .order('kind', { ascending: true })
+          .order('code', { ascending: true }),
+        supabase
+          .from('academic_calendars')
+          .select('id, first_working_day, last_working_day, expected_endsem_date, saturday_rule, approved, updated_at')
+          .eq('department_id', hodDeptId)
+          .maybeSingle(),
+      ]);
+      if (seq !== deptConfigSeqRef.current) return;
 
-    if (poRes.error) {
-      setErr(errorMessage(poRes.error.message));
-    } else if (poRes.data) {
-      const sorted = (poRes.data as DeptOutcomeRow[]).sort((a, b) => {
-        if (a.kind !== b.kind) return a.kind === 'PO' ? -1 : 1;
-        return a.code.localeCompare(b.code, undefined, { numeric: true });
-      });
-      setDeptOutcomes(sorted);
-      setOutcomesDirty(false);
-    }
+      if (poRes.error) {
+        setErr(errorMessage(poRes.error.message));
+      } else if (poRes.data) {
+        const sorted = (poRes.data as DeptOutcomeRow[]).sort((a, b) => {
+          if (a.kind !== b.kind) return a.kind === 'PO' ? -1 : 1;
+          return a.code.localeCompare(b.code, undefined, { numeric: true });
+        });
+        setDeptOutcomes(sorted);
+        setOutcomesDirty(false);
+      }
 
-    if (!calRes.error && calRes.data) {
-      const typedCal = calRes.data as {
-        id: string;
-        first_working_day: string;
-        last_working_day: string;
-        expected_endsem_date: string | null;
-        saturday_rule: SaturdayRule;
-        approved: boolean;
-        updated_at?: string;
-      };
-      setCalId(typedCal.id);
-      setCalLoadedUpdatedAt(typedCal.updated_at ?? null);
-      setCalFirstDay(typedCal.first_working_day);
-      setCalLastDay(typedCal.last_working_day);
-      setCalEndsemDate(typedCal.expected_endsem_date ?? '');
-      setCalSatRule(typedCal.saturday_rule);
-      setCalApproved(typedCal.approved);
-      const { data: evRows } = await supabase
-        .from('academic_calendar_events')
-        .select('id, day, kind, event_type, label, no_attendance')
-        .eq('calendar_id', typedCal.id)
-        .order('day');
-      setCalEvents(((evRows ?? []) as CalendarEventRow[]));
+      if (!calRes.error && calRes.data) {
+        const typedCal = calRes.data as {
+          id: string;
+          first_working_day: string;
+          last_working_day: string;
+          expected_endsem_date: string | null;
+          saturday_rule: SaturdayRule;
+          approved: boolean;
+          updated_at?: string;
+        };
+        setCalId(typedCal.id);
+        setCalLoadedUpdatedAt(typedCal.updated_at ?? null);
+        setCalFirstDay(typedCal.first_working_day);
+        setCalLastDay(typedCal.last_working_day);
+        setCalEndsemDate(typedCal.expected_endsem_date ?? '');
+        setCalSatRule(typedCal.saturday_rule);
+        setCalApproved(typedCal.approved);
+        const { data: evRows } = await supabase
+          .from('academic_calendar_events')
+          .select('id, day, kind, event_type, label, no_attendance')
+          .eq('calendar_id', typedCal.id)
+          .order('day');
+        if (seq !== deptConfigSeqRef.current) return;
+        setCalEvents(((evRows ?? []) as CalendarEventRow[]));
+      }
+    } catch (e) {
+      if (seq === deptConfigSeqRef.current) {
+        setErr(errorMessage(e));
+      }
     }
   }, [hodDeptId]);
 
   const loadAll = useCallback(async () => {
+    const seq = ++loadSeqRef.current;
     setLoading(true);
     setErr('');
     void loadDeptConfig();
-    // load pending approvals via SECURITY DEFINER RPC first so they never get blocked by secondary queries
-    const { data: rpcApprovals, error: appErr } = await supabase.rpc('hod_pending_approvals');
+    try {
+      // load pending approvals via SECURITY DEFINER RPC first so they never get blocked by secondary queries
+      const { data: rpcApprovals, error: appErr } = await supabase.rpc('hod_pending_approvals');
+      if (seq !== loadSeqRef.current) return;
 
-    // load courses this HOD oversees (plain columns to avoid PostgREST embed failures)
-    const instId = profile?.institution_id ?? (await supabase.rpc('my_institution')).data;
-    let coursesQuery = supabase
-      .from('courses')
-      .select('id, code, title, department_id, faculty_id, final_status, plan_status, approval_hod_ids')
-      .eq('institution_id', instId);
-    if (hodDeptId && profile?.id) {
-      coursesQuery = coursesQuery.or(`department_id.eq.${hodDeptId},approval_hod_ids.cs.{${profile.id}}`);
-    } else if (hodDeptId) {
-      coursesQuery = coursesQuery.eq('department_id', hodDeptId);
-    }
-    const { data: rawCourses, error: ce } = await coursesQuery;
-    if (ce) {
+      // load courses this HOD oversees (plain columns to avoid PostgREST embed failures)
+      const instId = profile?.institution_id ?? (await supabase.rpc('my_institution')).data;
+      if (seq !== loadSeqRef.current) return;
+      if (!instId) {
+        if (!appErr && Array.isArray(rpcApprovals)) {
+          setApprovals(rpcApprovals as ApprovalItem[]);
+        }
+        return;
+      }
+
+      let coursesQuery = supabase
+        .from('courses')
+        .select('id, code, title, department_id, faculty_id, final_status, plan_status, approval_hod_ids')
+        .eq('institution_id', instId);
+      if (hodDeptId && profile?.id) {
+        coursesQuery = coursesQuery.or(`department_id.eq.${hodDeptId},approval_hod_ids.cs.{${profile.id}}`);
+      } else if (hodDeptId) {
+        coursesQuery = coursesQuery.eq('department_id', hodDeptId);
+      }
+      const { data: rawCourses, error: ce } = await coursesQuery;
+      if (seq !== loadSeqRef.current) return;
+      if (ce) {
+        if (!appErr && Array.isArray(rpcApprovals)) {
+          setApprovals(rpcApprovals as ApprovalItem[]);
+        }
+        setErr(errorMessage(ce.message));
+        return;
+      }
+
+      const typedCourses = (rawCourses ?? []) as unknown as Array<{
+        id: string;
+        code: string;
+        title: string;
+        department_id: string;
+        faculty_id: string;
+        final_status: string;
+        plan_status: string;
+      }>;
+      const courseIds = typedCourses.map((c) => c.id);
+
+      let stats: CourseStatRow[] = [];
+      let endsemStatuses: Array<{ course_id: string; assessment_count: number; latest_stage: string | null; hod_status: string | null; live_exam_now: boolean }> = [];
+      if (courseIds.length > 0) {
+        const [{ data: s }, { data: es }] = await Promise.all([
+          supabase.rpc('course_stats', { p_course_ids: courseIds }),
+          supabase.rpc('hod_course_endsem_statuses', { p_course_ids: courseIds }),
+        ]);
+        if (seq !== loadSeqRef.current) return;
+        stats = (s ?? []) as CourseStatRow[];
+        endsemStatuses = (es ?? []) as typeof endsemStatuses;
+      }
+
+      const deptIds = Array.from(new Set(typedCourses.map((c) => c.department_id).filter(Boolean)));
+      const deptNameMap = new Map<string, string>();
+      if (deptIds.length > 0) {
+        const { data: dRows } = await supabase.from('departments').select('id, name').in('id', deptIds);
+        if (seq !== loadSeqRef.current) return;
+        for (const d of (dRows ?? []) as Array<{ id: string; name: string }>) {
+          deptNameMap.set(d.id, d.name);
+        }
+      }
+
+      const merged: Course[] = typedCourses.map((c) => {
+        const st = stats.find((s) => s.course_id === c.id);
+        const es = endsemStatuses.find((e) => e.course_id === c.id);
+        return {
+          id: c.id,
+          code: c.code,
+          title: c.title,
+          batch_name: '',
+          faculty_name: '',
+          department_name: deptNameMap.get(c.department_id) ?? '',
+          final_status: c.final_status,
+          plan_status: c.plan_status,
+          endsem_status: es?.latest_stage ? `${es.latest_stage}${es.hod_status ? ` (${es.hod_status})` : ''}` : null,
+          students: st?.students ?? 0,
+          sessions_total: st?.sessions_total ?? 0,
+          sessions_conducted: st?.sessions_conducted ?? 0,
+          attendance_pct: st?.attendance_pct ?? 0,
+          completion_pct: st?.completion_pct ?? 0,
+          at_risk: st?.at_risk ?? 0,
+          live_now: Boolean(st?.live_now || es?.live_exam_now),
+        };
+      });
+      setCourses(merged);
+
       if (!appErr && Array.isArray(rpcApprovals)) {
         setApprovals(rpcApprovals as ApprovalItem[]);
-      }
-      setErr(errorMessage(ce.message));
-      setLoading(false);
-      return;
-    }
-
-    const typedCourses = (rawCourses ?? []) as unknown as Array<{
-      id: string;
-      code: string;
-      title: string;
-      department_id: string;
-      faculty_id: string;
-      final_status: string;
-      plan_status: string;
-    }>;
-    const courseIds = typedCourses.map((c) => c.id);
-
-    let stats: CourseStatRow[] = [];
-    let endsemStatuses: Array<{ course_id: string; assessment_count: number; latest_stage: string | null; hod_status: string | null; live_exam_now: boolean }> = [];
-    if (courseIds.length > 0) {
-      const [{ data: s }, { data: es }] = await Promise.all([
-        supabase.rpc('course_stats', { p_course_ids: courseIds }),
-        supabase.rpc('hod_course_endsem_statuses', { p_course_ids: courseIds }),
-      ]);
-      stats = (s ?? []) as CourseStatRow[];
-      endsemStatuses = (es ?? []) as typeof endsemStatuses;
-    }
-
-    const deptIds = Array.from(new Set(typedCourses.map((c) => c.department_id).filter(Boolean)));
-    const deptNameMap = new Map<string, string>();
-    if (deptIds.length > 0) {
-      const { data: dRows } = await supabase.from('departments').select('id, name').in('id', deptIds);
-      for (const d of (dRows ?? []) as Array<{ id: string; name: string }>) {
-        deptNameMap.set(d.id, d.name);
-      }
-    }
-
-    const merged: Course[] = typedCourses.map((c) => {
-      const st = stats.find((s) => s.course_id === c.id);
-      const es = endsemStatuses.find((e) => e.course_id === c.id);
-      return {
-        id: c.id,
-        code: c.code,
-        title: c.title,
-        batch_name: '',
-        faculty_name: '',
-        department_name: deptNameMap.get(c.department_id) ?? '',
-        final_status: c.final_status,
-        plan_status: c.plan_status,
-        endsem_status: es?.latest_stage ? `${es.latest_stage}${es.hod_status ? ` (${es.hod_status})` : ''}` : null,
-        students: st?.students ?? 0,
-        sessions_total: st?.sessions_total ?? 0,
-        sessions_conducted: st?.sessions_conducted ?? 0,
-        attendance_pct: st?.attendance_pct ?? 0,
-        completion_pct: st?.completion_pct ?? 0,
-        at_risk: st?.at_risk ?? 0,
-        live_now: Boolean(st?.live_now || es?.live_exam_now),
-      };
-    });
-    setCourses(merged);
-
-    if (!appErr && Array.isArray(rpcApprovals)) {
-      setApprovals(rpcApprovals as ApprovalItem[]);
-    } else {
-      const directItems: ApprovalItem[] = [];
-      for (const c of merged) {
-        if (c.plan_status === 'sent') {
-          directItems.push({
-            id: `plan-${c.id}`,
-            kind: 'Course plan',
-            course_code: c.code,
-            course_title: c.title,
-            what: 'Awaiting HOD approval',
-            age_hours: 1,
-            entity_id: c.id,
-          });
+      } else {
+        const directItems: ApprovalItem[] = [];
+        for (const c of merged) {
+          if (c.plan_status === 'sent') {
+            directItems.push({
+              id: `plan-${c.id}`,
+              kind: 'Course plan',
+              course_code: c.code,
+              course_title: c.title,
+              what: 'Awaiting HOD approval',
+              age_hours: 1,
+              entity_id: c.id,
+            });
+          }
+          if (c.final_status === 'sent') {
+            directItems.push({
+              id: `final-${c.id}`,
+              kind: 'Final marks',
+              course_code: c.code,
+              course_title: c.title,
+              what: 'Awaiting HOD approval & CoE submission',
+              age_hours: 1,
+              entity_id: c.id,
+            });
+          }
         }
-        if (c.final_status === 'sent') {
-          directItems.push({
-            id: `final-${c.id}`,
-            kind: 'Final marks',
-            course_code: c.code,
-            course_title: c.title,
-            what: 'Awaiting HOD approval & CoE submission',
-            age_hours: 1,
-            entity_id: c.id,
-          });
-        }
+        setApprovals(directItems);
       }
-      setApprovals(directItems);
-    }
 
-    // at-risk students
-    if (courseIds.length > 0) {
-      const { data: ar, error: are } = await supabase.rpc('at_risk_students', { p_course_ids: courseIds });
-      if (!are) setAtRisk((ar ?? []) as AtRiskStudent[]);
+      // at-risk students
+      if (courseIds.length > 0) {
+        const { data: ar, error: are } = await supabase.rpc('at_risk_students', { p_course_ids: courseIds });
+        if (seq !== loadSeqRef.current) return;
+        if (!are) setAtRisk((ar ?? []) as AtRiskStudent[]);
+      }
+    } catch (e) {
+      if (seq === loadSeqRef.current) {
+        setErr(errorMessage(e));
+      }
+    } finally {
+      if (seq === loadSeqRef.current) {
+        setLoading(false);
+      }
     }
-    setLoading(false);
   }, [hodDeptId, loadDeptConfig, profile]);
 
   const loadLive = useCallback(async () => {
+    const seq = ++liveSeqRef.current;
     const courseIds = courses.map(c => c.id);
     if (courseIds.length === 0) return;
-    const [{ data, error }, { data: examsData, error: examsErr }] = await Promise.all([
-      supabase.rpc('live_lab_stats', { p_course_ids: courseIds }),
-      supabase.rpc('hod_live_exams', { p_course_ids: courseIds }),
-    ]);
-    if (!error) setLiveLabs((data ?? []) as LiveLabRow[]);
-    if (!examsErr) setLiveExams((examsData ?? []) as LiveExamRow[]);
+    try {
+      const [{ data, error }, { data: examsData, error: examsErr }] = await Promise.all([
+        supabase.rpc('live_lab_stats', { p_course_ids: courseIds }),
+        supabase.rpc('hod_live_exams', { p_course_ids: courseIds }),
+      ]);
+      if (seq !== liveSeqRef.current) return;
+      if (!error) setLiveLabs((data ?? []) as LiveLabRow[]);
+      if (!examsErr) setLiveExams((examsData ?? []) as LiveExamRow[]);
+    } catch (e) {
+      if (seq === liveSeqRef.current) {
+        setErr(errorMessage(e));
+      }
+    }
   }, [courses]);
 
   const loadBank = useCallback(async () => {
+    const seq = ++bankSeqRef.current;
     setBankLoading(true);
-    const { data, error } = await supabase.rpc('hod_department_question_bank', {
-      p_department_id: hodDeptId,
-      p_course_id: bankCourseFilter || null,
-      p_difficulty: bankDiffFilter || null,
-      p_search: bankSearch.trim() || null,
-    });
-    setBankLoading(false);
-    if (error) {
-      setErr(errorMessage(error.message));
-      return;
+    try {
+      const { data, error } = await supabase.rpc('hod_department_question_bank', {
+        p_department_id: hodDeptId,
+        p_course_id: bankCourseFilter || null,
+        p_difficulty: bankDiffFilter || null,
+        p_search: bankSearch.trim() || null,
+      });
+      if (seq !== bankSeqRef.current) return;
+      if (error) {
+        setErr(errorMessage(error.message));
+        return;
+      }
+      setBankRows((data ?? []) as BankQuestionRow[]);
+    } catch (e) {
+      if (seq === bankSeqRef.current) {
+        setErr(errorMessage(e));
+      }
+    } finally {
+      if (seq === bankSeqRef.current) {
+        setBankLoading(false);
+      }
     }
-    setBankRows((data ?? []) as BankQuestionRow[]);
   }, [bankCourseFilter, bankDiffFilter, bankSearch, hodDeptId]);
 
   useEffect(() => {
@@ -768,28 +824,39 @@ export default function HodConsole() {
   }, [tab, loadBank]);
 
   const loadPerformance = useCallback(async () => {
+    const seq = ++perfSeqRef.current;
     setPerfLoading(true);
-    const { data, error } = await supabase.rpc('hod_student_performance', {
-      p_department_id: hodDeptId,
-      p_academic_year: perfYearFilter || null,
-      p_course_id: perfCourseFilter || null,
-      p_semester: perfSemFilter || null,
-    });
-    setPerfLoading(false);
-    if (error || !data) {
-      if (error) setErr(errorMessage(error.message));
-      return;
+    try {
+      const { data, error } = await supabase.rpc('hod_student_performance', {
+        p_department_id: hodDeptId,
+        p_academic_year: perfYearFilter || null,
+        p_course_id: perfCourseFilter || null,
+        p_semester: perfSemFilter || null,
+      });
+      if (seq !== perfSeqRef.current) return;
+      if (error || !data) {
+        if (error) setErr(errorMessage(error.message));
+        return;
+      }
+      const res = data as {
+        years?: string[];
+        semesters?: string[];
+        course_summaries?: PerformanceCourseSummary[];
+        student_rows?: PerformanceStudentRow[];
+      };
+      setPerfYears(res.years ?? []);
+      setPerfSemesters(res.semesters ?? []);
+      setPerfSummaries(res.course_summaries ?? []);
+      setPerfStudents(res.student_rows ?? []);
+    } catch (e) {
+      if (seq === perfSeqRef.current) {
+        setErr(errorMessage(e));
+      }
+    } finally {
+      if (seq === perfSeqRef.current) {
+        setPerfLoading(false);
+      }
     }
-    const res = data as {
-      years?: string[];
-      semesters?: string[];
-      course_summaries?: PerformanceCourseSummary[];
-      student_rows?: PerformanceStudentRow[];
-    };
-    setPerfYears(res.years ?? []);
-    setPerfSemesters(res.semesters ?? []);
-    setPerfSummaries(res.course_summaries ?? []);
-    setPerfStudents(res.student_rows ?? []);
   }, [hodDeptId, perfCourseFilter, perfSemFilter, perfYearFilter]);
 
   useEffect(() => {
@@ -838,33 +905,44 @@ export default function HodConsole() {
     }
     setApprovingId(courseId);
     setErr('');
-    const { error } = await supabase.rpc('decide_session_plan', {
-      p_course_id: courseId,
-      p_approve: approve,
-      p_remark: text || null,
-    });
-    setApprovingId(null);
-    if (error) {
-      setErr(errorMessage(error.message));
-      return;
+    try {
+      const { error } = await supabase.rpc('decide_session_plan', {
+        p_course_id: courseId,
+        p_approve: approve,
+        p_remark: text || null,
+      });
+      if (error) {
+        setErr(errorMessage(error.message));
+        return;
+      }
+      setNotice(`${code} session plan ${approve ? 'approved' : 'declined'}.`);
+      setPlanRemark((prev) => ({ ...prev, [courseId]: '' }));
+      await loadAll();
+    } catch (e) {
+      setErr(errorMessage(e));
+    } finally {
+      setApprovingId(null);
     }
-    setNotice(`${code} session plan ${approve ? 'approved' : 'declined'}.`);
-    setPlanRemark((prev) => ({ ...prev, [courseId]: '' }));
-    await loadAll();
   }
 
   async function openEndsemPreview(assessmentId: string) {
     setEndsemPreviewId(assessmentId);
     setEndsemPreviewData(null);
     setEndsemPreviewLoading(true);
-    const { data, error } = await supabase.rpc('hod_endsem_preview', { p_assessment_id: assessmentId });
-    setEndsemPreviewLoading(false);
-    if (error || !data) {
-      setErr(errorMessage(error?.message ?? 'not_found'));
+    try {
+      const { data, error } = await supabase.rpc('hod_endsem_preview', { p_assessment_id: assessmentId });
+      if (error || !data) {
+        setErr(errorMessage(error?.message ?? 'not_found'));
+        setEndsemPreviewId(null);
+        return;
+      }
+      setEndsemPreviewData(data as EndsemPreviewData);
+    } catch (e) {
+      setErr(errorMessage(e));
       setEndsemPreviewId(null);
-      return;
+    } finally {
+      setEndsemPreviewLoading(false);
     }
-    setEndsemPreviewData(data as EndsemPreviewData);
   }
 
   async function openCourseReport(courseId: string, mode: 'file' | 'final_preview', courseCode: string, courseTitle: string) {
@@ -890,17 +968,22 @@ export default function HodConsole() {
     }
     setNotifyingStudentKey(student.student_id + student.code);
     setErr('');
-    const { error } = await supabase.rpc('send_hierarchy_message', {
-      p_recipient_id: fac.faculty_id,
-      p_title: `At-risk student alert · ${student.code}`,
-      p_body: `${student.name} (${student.roll}) in ${student.code} is flagged at risk (${student.reason}, attendance ${student.attendance_pct}%). Please review and follow up.`,
-    });
-    setNotifyingStudentKey(null);
-    if (error) {
-      setErr(errorMessage(error.message));
-      return;
+    try {
+      const { error } = await supabase.rpc('send_hierarchy_message', {
+        p_recipient_id: fac.faculty_id,
+        p_title: `At-risk student alert · ${student.code}`,
+        p_body: `${student.name} (${student.roll}) in ${student.code} is flagged at risk (${student.reason}, attendance ${student.attendance_pct}%). Please review and follow up.`,
+      });
+      if (error) {
+        setErr(errorMessage(error.message));
+        return;
+      }
+      setNotice(`Notified ${fac.faculty_name} about ${student.name} (${student.roll}).`);
+    } catch (e) {
+      setErr(errorMessage(e));
+    } finally {
+      setNotifyingStudentKey(null);
     }
-    setNotice(`Notified ${fac.faculty_name} about ${student.name} (${student.roll}).`);
   }
 
   const atRiskCourseOptions = Array.from(new Set(atRisk.map((s) => s.code))).sort();
@@ -918,14 +1001,20 @@ export default function HodConsole() {
     setPreviewData(null);
     setAiReview(null);
     setPreviewLoading(true);
-    const { data, error } = await supabase.rpc('hod_course_plan_preview', { p_course_id: courseId });
-    setPreviewLoading(false);
-    if (error || !data) {
-      setErr(errorMessage(error?.message ?? 'not_found'));
+    try {
+      const { data, error } = await supabase.rpc('hod_course_plan_preview', { p_course_id: courseId });
+      if (error || !data) {
+        setErr(errorMessage(error?.message ?? 'not_found'));
+        setPreviewCourseId(null);
+        return;
+      }
+      setPreviewData(data as typeof previewData);
+    } catch (e) {
+      setErr(errorMessage(e));
       setPreviewCourseId(null);
-      return;
+    } finally {
+      setPreviewLoading(false);
     }
-    setPreviewData(data as typeof previewData);
   }
 
   async function runAiPlanReview(courseId: string) {
@@ -953,19 +1042,24 @@ export default function HodConsole() {
     setApprovingId(courseId);
     setErr('');
     setNotice('');
-    const rm = (planRemark[courseId] ?? '').trim();
-    const { error } = await supabase.rpc('decide_course_plan', {
-      p_course_id: courseId,
-      p_approve: approve,
-      p_remark: rm || null,
-    });
-    setApprovingId(null);
-    if (error) {
-      setErr(errorMessage(error.message));
-    } else {
-      setNotice(`${code} course plan ${approve ? 'approved' : 'declined'}.`);
-      setPreviewCourseId(null);
-      loadAll();
+    try {
+      const rm = (planRemark[courseId] ?? '').trim();
+      const { error } = await supabase.rpc('decide_course_plan', {
+        p_course_id: courseId,
+        p_approve: approve,
+        p_remark: rm || null,
+      });
+      if (error) {
+        setErr(errorMessage(error.message));
+      } else {
+        setNotice(`${code} course plan ${approve ? 'approved' : 'declined'}.`);
+        setPreviewCourseId(null);
+        await loadAll();
+      }
+    } catch (e) {
+      setErr(errorMessage(e));
+    } finally {
+      setApprovingId(null);
     }
   }
 
@@ -973,40 +1067,55 @@ export default function HodConsole() {
     setApprovingId(assessmentId);
     setErr('');
     setNotice('');
-    const rm = (planRemark[assessmentId] ?? '').trim();
-    const { error } = await supabase.rpc('decide_assessment', {
-      p_assessment_id: assessmentId,
-      p_approve: approve,
-      p_remark: rm || null,
-    });
-    setApprovingId(null);
-    if (error) {
-      setErr(errorMessage(error.message));
-    } else {
-      setNotice(`${code} end-sem set ${approve ? 'approved' : 'returned'}.`);
-      loadAll();
+    try {
+      const rm = (planRemark[assessmentId] ?? '').trim();
+      const { error } = await supabase.rpc('decide_assessment', {
+        p_assessment_id: assessmentId,
+        p_approve: approve,
+        p_remark: rm || null,
+      });
+      if (error) {
+        setErr(errorMessage(error.message));
+      } else {
+        setNotice(`${code} end-sem set ${approve ? 'approved' : 'returned'}.`);
+        await loadAll();
+      }
+    } catch (e) {
+      setErr(errorMessage(e));
+    } finally {
+      setApprovingId(null);
     }
   }
 
   async function approveFinalMarks(courseId: string) {
     setApprovingId(courseId);
     setErr('');
-    const { error } = await supabase.rpc('decide_final_marks', { p_course_id: courseId, p_approve: true, p_remark: '' });
-    setApprovingId(null);
-    if (error) setErr(errorMessage(error.message));
-    else loadAll();
+    try {
+      const { error } = await supabase.rpc('decide_final_marks', { p_course_id: courseId, p_approve: true, p_remark: '' });
+      if (error) setErr(errorMessage(error.message));
+      else await loadAll();
+    } catch (e) {
+      setErr(errorMessage(e));
+    } finally {
+      setApprovingId(null);
+    }
   }
 
   async function returnFinalMarks(courseId: string) {
     if (!remark.trim()) { setErr('A remark is required to return.'); return; }
     setApprovingId(courseId);
     setErr('');
-    const { error } = await supabase.rpc('decide_final_marks', { p_course_id: courseId, p_approve: false, p_remark: remark });
-    setApprovingId(null);
-    setRemarkFor(null);
-    setRemark('');
-    if (error) setErr(errorMessage(error.message));
-    else loadAll();
+    try {
+      const { error } = await supabase.rpc('decide_final_marks', { p_course_id: courseId, p_approve: false, p_remark: remark });
+      setRemarkFor(null);
+      setRemark('');
+      if (error) setErr(errorMessage(error.message));
+      else await loadAll();
+    } catch (e) {
+      setErr(errorMessage(e));
+    } finally {
+      setApprovingId(null);
+    }
   }
 
   function addDeptOutcome(e: React.FormEvent, kind: 'PO' | 'PSO') {
@@ -1092,35 +1201,38 @@ export default function HodConsole() {
     setPoBusy(true);
     setErr('');
     setNotice('');
-    const { error: delErr } = await supabase
-      .from('department_outcomes')
-      .delete()
-      .eq('department_id', hodDeptId);
-    if (delErr) {
-      setPoBusy(false);
-      setErr(errorMessage(delErr.message));
-      return;
-    }
-    if (deptOutcomes.length > 0) {
-      const rows = deptOutcomes.map((o) => ({
-        institution_id: profile.institution_id,
-        department_id: hodDeptId,
-        kind: o.kind,
-        code: o.code.trim().toUpperCase(),
-        statement: o.statement.trim(),
-        created_by: profile.id,
-      }));
-      const { error: insErr } = await supabase.from('department_outcomes').insert(rows);
-      if (insErr) {
-        setPoBusy(false);
-        setErr(errorMessage(insErr.message));
+    try {
+      const { error: delErr } = await supabase
+        .from('department_outcomes')
+        .delete()
+        .eq('department_id', hodDeptId);
+      if (delErr) {
+        setErr(errorMessage(delErr.message));
         return;
       }
+      if (deptOutcomes.length > 0) {
+        const rows = deptOutcomes.map((o) => ({
+          institution_id: profile.institution_id,
+          department_id: hodDeptId,
+          kind: o.kind,
+          code: o.code.trim().toUpperCase(),
+          statement: o.statement.trim(),
+          created_by: profile.id,
+        }));
+        const { error: insErr } = await supabase.from('department_outcomes').insert(rows);
+        if (insErr) {
+          setErr(errorMessage(insErr.message));
+          return;
+        }
+      }
+      setOutcomesDirty(false);
+      setNotice('POs & PSOs saved and approved for your department.');
+      void loadAll();
+    } catch (e) {
+      setErr(errorMessage(e));
+    } finally {
+      setPoBusy(false);
     }
-    setPoBusy(false);
-    setOutcomesDirty(false);
-    setNotice('POs & PSOs saved and approved for your department.');
-    void loadAll();
   }
 
   function resolvedEventType(): string | null {
@@ -1193,35 +1305,40 @@ export default function HodConsole() {
     setCalBusy(true);
     setErr('');
     setNotice('');
-    const { data, error } = await supabase.rpc('hod_declare_calendar_event', {
-      p_from_day: calEvDay,
-      p_to_day: endIso,
-      p_kind: calEvKind,
-      p_event_type: evType,
-      p_label: calEvLabel.trim() || evType || 'Event',
-      p_no_attendance: calEvNoAttendance,
-    });
-    setCalBusy(false);
-    if (error) {
-      setErr(errorMessage(error.message));
-      return;
+    try {
+      const { data, error } = await supabase.rpc('hod_declare_calendar_event', {
+        p_from_day: calEvDay,
+        p_to_day: endIso,
+        p_kind: calEvKind,
+        p_event_type: evType,
+        p_label: calEvLabel.trim() || evType || 'Event',
+        p_no_attendance: calEvNoAttendance,
+      });
+      if (error) {
+        setErr(errorMessage(error.message));
+        return;
+      }
+      const res = (data ?? {}) as {
+        days_saved?: number;
+        sessions_overridden?: number;
+        notified_users?: number;
+        override_text?: string | null;
+      };
+      setCalEvDay('');
+      setCalEvEndDay('');
+      setCalEvLabel('');
+      setCalEvNoAttendance(false);
+      setNotice(
+        res.override_text
+          ? `Declared ${res.days_saved ?? 1} No-attendance day(s): ${res.override_text}. ${res.sessions_overridden ?? 0} scheduled session(s) overridden and ${res.notified_users ?? 0} notifications sent to class, faculty, students, Dean, CoE, and VC.`
+          : `Added event for ${res.days_saved ?? 1} day(s) on the academic calendar.`,
+      );
+      void loadDeptConfig();
+    } catch (e) {
+      setErr(errorMessage(e));
+    } finally {
+      setCalBusy(false);
     }
-    const res = (data ?? {}) as {
-      days_saved?: number;
-      sessions_overridden?: number;
-      notified_users?: number;
-      override_text?: string | null;
-    };
-    setCalEvDay('');
-    setCalEvEndDay('');
-    setCalEvLabel('');
-    setCalEvNoAttendance(false);
-    setNotice(
-      res.override_text
-        ? `Declared ${res.days_saved ?? 1} No-attendance day(s): ${res.override_text}. ${res.sessions_overridden ?? 0} scheduled session(s) overridden and ${res.notified_users ?? 0} notifications sent to class, faculty, students, Dean, CoE, and VC.`
-        : `Added event for ${res.days_saved ?? 1} day(s) on the academic calendar.`,
-    );
-    void loadDeptConfig();
   }
 
   function startEditCalEvent(ev: CalendarEventRow) {
@@ -1266,91 +1383,91 @@ export default function HodConsole() {
     setCalBusy(true);
     setErr('');
     setNotice('');
-
-    if (calId && calLoadedUpdatedAt) {
-      const { data: latestCal } = await supabase
-        .from('academic_calendars')
-        .select('updated_at')
-        .eq('id', calId)
-        .maybeSingle();
-      const latestAt = (latestCal as { updated_at?: string } | null)?.updated_at ?? null;
-      if (latestAt && latestAt !== calLoadedUpdatedAt) {
-        setCalBusy(false);
-        setErr('This calendar was updated in another tab. Reloading the latest calendar before saving.');
-        void loadDeptConfig();
-        return;
+    try {
+      if (calId && calLoadedUpdatedAt) {
+        const { data: latestCal } = await supabase
+          .from('academic_calendars')
+          .select('updated_at')
+          .eq('id', calId)
+          .maybeSingle();
+        const latestAt = (latestCal as { updated_at?: string } | null)?.updated_at ?? null;
+        if (latestAt && latestAt !== calLoadedUpdatedAt) {
+          setErr('This calendar was updated in another tab. Reloading the latest calendar before saving.');
+          void loadDeptConfig();
+          return;
+        }
       }
-    }
 
-    const nextUpdatedAt = new Date().toISOString();
-    const payload = {
-      institution_id: profile.institution_id,
-      department_id: hodDeptId,
-      first_working_day: calFirstDay,
-      last_working_day: calLastDay,
-      expected_endsem_date: calEndsemDate || null,
-      saturday_rule: calSatRule,
-      approved: approve,
-      approved_by: approve ? profile.id : null,
-      approved_at: approve ? nextUpdatedAt : null,
-      created_by: profile.id,
-      updated_at: nextUpdatedAt,
-    };
-
-    const { data: savedCal, error: calErr } = await supabase
-      .from('academic_calendars')
-      .upsert(payload, { onConflict: 'department_id' })
-      .select('id')
-      .single();
-
-    if (calErr || !savedCal) {
-      setCalBusy(false);
-      setErr(errorMessage(calErr?.message ?? 'invalid_input'));
-      return;
-    }
-
-    const activeCalId = (savedCal as { id: string }).id;
-    setCalId(activeCalId);
-
-    const { error: delEvErr } = await supabase
-      .from('academic_calendar_events')
-      .delete()
-      .eq('calendar_id', activeCalId);
-    if (delEvErr) {
-      setCalBusy(false);
-      setErr(errorMessage(delEvErr.message));
-      return;
-    }
-
-    if (calEvents.length > 0) {
-      const evPayload = calEvents.map((ev) => ({
-        calendar_id: activeCalId,
+      const nextUpdatedAt = new Date().toISOString();
+      const payload = {
         institution_id: profile.institution_id,
         department_id: hodDeptId,
-        day: ev.day,
-        kind: ev.kind,
-        event_type: ev.event_type ?? null,
-        label: ev.label.trim(),
-        no_attendance: Boolean(ev.no_attendance),
-      }));
-      const { error: insEvErr } = await supabase
-        .from('academic_calendar_events')
-        .insert(evPayload);
-      if (insEvErr) {
-        setCalBusy(false);
-        setErr(errorMessage(insEvErr.message));
+        first_working_day: calFirstDay,
+        last_working_day: calLastDay,
+        expected_endsem_date: calEndsemDate || null,
+        saturday_rule: calSatRule,
+        approved: approve,
+        approved_by: approve ? profile.id : null,
+        approved_at: approve ? nextUpdatedAt : null,
+        created_by: profile.id,
+        updated_at: nextUpdatedAt,
+      };
+
+      const { data: savedCal, error: calErr } = await supabase
+        .from('academic_calendars')
+        .upsert(payload, { onConflict: 'department_id' })
+        .select('id')
+        .single();
+
+      if (calErr || !savedCal) {
+        setErr(errorMessage(calErr?.message ?? 'invalid_input'));
         return;
       }
-    }
 
-    setCalBusy(false);
-    setCalApproved(approve);
-    setNotice(
-      approve
-        ? 'Academic calendar saved and approved. Faculty can now use it in Session plan.'
-        : 'Academic calendar draft saved.',
-    );
-    void loadAll();
+      const activeCalId = (savedCal as { id: string }).id;
+      setCalId(activeCalId);
+
+      const { error: delEvErr } = await supabase
+        .from('academic_calendar_events')
+        .delete()
+        .eq('calendar_id', activeCalId);
+      if (delEvErr) {
+        setErr(errorMessage(delEvErr.message));
+        return;
+      }
+
+      if (calEvents.length > 0) {
+        const evPayload = calEvents.map((ev) => ({
+          calendar_id: activeCalId,
+          institution_id: profile.institution_id,
+          department_id: hodDeptId,
+          day: ev.day,
+          kind: ev.kind,
+          event_type: ev.event_type ?? null,
+          label: ev.label.trim(),
+          no_attendance: Boolean(ev.no_attendance),
+        }));
+        const { error: insEvErr } = await supabase
+          .from('academic_calendar_events')
+          .insert(evPayload);
+        if (insEvErr) {
+          setErr(errorMessage(insEvErr.message));
+          return;
+        }
+      }
+
+      setCalApproved(approve);
+      setNotice(
+        approve
+          ? 'Academic calendar saved and approved. Faculty can now use it in Session plan.'
+          : 'Academic calendar draft saved.',
+      );
+      void loadAll();
+    } catch (e) {
+      setErr(errorMessage(e));
+    } finally {
+      setCalBusy(false);
+    }
   }
 
   async function scheduleFacultyMeeting(e: React.FormEvent) {
@@ -1358,28 +1475,33 @@ export default function HodConsole() {
     if (!meetingTarget || !meetingTitle.trim()) return;
     setCalBusy(true);
     setErr('');
-    const scheduledIso = meetingDate
-      ? new Date(`${meetingDate}T${meetingTime || '10:30'}:00+05:30`).toISOString()
-      : null;
-    const { error } = await supabase.rpc('send_hierarchy_message', {
-      p_recipient_id: meetingTarget.faculty_id,
-      p_kind: 'meeting_scheduled',
-      p_title: meetingTitle.trim(),
-      p_scheduled_at: scheduledIso,
-      p_note: meetingNote.trim(),
-      p_course_id: meetingTarget.course_id,
-    });
-    setCalBusy(false);
-    if (error) {
-      setErr(errorMessage(error.message));
-      return;
+    try {
+      const scheduledIso = meetingDate
+        ? new Date(`${meetingDate}T${meetingTime || '10:30'}:00+05:30`).toISOString()
+        : null;
+      const { error } = await supabase.rpc('send_hierarchy_message', {
+        p_recipient_id: meetingTarget.faculty_id,
+        p_kind: 'meeting_scheduled',
+        p_title: meetingTitle.trim(),
+        p_scheduled_at: scheduledIso,
+        p_note: meetingNote.trim(),
+        p_course_id: meetingTarget.course_id,
+      });
+      if (error) {
+        setErr(errorMessage(error.message));
+        return;
+      }
+      setNotice(`Meeting scheduled with ${meetingTarget.faculty_name} (${meetingTarget.course_code}).`);
+      setMeetingTarget(null);
+      setMeetingTitle('');
+      setMeetingDate('');
+      setMeetingTime('10:30');
+      setMeetingNote('');
+    } catch (e) {
+      setErr(errorMessage(e));
+    } finally {
+      setCalBusy(false);
     }
-    setNotice(`Meeting scheduled with ${meetingTarget.faculty_name} (${meetingTarget.course_code}).`);
-    setMeetingTarget(null);
-    setMeetingTitle('');
-    setMeetingDate('');
-    setMeetingTime('10:30');
-    setMeetingNote('');
   }
 
   const navItems: NavItem[] = [
