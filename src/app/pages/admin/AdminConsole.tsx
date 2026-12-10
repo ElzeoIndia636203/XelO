@@ -19,12 +19,13 @@ import type {
 import { ConsoleShell, type NavItem } from '../../components/ConsoleShell';
 import { RolePortalToggle } from '../../components/RolePortalToggle';
 import { AuditTab } from './AuditTab';
+import { CertificationsTab } from './CertificationsTab';
 import { CreditsTab } from './CreditsTab';
 import { InstitutionsTab } from './InstitutionsTab';
 import { SubscriptionsTab } from './SubscriptionsTab';
 import { UsersTab } from './UsersTab';
 
-type AdminTab = 'users' | 'institutions' | 'subs' | 'credits' | 'audit';
+type AdminTab = 'users' | 'institutions' | 'subs' | 'credits' | 'certs' | 'audit';
 
 const TAB_META: Record<AdminTab, { title: string; lead: string }> = {
   users: {
@@ -42,6 +43,10 @@ const TAB_META: Record<AdminTab, { title: string; lead: string }> = {
   credits: {
     title: 'AI credits',
     lead: 'Usage per faculty against their subscription caps',
+  },
+  certs: {
+    title: 'Placements & FLYY4',
+    lead: 'Industry certifications (flyy4.com) and hourly job sync',
   },
   audit: {
     title: 'Audit log',
@@ -148,6 +153,7 @@ export function AdminConsole() {
     { id: 'institutions', label: 'Institutions' },
     { id: 'subs', label: 'Subscriptions', badge: pendingSubs },
     { id: 'credits', label: 'AI credits' },
+    { id: 'certs', label: 'Placements & FLYY4' },
     { id: 'audit', label: 'Audit log' },
   ];
 
@@ -256,6 +262,8 @@ export function AdminConsole() {
               }}
             />
           ) : null}
+
+          {tab === 'certs' ? <CertificationsTab onNotify={notify} /> : null}
 
           {tab === 'audit' ? (
             <AuditTab rows={data.audit} institutions={data.institutions} />

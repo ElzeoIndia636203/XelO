@@ -1,0 +1,280 @@
+import type {
+  CvExperienceEntry,
+  CvProjectEntry,
+  IndustryCertification,
+  PlacementJob,
+  Profile,
+  StudentCvProfile,
+} from '../types';
+
+export interface SkillMatchResult {
+  scorePct: number;
+  matchedSkills: string[];
+  missingSkills: string[];
+  extraStudentSkills: string[];
+  band: 'strong' | 'moderate' | 'building';
+  proceedSteps: string[];
+}
+
+export interface RecommendedCertification {
+  certification: IndustryCertification;
+  coveredGaps: string[];
+  relevanceScore: number;
+}
+
+export interface TailoredCvData {
+  fullName: string;
+  email: string;
+  rollNo: string | null;
+  headline: string;
+  summary: string;
+  phone: string;
+  location: string;
+  links: {
+    linkedin: string;
+    github: string;
+    portfolio: string;
+  };
+  degreeLine: string;
+  cgpa: string;
+  targetRole: string;
+  targetCompany: string;
+  matchScore: number;
+  highlightedSkills: string[];
+  otherSkills: string[];
+  projects: CvProjectEntry[];
+  experience: CvExperienceEntry[];
+  achievements: string[];
+  certificationsEarned: string[];
+  verifiedCourses: Array<{ code: string; title: string }>;
+}
+
+const KNOWN_SKILLS: Array<{ canonical: string; aliases: string[]; re: RegExp }> = [
+  { canonical: 'Python', aliases: ['python', 'py'], re: /\b(?:python|py)\b/i },
+  { canonical: 'Java', aliases: ['java'], re: /\bjava\b(?!script)/i },
+  { canonical: 'C++', aliases: ['c++', 'cpp'], re: /\b(?:c\+\+|cpp)\b/i },
+  { canonical: 'C', aliases: ['c programming', 'ansi c', 'embedded c'], re: /\b(?:c programming|ansi c|embedded c)\b/i },
+  { canonical: 'JavaScript', aliases: ['javascript', 'js'], re: /\b(?:javascript|js)\b/i },
+  { canonical: 'TypeScript', aliases: ['typescript', 'ts'], re: /\b(?:typescript|ts)\b/i },
+  { canonical: 'React', aliases: ['react', 'reactjs', 'react.js'], re: /\b(?:react|reactjs|react\.js)\b/i },
+  { canonical: 'Node.js', aliases: ['node', 'nodejs', 'node.js'], re: /\b(?:node|nodejs|node\.js)\b/i },
+  { canonical: 'SQL', aliases: ['sql'], re: /\bsql\b/i },
+  { canonical: 'PostgreSQL', aliases: ['postgres', 'postgresql'], re: /\b(?:postgres|postgresql)\b/i },
+  { canonical: 'MongoDB', aliases: ['mongodb', 'mongo'], re: /\b(?:mongodb|mongo)\b/i },
+  { canonical: 'AWS', aliases: ['aws', 'amazon web services'], re: /\b(?:aws|amazon web services)\b/i },
+  { canonical: 'Azure', aliases: ['azure'], re: /\bazure\b/i },
+  { canonical: 'GCP', aliases: ['gcp', 'google cloud'], re: /\b(?:gcp|google cloud)\b/i },
+  { canonical: 'Docker', aliases: ['docker'], re: /\bdocker\b/i },
+  { canonical: 'Kubernetes', aliases: ['kubernetes', 'k8s'], re: /\b(?:kubernetes|k8s)\b/i },
+  { canonical: 'Git', aliases: ['git', 'github'], re: /\b(?:git|github)\b/i },
+  { canonical: 'Linux', aliases: ['linux', 'unix'], re: /\b(?:linux|unix)\b/i },
+  { canonical: 'REST API', aliases: ['rest', 'rest api', 'restful api', 'api'], re: /\b(?:rest|rest api|restful api|api)\b/i },
+  { canonical: 'Spring Boot', aliases: ['spring boot', 'spring'], re: /\b(?:spring boot|spring)\b/i },
+  { canonical: 'CI/CD', aliases: ['ci/cd', 'cicd', 'github actions'], re: /\b(?:ci\/cd|cicd|github actions)\b/i },
+  { canonical: 'Networking', aliases: ['networking', 'tcp/ip'], re: /\b(?:networking|tcp\/ip)\b/i },
+  { canonical: 'Cybersecurity', aliases: ['cybersecurity', 'security', 'owasp'], re: /\b(?:cybersecurity|security|owasp)\b/i },
+  { canonical: 'Data Structures', aliases: ['data structures', 'dsa'], re: /\b(?:data structures|dsa)\b/i },
+  { canonical: 'Algorithms', aliases: ['algorithms', 'algorithm'], re: /\b(?:algorithms|algorithm)\b/i },
+  { canonical: 'Machine Learning', aliases: ['machine learning', 'ml', 'pytorch', 'tensorflow'], re: /\b(?:machine learning|ml|pytorch|tensorflow)\b/i },
+  { canonical: 'HTML/CSS', aliases: ['html', 'css', 'tailwind'], re: /\b(?:html|css|tailwind)\b/i },
+  { canonical: 'Testing', aliases: ['testing', 'unit test', 'playwright', 'jest'], re: /\b(?:testing|unit test|playwright|jest)\b/i },
+];
+
+export function normalizeSkill(raw: string): string {
+  const clean = raw.trim();
+  const lower = clean.toLowerCase();
+  for (const item of KNOWN_SKILLS) {
+    if (item.canonical.toLowerCase() === lower || item.aliases.includes(lower)) {
+      return item.canonical;
+    }
+  }
+  return clean;
+}
+
+export function normalizeSkillList(skills: readonly string[]): string[] {
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const s of skills) {
+    const norm = normalizeSkill(s);
+    if (!norm) continue;
+    const key = norm.toLowerCase();
+    if (!seen.has(key)) {
+      seen.add(key);
+      out.push(norm);
+    }
+  }
+  return out;
+}
+
+/**
+ * Extract canonical skills from a free-text job description.
+ */
+export function extractSkillsFromText(text: string): string[] {
+  if (!text.trim()) return [];
+  const found: string[] = [];
+  for (const item of KNOWN_SKILLS) {
+    if (item.re.test(text)) {
+      found.push(item.canonical);
+    }
+  }
+  return found;
+}
+
+/**
+ * Compute dynamic JD vs student skill match score, gaps, and next steps.
+ */
+export function computeSkillMatch(
+  studentSkills: readonly string[],
+  jdSkills: readonly string[],
+  verifiedLabSkills: readonly string[] = [],
+): SkillMatchResult {
+  const combinedStudent = normalizeSkillList([...studentSkills, ...verifiedLabSkills]);
+  const studentSet = new Set(combinedStudent.map((s) => s.toLowerCase()));
+  const jdNorm = normalizeSkillList(jdSkills);
+
+  if (jdNorm.length === 0) {
+    return {
+      scorePct: combinedStudent.length > 0 ? 70 : 0,
+      matchedSkills: [],
+      missingSkills: [],
+      extraStudentSkills: combinedStudent,
+      band: combinedStudent.length > 0 ? 'moderate' : 'building',
+      proceedSteps:
+        combinedStudent.length > 0
+          ? ['Tailor your CV summary to mirror the role title and highlight relevant projects.']
+          : ['Add your core technical skills in your CV Profile to measure your readiness.'],
+    };
+  }
+
+  const matchedSkills: string[] = [];
+  const missingSkills: string[] = [];
+  for (const req of jdNorm) {
+    if (studentSet.has(req.toLowerCase())) {
+      matchedSkills.push(req);
+    } else {
+      missingSkills.push(req);
+    }
+  }
+
+  const jdSet = new Set(jdNorm.map((s) => s.toLowerCase()));
+  const extraStudentSkills = combinedStudent.filter((s) => !jdSet.has(s.toLowerCase()));
+  const scorePct = Math.round((matchedSkills.length / jdNorm.length) * 100);
+  const band: SkillMatchResult['band'] =
+    scorePct >= 75 ? 'strong' : scorePct >= 45 ? 'moderate' : 'building';
+
+  const proceedSteps: string[] = [];
+  if (missingSkills.length === 0) {
+    proceedSteps.push('You meet all listed JD skills. Generate your tailored CV and apply now.');
+  } else {
+    proceedSteps.push(
+      `Close ${missingSkills.length} gap skill${missingSkills.length > 1 ? 's' : ''}: ${missingSkills.slice(0, 4).join(', ')}.`,
+    );
+    proceedSteps.push(
+      'Complete a recommended FLYY4 industry certification below to earn verifiable proof of work.',
+    );
+  }
+  if (matchedSkills.length > 0) {
+    proceedSteps.push(
+      `Lead your CV with matching skills (${matchedSkills.slice(0, 4).join(', ')}) and a related project.`,
+    );
+  }
+
+  return {
+    scorePct,
+    matchedSkills,
+    missingSkills,
+    extraStudentSkills,
+    band,
+    proceedSteps,
+  };
+}
+
+/**
+ * Rank FLYY4 industry certifications by how many JD gap skills they cover.
+ */
+export function recommendCertifications(
+  missingSkills: readonly string[],
+  jdSkills: readonly string[],
+  certifications: readonly IndustryCertification[],
+  limit = 4,
+): RecommendedCertification[] {
+  const missingSet = new Set(normalizeSkillList(missingSkills).map((s) => s.toLowerCase()));
+  const jdSet = new Set(normalizeSkillList(jdSkills).map((s) => s.toLowerCase()));
+
+  const scored: RecommendedCertification[] = [];
+  for (const cert of certifications) {
+    if (!cert.active) continue;
+    const certSkills = normalizeSkillList(cert.skills);
+    const coveredGaps = certSkills.filter((s) => missingSet.has(s.toLowerCase()));
+    const jdOverlap = certSkills.filter((s) => jdSet.has(s.toLowerCase()));
+    const relevanceScore = coveredGaps.length * 3 + jdOverlap.length;
+    if (relevanceScore > 0 || missingSet.size === 0) {
+      scored.push({
+        certification: cert,
+        coveredGaps,
+        relevanceScore,
+      });
+    }
+  }
+
+  return scored
+    .sort((a, b) => b.relevanceScore - a.relevanceScore || a.certification.title.localeCompare(b.certification.title))
+    .slice(0, limit);
+}
+
+/**
+ * Build a job-tailored CV by prioritizing matching skills and relevant projects.
+ */
+export function buildTailoredCvData(params: {
+  profile: Profile | null;
+  cvProfile: StudentCvProfile | null;
+  job: PlacementJob;
+  verifiedCourses?: Array<{ code: string; title: string }>;
+  verifiedSkills?: string[];
+}): TailoredCvData {
+  const { profile, cvProfile, job, verifiedCourses = [], verifiedSkills = [] } = params;
+  const allSkills = normalizeSkillList([...(cvProfile?.skills ?? []), ...verifiedSkills]);
+  const jdSkills =
+    job.required_skills.length > 0 ? job.required_skills : extractSkillsFromText(job.description);
+  const match = computeSkillMatch(allSkills, jdSkills);
+
+  const jdSet = new Set(jdSkills.map((s) => s.toLowerCase()));
+  const rawProjects = cvProfile?.projects ?? [];
+  const orderedProjects = [...rawProjects].sort((a, b) => {
+    const aHits = a.tech_stack.filter((t) => jdSet.has(normalizeSkill(t).toLowerCase())).length;
+    const bHits = b.tech_stack.filter((t) => jdSet.has(normalizeSkill(t).toLowerCase())).length;
+    return bHits - aHits;
+  });
+
+  const degreeParts = [cvProfile?.degree || 'B.Tech', cvProfile?.branch].filter(Boolean).join(' · ');
+  const gradSuffix = cvProfile?.graduation_year ? ` (${cvProfile.graduation_year})` : '';
+
+  return {
+    fullName: profile?.full_name || 'Student',
+    email: profile?.email || '',
+    rollNo: profile?.roll_no ?? null,
+    headline: cvProfile?.headline || `${job.title} Candidate`,
+    summary:
+      cvProfile?.summary ||
+      `Computer science student with hands-on programming lab experience targeting ${job.title} at ${job.company}.`,
+    phone: cvProfile?.phone || profile?.phone || '',
+    location: cvProfile?.location || '',
+    links: {
+      linkedin: cvProfile?.linkedin_url || '',
+      github: cvProfile?.github_url || '',
+      portfolio: cvProfile?.portfolio_url || '',
+    },
+    degreeLine: `${degreeParts}${gradSuffix}`,
+    cgpa: cvProfile?.cgpa || '',
+    targetRole: job.title,
+    targetCompany: job.company,
+    matchScore: match.scorePct,
+    highlightedSkills: match.matchedSkills,
+    otherSkills: match.extraStudentSkills,
+    projects: orderedProjects,
+    experience: cvProfile?.experience ?? [],
+    achievements: cvProfile?.achievements ?? [],
+    certificationsEarned: cvProfile?.certifications_earned ?? [],
+    verifiedCourses,
+  };
+}

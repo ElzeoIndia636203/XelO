@@ -559,3 +559,106 @@ export interface VerifyLabFileResult {
   verification_code?: string;
 }
 
+export interface CvProjectEntry {
+  title: string;
+  tech_stack: string[];
+  description: string;
+  link?: string;
+}
+
+export interface CvExperienceEntry {
+  role: string;
+  company: string;
+  duration: string;
+  highlights: string;
+}
+
+export interface CvEducationEntry {
+  institution: string;
+  degree: string;
+  year: string;
+  score: string;
+}
+
+export interface StudentCvProfile {
+  student_id: string;
+  institution_id: string;
+  headline: string;
+  summary: string;
+  phone: string;
+  location: string;
+  linkedin_url: string;
+  github_url: string;
+  portfolio_url: string;
+  degree: string;
+  branch: string;
+  graduation_year: number | null;
+  cgpa: string;
+  skills: string[];
+  projects: CvProjectEntry[];
+  experience: CvExperienceEntry[];
+  education: CvEducationEntry[];
+  achievements: string[];
+  certifications_earned: string[];
+  preferred_roles: string[];
+  updated_at: string;
+}
+
+export interface PlacementJob {
+  id: string;
+  external_id: string;
+  source: 'remotive' | 'arbeitnow' | 'themuse' | 'manual';
+  title: string;
+  company: string;
+  location: string;
+  remote_type: 'remote' | 'hybrid' | 'onsite';
+  job_type: string;
+  field: string;
+  experience_level: string;
+  salary_text: string;
+  description: string;
+  required_skills: string[];
+  apply_url: string;
+  posted_at: string;
+  synced_at: string;
+  active: boolean;
+}
+
+export type JobApplicationStatus =
+  | 'applied'
+  | 'shortlisted'
+  | 'interview'
+  | 'offer'
+  | 'rejected'
+  | 'withdrawn';
+
+export interface JobApplication {
+  id: string;
+  institution_id: string;
+  student_id: string;
+  job_id: string;
+  status: JobApplicationStatus;
+  tailored_cv_snapshot: Record<string, unknown>;
+  match_score: number;
+  matched_skills: string[];
+  missing_skills: string[];
+  notes: string;
+  applied_at: string;
+  updated_at: string;
+}
+
+export interface IndustryCertification {
+  id: string;
+  provider: string;
+  title: string;
+  track: string;
+  level: 'foundational' | 'associate' | 'professional';
+  skills: string[];
+  flyy4_url: string;
+  duration_hint: string;
+  description: string;
+  active: boolean;
+  created_at: string;
+}
+
+

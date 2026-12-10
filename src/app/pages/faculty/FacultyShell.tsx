@@ -24,57 +24,57 @@ const STEP_META: Record<FacultyStepId, { kicker: string; title: string; lead: st
   setup: {
     kicker: 'Step 1 · Plan',
     title: 'Course setup',
-    lead: 'Course details, COs with Bloom levels, CO–PO map and the marking rubric, sent to the HOD as one course plan.',
+    lead: 'Outcomes, CO–PO map & rubric.',
   },
   batches: {
     kicker: 'Step 2 · Plan',
-    title: 'Batch creation',
-    lead: 'From the roster and lab seats: at most 65 per batch, split evenly.',
+    title: 'Batches',
+    lead: 'Roster & lab batches (max 65/batch).',
   },
   plan: {
     kicker: 'Step 3 · Plan',
-    title: 'Session plan and calendar',
-    lead: 'Lab dates come from the academic calendar. Each session carries its CO, BTL, pre-test and post-test windows.',
+    title: 'Session plan',
+    lead: 'Lab schedule, COs & test windows.',
   },
   questions: {
     kicker: 'Step 4 · Prepare',
     title: 'Lab questions',
-    lead: 'Assist drafts 4 candidates per session. Keep any 2, or add your own.',
+    lead: '2 approved questions per session.',
   },
   banks: {
     kicker: 'Step 5 · Prepare',
-    title: 'Pre-test and post-test banks',
-    lead: 'Per session: 45 pre-test and 45 post-test questions, 15 per level. AI drafts, you approve.',
+    title: 'Pre/post banks',
+    lead: '45 pre & 45 post MCQs per session.',
   },
   sessions: {
     kicker: 'Step 6 · Run',
     title: 'Sessions',
-    lead: 'Open a session: attendance first, then pre-test performance and the live monitor.',
+    lead: 'Attendance, pre-test & live monitor.',
   },
   classroom: {
     kicker: 'Step 7 · Run',
     title: 'Classroom',
-    lead: 'Timeline shared with onboarded students. Add tasks, resources and announcements in place.',
+    lead: 'Tasks, resources & announcements.',
   },
   instant: {
-    kicker: 'Instant coding test',
+    kicker: 'Instant test',
     title: 'Instant coding test',
-    lead: 'Create a quick coding assessment with topic, marks, CO mapping, visible/hidden tests, and a student join code.',
+    lead: 'Quick coding test with join code.',
   },
   practice: {
-    kicker: 'Practice sets',
+    kicker: 'Practice',
     title: 'Practice',
-    lead: 'Unproctored, ungraded coding practice sets for students. Draft with Assist, add manually, or reuse course questions.',
+    lead: 'Ungraded practice sets.',
   },
   assessments: {
     kicker: 'Step 8 · Run',
     title: 'Assessments',
-    lead: 'End-sem practical: rules, generate 40 approve 30, HOD approval, schedule, conduct, marks.',
+    lead: 'End-sem practical workflow.',
   },
   reports: {
     kicker: 'Step 9 · Complete',
     title: 'Reports',
-    lead: 'Course file, internal attainment report, and student lab files.',
+    lead: 'Course file, attainment & lab files.',
   },
 };
 
@@ -129,37 +129,37 @@ export function FacultyShell({
 
   const prepLockReason =
     !planApproved && sessions.length === 0
-      ? 'Missing: HOD approval on Course setup (Step 1) and at least 1 planned session (Step 3).'
+      ? 'Needs HOD approval + 1 planned session.'
       : !planApproved
-        ? 'Missing: HOD approval on Course setup (Step 1).'
+        ? 'Needs HOD approval (Step 1).'
         : sessions.length === 0
-          ? 'Missing: at least 1 planned session in Session plan (Step 3).'
+          ? 'Needs 1 planned session (Step 3).'
           : undefined;
 
   const sessionsLockReason =
     activeCount === 0
       ? !planApproved
-        ? 'Missing: HOD approval on Course setup (Step 1), then activate a session.'
+        ? 'Needs HOD approval + active session.'
         : sessions.length === 0
-          ? 'Missing: create a session plan (Step 3) and prepare questions & banks.'
+          ? 'Create session plan first.'
           : pickedSessionsCount === 0
-            ? 'Missing: approve 2 lab questions (Step 4) and both test banks (Step 5) for at least 1 session.'
+            ? 'Approve 2 questions + test banks first.'
             : banksReadySessionsCount === 0
-              ? 'Missing: approve pre-test and post-test banks (Step 5) for a session with picked questions.'
-              : 'Missing: at least 1 active session (approve 2 questions + both banks).'
+              ? 'Approve pre/post banks (Step 5).'
+              : 'Activate at least 1 session.'
       : undefined;
 
   const batchPlanLockReason =
     !planApproved && batches.length === 0
-      ? 'Missing: HOD approval on Course setup (Step 1) and at least 1 batch (Step 2).'
+      ? 'Needs HOD approval + 1 batch.'
       : !planApproved
-        ? 'Missing: HOD approval on Course setup (Step 1).'
+        ? 'Needs HOD approval (Step 1).'
         : batches.length === 0
-          ? 'Missing: at least 1 batch created in Batches (Step 2).'
+          ? 'Create 1 batch (Step 2).'
           : undefined;
 
   const reportsLockReason = !planApproved
-    ? 'Missing: HOD approval on Course setup (Step 1).'
+    ? 'Needs HOD approval (Step 1).'
     : undefined;
 
   const steps: StepDef[] = [

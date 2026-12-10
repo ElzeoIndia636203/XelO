@@ -389,6 +389,13 @@ export function StudentHomePage() {
               {joinOpen ? 'Close join panel' : 'Join with code'}
             </button>
           </div>
+
+          <div className="st-full-w">
+            <InteractiveAcademicCalendar
+              title="Calendar, lab schedule & meetings"
+              extraEvents={labCalendarEvents}
+            />
+          </div>
         </div>
 
         {joinOpen ? (
@@ -732,14 +739,7 @@ export function StudentHomePage() {
           </div>
         ) : null}
 
-        <div className="home-two-col">
-          <div className="st-full-w">
-            <InteractiveAcademicCalendar
-              title="Calendar, lab schedule & meetings"
-              extraEvents={labCalendarEvents}
-            />
-          </div>
-
+        <div className="grid-2" style={{ alignItems: 'start', gap: 16 }}>
           <div className="home-side-col st-stack-md" >
             <Card title="Today">
               {todaySession && todayCourse ? (
@@ -1025,6 +1025,13 @@ export function StudentHomePage() {
                 );
               })()}
             </Card>
+          </div>
+
+          <div className="st-full-w">
+            <InteractiveAcademicCalendar
+              title="Calendar, lab schedule & meetings"
+              extraEvents={labCalendarEvents}
+            />
           </div>
         </div>
 

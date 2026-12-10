@@ -717,8 +717,7 @@ export default function OversightConsole() {
           </div>
         )}
 
-        <div style={{ marginTop: 20, display: 'flex', flexDirection: 'column', gap: 16 }}>
-          <InteractiveAcademicCalendar title="Calendar & approved meetings" />
+        <div className="grid-2" style={{ marginTop: 20, alignItems: 'start', gap: 16 }}>
           <HierarchyMeetingsCard
             title={
               role === 'vc'
@@ -730,6 +729,7 @@ export default function OversightConsole() {
             allowNotify
             allowRequest={false}
           />
+          <InteractiveAcademicCalendar title="Calendar & approved meetings" />
         </div>
       </main>
       <AppFooter className="no-print" />

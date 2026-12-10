@@ -224,7 +224,6 @@ export function CoursesListPage() {
         <PageHead
           kicker={`FACULTY WORKSPACE · ${institution?.name ?? 'XEIO'}`}
           title="My courses"
-          lead="Manage lab course setup, batches, session plans, and live labs."
           actions={
             <button type="button" className="btn btn-primary" onClick={openNewModal}>
               New course
@@ -238,7 +237,7 @@ export function CoursesListPage() {
         {data && data.courses.length === 0 ? (
           <Empty
             title="No courses yet"
-            body="Create your first programming lab course to configure COs, rubric, batches, and session plan."
+            body="Create a course to get started."
             action={
               <button type="button" className="btn btn-primary" onClick={openNewModal}>
                 New course
@@ -298,12 +297,14 @@ export function CoursesListPage() {
         ) : null}
 
         <FeedbackInsightsCard />
-        <InteractiveAcademicCalendar title="Calendar & approved meetings" />
-        <HierarchyMeetingsCard
-          title="Notifications & meetings (Students / HOD / Dean / CoE / VC)"
-          allowNotify
-          allowRequest
-        />
+        <div className="grid-2" style={{ alignItems: 'start', gap: 16 }}>
+          <HierarchyMeetingsCard
+            title="Notifications & meetings (Students / HOD / Dean / CoE / VC)"
+            allowNotify
+            allowRequest
+          />
+          <InteractiveAcademicCalendar title="Calendar & approved meetings" />
+        </div>
       </main>
       <AppFooter className="no-print" />
 

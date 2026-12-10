@@ -1584,19 +1584,19 @@ export default function HodConsole() {
                     </button>
                   ))}
                 </div>
-                <InteractiveAcademicCalendar
-                  key={activeFac?.id ?? 'dept'}
-                  title={activeFac ? `${activeFac.name}'s calendar (labs, busy days & meetings)` : 'Department calendar & meetings'}
-                  departmentId={hodDeptId}
-                  viewUserId={activeFac?.id ?? null}
-                  viewUserLabel={activeFac?.name}
-                  defaultRecipientId={activeFac?.id}
-                />
-                <div style={{ marginTop: 16 }}>
+                <div className="grid-2" style={{ alignItems: 'start', gap: 16 }}>
                   <HierarchyMeetingsCard
                     title="Meeting requests & notifications"
                     allowNotify
                     allowRequest
+                  />
+                  <InteractiveAcademicCalendar
+                    key={activeFac?.id ?? 'dept'}
+                    title={activeFac ? `${activeFac.name}'s calendar (labs, busy days & meetings)` : 'Department calendar & meetings'}
+                    departmentId={hodDeptId}
+                    viewUserId={activeFac?.id ?? null}
+                    viewUserLabel={activeFac?.name}
+                    defaultRecipientId={activeFac?.id}
                   />
                 </div>
               </div>
@@ -2291,12 +2291,14 @@ export default function HodConsole() {
             </div>
           )}
 
-          <InteractiveAcademicCalendar title="Calendar & approved meetings" />
-          <HierarchyMeetingsCard
-            title="Meetings & notifications (Faculty / Dean / CoE / VC)"
-            allowNotify
-            allowRequest
-          />
+          <div className="grid-2" style={{ alignItems: 'start', gap: 16 }}>
+            <HierarchyMeetingsCard
+              title="Meetings & notifications (Faculty / Dean / CoE / VC)"
+              allowNotify
+              allowRequest
+            />
+            <InteractiveAcademicCalendar title="Calendar & approved meetings" />
+          </div>
         </div>
       )}
 

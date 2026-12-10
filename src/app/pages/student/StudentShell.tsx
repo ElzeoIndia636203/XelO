@@ -9,7 +9,7 @@ import { useSession } from '../../../lib/session';
 import { STUDENT_ASSESSMENT_ONLY } from '../../../lib/studentMode';
 import { useAppTheme, type AppThemeMode } from '../../../lib/theme';
 
-export type StudentTabId = 'home' | 'classroom' | 'lab' | 'practice' | 'file' | 'endsem';
+export type StudentTabId = 'home' | 'classroom' | 'lab' | 'practice' | 'file' | 'endsem' | 'placements' | 'profile';
 export type StudentThemeMode = AppThemeMode;
 
 /** Minimal inline SVG icons for the bottom nav */
@@ -42,6 +42,16 @@ const NAV_ICONS: Record<StudentTabId, JSX.Element> = {
   endsem: (
     <svg viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
       <path d="M10 1a9 9 0 110 18A9 9 0 0110 1zm0 1.5a7.5 7.5 0 100 15 7.5 7.5 0 000-15zm.75 3v5.19l3.28 3.27-1.06 1.06-3.72-3.72V5.5h1.5z" />
+    </svg>
+  ),
+  placements: (
+    <svg viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
+      <path d="M7 3a2 2 0 00-2 2v1H3a1.5 1.5 0 00-1.5 1.5v8A1.5 1.5 0 003 17h14a1.5 1.5 0 001.5-1.5v-8A1.5 1.5 0 0017 6h-2V5a2 2 0 00-2-2H7zm0 3V5h6v1H7zm-4 1.5h14v2.75l-5.25 1.31a7 7 0 01-3.5 0L3 10.25V7.5z" />
+    </svg>
+  ),
+  profile: (
+    <svg viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
+      <path d="M10 2a4 4 0 100 8 4 4 0 000-8zM4 16a6 6 0 1112 0v1H4v-1z" />
     </svg>
   ),
 };
@@ -120,6 +130,7 @@ export function StudentShell({
         },
         { id: 'practice', label: 'Practice', to: '/student/practice', visible: true },
         { id: 'file', label: 'Lab file', to: '/student/lab-file', visible: true },
+        { id: 'placements', label: 'Placements', to: '/student/placements', visible: true },
         { id: 'endsem', label: 'End-sem', to: '/student/endsem', visible: hasScheduledExam || activeTab === 'endsem' },
       ];
 
@@ -193,6 +204,14 @@ export function StudentShell({
                 <div role="menu" aria-label="Student account" className="student-avatar-menu">
                   <div className="st-bold st-text-md">{profile?.full_name || 'Student'}</div>
                   <div className="mono st-muted-sm">{profile?.roll_no || profile?.email || ''}</div>
+                  <Link
+                    to="/student/profile"
+                    role="menuitem"
+                    className="btn field-sm st-full-btn"
+                    onClick={() => setMenuOpen(false)}
+                  >
+                    CV Profile
+                  </Link>
                   <div className="st-theme-seg" role="group" aria-label="Theme">
                     {(['light', 'dark'] as const).map((mode) => (
                       <button

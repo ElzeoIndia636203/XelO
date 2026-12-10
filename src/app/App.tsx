@@ -86,6 +86,16 @@ const StudentLabFile = lazyRetry(() =>
     default: m.StudentLabFilePage,
   })),
 );
+const StudentPlacements = lazyRetry(() =>
+  import('./pages/student/StudentPlacementsPage').then((m) => ({
+    default: m.StudentPlacementsPage,
+  })),
+);
+const StudentProfile = lazyRetry(() =>
+  import('./pages/student/StudentProfilePage').then((m) => ({
+    default: m.StudentProfilePage,
+  })),
+);
 const StudentInstantTest = lazyRetry(() =>
   import('./pages/student/StudentInstantTestPage').then((m) => ({
     default: m.StudentInstantTestPage,
@@ -305,6 +315,34 @@ const router = createBrowserRouter(
           ) : (
             <LazyWrap>
               <StudentLabFile />
+            </LazyWrap>
+          )}
+        </RequireRole>
+      ),
+    },
+    {
+      path: '/student/placements',
+      element: (
+        <RequireRole allow={['student']}>
+          {STUDENT_ASSESSMENT_ONLY ? (
+            <Navigate to="/student/endsem" replace />
+          ) : (
+            <LazyWrap>
+              <StudentPlacements />
+            </LazyWrap>
+          )}
+        </RequireRole>
+      ),
+    },
+    {
+      path: '/student/profile',
+      element: (
+        <RequireRole allow={['student']}>
+          {STUDENT_ASSESSMENT_ONLY ? (
+            <Navigate to="/student/endsem" replace />
+          ) : (
+            <LazyWrap>
+              <StudentProfile />
             </LazyWrap>
           )}
         </RequireRole>
