@@ -5,7 +5,9 @@ import {
   computeSkillMatch,
   extractSkillsFromText,
   normalizeSkillList,
+  parseEarnedCerts,
   recommendCertifications,
+  serializeEarnedCert,
 } from '../../src/lib/logic/placement';
 import type { IndustryCertification, PlacementJob, Profile, StudentCvProfile } from '../../src/lib/types';
 
@@ -152,5 +154,20 @@ describe('placement logic', () => {
       ]),
     ).toBe('8.75');
     expect(computeOverallCgpaFromSems([])).toBe('');
+  });
+
+  it('serializes and parses verified certificates with metadata', () => {
+    const raw = serializeEarnedCert({
+      title: 'AWS Cloud Practitioner',
+      issuer: 'AWS',
+      url: 'https://www.credly.com/badges/123',
+      issued_date: '2026-10-01',
+      verified: true,
+      verified_at: '2026-12-10T18:00:00Z',
+    });
+    const parsed = parseEarnedCerts([raw]);
+    expect(parsed).toHaveLength(1);
+    expect(parsed[0]!.verified).toBe(true);
+    expect(parsed[0]!.issued_date).toBe('2026-10-01');
   });
 });

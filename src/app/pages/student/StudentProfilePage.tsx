@@ -11,7 +11,7 @@ import {
   type EarnedCertItem,
 } from '../../../lib/logic/placement';
 import { useSession } from '../../../lib/session';
-import { rpc, supabase } from '../../../lib/supabase';
+import { fn, rpc, supabase } from '../../../lib/supabase';
 import type {
   CvEducationEntry,
   CvExperienceEntry,
@@ -186,7 +186,49 @@ function StudentProfileForm({
     Array.isArray(initial?.experience) ? initial.experience : [],
   );
   const [saving, setSaving] = useState(false);
+  const [validatingCertIdx, setValidatingCertIdx] = useState<number | null>(null);
   const [saveMsg, setSaveMsg] = useState<{ ok: boolean; text: string } | null>(null);
+
+  async function validateAndFetchCert(idx: number) {
+    const target = earnedCerts[idx];
+    if (!target || !/^https?:\/\/\S+/i.test(target.url.trim())) return;
+    setValidatingCertIdx(idx);
+    try {
+      const res = await fn<{
+        valid: boolean;
+        title?: string;
+        issuer?: string;
+        issued_date?: string;
+        final_url?: string;
+        verified_at?: string;
+      }>('validate-certificate', { url: target.url.trim() });
+
+      setEarnedCerts((prev) =>
+        prev.map((c, i) => {
+          if (i !== idx) return c;
+          return {
+            ...c,
+            url: res.final_url || c.url,
+            title: c.title.trim() || res.title || c.title,
+            issuer: c.issuer.trim() || res.issuer || c.issuer,
+            issued_date: c.issued_date?.trim() || res.issued_date || '',
+            verified: Boolean(res.valid),
+            verified_at: res.verified_at || new Date().toISOString(),
+          };
+        }),
+      );
+      if (!res.valid) {
+        setSaveMsg({
+          ok: false,
+          text: `Could not verify certificate URL "${target.url.trim()}". Please check that the link is public and reachable.`,
+        });
+      }
+    } catch {
+      // Keep manual fields editable if validation service is temporarily unreachable
+    } finally {
+      setValidatingCertIdx(null);
+    }
+  }
 
   const computedSemAvg = computeOverallCgpaFromSems(semCgpas);
   const fixedSemsCount = semCgpas.filter((s) => s.fixed && s.cgpa.trim()).length;
@@ -921,11 +963,22 @@ function StudentProfileForm({
                       gap: 8,
                     }}
                   >
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+                      <span className="mono" style={{ fontSize: 12, color: 'var(--muted)' }}>
+                        Certificate #{idx + 1}
+                        {cert.issued_date ? ` · Issued ${cert.issued_date}` : ''}
+                      </span>
+                      {cert.verified ? (
+                        <Chip tone="good">Verified</Chip>
+                      ) : cert.verified_at ? (
+                        <Chip tone="warn">Unverified URL</Chip>
+                      ) : null}
+                    </div>
                     <div className="grid-2" style={{ gap: 8 }}>
                       <input
                         className="field"
                         required
-                        placeholder="Certification title (e.g. AWS Cloud Practitioner)"
+                        placeholder="Certification title (auto-fetched or enter)"
                         value={cert.title}
                         onChange={(e) =>
                           setEarnedCerts((prev) =>
@@ -933,31 +986,56 @@ function StudentProfileForm({
                           )
                         }
                       />
-                      <input
-                        className="field"
-                        placeholder="Issuer (e.g. AWS, FLYY4, Oracle)"
-                        value={cert.issuer}
-                        onChange={(e) =>
-                          setEarnedCerts((prev) =>
-                            prev.map((c, i) => (i === idx ? { ...c, issuer: e.target.value } : c)),
-                          )
-                        }
-                      />
+                      <div style={{ display: 'flex', gap: 8 }}>
+                        <input
+                          className="field"
+                          style={{ flex: 1 }}
+                          placeholder="Issuer (auto-fetched or enter)"
+                          value={cert.issuer}
+                          onChange={(e) =>
+                            setEarnedCerts((prev) =>
+                              prev.map((c, i) => (i === idx ? { ...c, issuer: e.target.value } : c)),
+                            )
+                          }
+                        />
+                        <input
+                          className="field"
+                          style={{ width: 130 }}
+                          placeholder="Issued (YYYY-MM-DD)"
+                          value={cert.issued_date ?? ''}
+                          onChange={(e) =>
+                            setEarnedCerts((prev) =>
+                              prev.map((c, i) => (i === idx ? { ...c, issued_date: e.target.value } : c)),
+                            )
+                          }
+                        />
+                      </div>
                     </div>
-                    <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+                    <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
                       <input
                         className="field"
-                        style={{ flex: 1 }}
+                        style={{ flex: 1, minWidth: 220 }}
                         type="url"
                         required
                         placeholder="Mandatory verifiable certificate URL (https://...)"
                         value={cert.url}
                         onChange={(e) =>
                           setEarnedCerts((prev) =>
-                            prev.map((c, i) => (i === idx ? { ...c, url: e.target.value } : c)),
+                            prev.map((c, i) =>
+                              i === idx ? { ...c, url: e.target.value, verified: false } : c,
+                            ),
                           )
                         }
+                        onBlur={() => void validateAndFetchCert(idx)}
                       />
+                      <button
+                        type="button"
+                        className="btn field-sm"
+                        disabled={validatingCertIdx === idx || !/^https?:\/\/\S+/i.test(cert.url.trim())}
+                        onClick={() => void validateAndFetchCert(idx)}
+                      >
+                        {validatingCertIdx === idx ? 'Validating…' : 'Validate & Fetch'}
+                      </button>
                       <button
                         type="button"
                         className="btn field-sm"

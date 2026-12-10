@@ -229,12 +229,31 @@ export interface EarnedCertItem {
   title: string;
   issuer: string;
   url: string;
+  issued_date?: string;
+  verified?: boolean;
+  verified_at?: string;
 }
 
 export function parseEarnedCerts(raw: readonly string[]): EarnedCertItem[] {
   return raw
-    .map((line) => {
-      const parts = line.split(' | ');
+    .map((line): EarnedCertItem => {
+      const trimmed = line.trim();
+      if (trimmed.startsWith('{')) {
+        try {
+          const obj = JSON.parse(trimmed) as Partial<EarnedCertItem>;
+          return {
+            title: String(obj.title ?? '').trim(),
+            issuer: String(obj.issuer ?? '').trim(),
+            url: String(obj.url ?? '').trim(),
+            issued_date: obj.issued_date ? String(obj.issued_date).trim() : '',
+            verified: Boolean(obj.verified),
+            verified_at: obj.verified_at ? String(obj.verified_at).trim() : '',
+          };
+        } catch {
+          // Fall through to legacy pipe format
+        }
+      }
+      const parts = trimmed.split(' | ');
       if (parts.length >= 3) {
         return {
           title: parts[0]?.trim() ?? '',
@@ -245,13 +264,20 @@ export function parseEarnedCerts(raw: readonly string[]): EarnedCertItem[] {
       if (parts.length === 2) {
         return { title: parts[0]?.trim() ?? '', issuer: '', url: parts[1]?.trim() ?? '' };
       }
-      return { title: line.trim(), issuer: '', url: '' };
+      return { title: trimmed, issuer: '', url: '' };
     })
-    .filter((c) => c.title.length > 0);
+    .filter((c) => c.title.length > 0 || c.url.length > 0);
 }
 
 export function serializeEarnedCert(item: EarnedCertItem): string {
-  return `${item.title.trim()} | ${item.issuer.trim()} | ${item.url.trim()}`;
+  return JSON.stringify({
+    title: item.title.trim(),
+    issuer: item.issuer.trim(),
+    url: item.url.trim(),
+    issued_date: item.issued_date?.trim() || '',
+    verified: Boolean(item.verified),
+    verified_at: item.verified_at?.trim() || '',
+  });
 }
 
 /**

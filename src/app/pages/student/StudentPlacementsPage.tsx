@@ -782,13 +782,15 @@ export function StudentPlacementsPage() {
                   <ul style={{ margin: '4px 0 0', paddingLeft: 18 }}>
                     {parseEarnedCerts(tailoredCv.certificationsEarned).map((c, i) => (
                       <li key={i}>
-                        {c.title}
-                        {c.issuer ? ` (${c.issuer})` : ''}
+                        <strong>{c.title}</strong>
+                        {c.issuer ? ` · ${c.issuer}` : ''}
+                        {c.issued_date ? ` · Issued ${c.issued_date}` : ''}
+                        {c.verified ? ' · [Verified]' : ''}
                         {c.url ? (
                           <>
                             {' — '}
                             <a href={c.url} target="_blank" rel="noopener noreferrer" style={{ textDecoration: 'underline' }}>
-                              Verify
+                              {c.url}
                             </a>
                           </>
                         ) : null}
