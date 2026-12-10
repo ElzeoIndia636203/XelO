@@ -33,6 +33,12 @@ import type {
   StudentCvProfile,
   StudentJobAction,
 } from '../../../lib/types';
+import {
+  JobInterestsSection,
+  MyProfileResumeSection,
+  PlacementOverviewSection,
+  splitPreferredRoles,
+} from './components/CareerSpotSections';
 import { StudentShell } from './StudentShell';
 
 const LANG_SKILL_MAP: Record<string, string> = {
@@ -73,9 +79,19 @@ function isFresherJob(job: PlacementJob): boolean {
   );
 }
 
+type CareerSpotSection =
+  | 'home'
+  | 'explore'
+  | 'saved'
+  | 'applications'
+  | 'profile'
+  | 'interests'
+  | 'overview';
+
 export function StudentPlacementsPage() {
-  const { profile } = useSession();
-  const [tab, setTab] = useState<'jobs' | 'internships' | 'myjobs'>('jobs');
+  const { profile, institution } = useSession();
+  const [section, setSection] = useState<CareerSpotSection>('home');
+  const [exploreTab, setExploreTab] = useState<'jobs' | 'internships'>('jobs');
   const [expSubFilter, setExpSubFilter] = useState<'all' | 'fresher' | 'experienced'>('all');
   const [search, setSearch] = useState('');
   const [countryFilter, setCountryFilter] = useState('all');
@@ -188,15 +204,11 @@ export function StudentPlacementsPage() {
     return s;
   }, [data?.actions]);
 
-  const roleTiles = useMemo(
-    () =>
-      computeRoleReadinessTiles(
-        studentSkills,
-        data?.jobs ?? [],
-        data?.cv?.preferred_roles ?? [],
-      ),
-    [studentSkills, data?.jobs, data?.cv?.preferred_roles],
-  );
+  const roleTiles = useMemo(() => {
+    const parsed = splitPreferredRoles(data?.cv?.preferred_roles ?? []);
+    const roleHints = [...parsed.jobProfiles, ...parsed.domains];
+    return computeRoleReadinessTiles(studentSkills, data?.jobs ?? [], roleHints);
+  }, [studentSkills, data?.jobs, data?.cv?.preferred_roles]);
 
   const suggestedFromLikes = useMemo(
     () => suggestJobsFromLikes(data?.jobs ?? [], likedJobIds, studentSkills, 4),
@@ -249,14 +261,22 @@ export function StudentPlacementsPage() {
 
   const internshipJobs = useMemo(() => filteredJobs.filter(isInternshipJob), [filteredJobs]);
 
-  const myJobs = useMemo(() => {
-    return (data?.jobs ?? []).filter(
-      (j) => savedJobIds.has(j.id) || appByJobId.has(j.id),
-    );
-  }, [data?.jobs, savedJobIds, appByJobId]);
+  const savedJobsList = useMemo(() => {
+    return (data?.jobs ?? []).filter((j) => savedJobIds.has(j.id));
+  }, [data?.jobs, savedJobIds]);
+
+  const appliedJobsList = useMemo(() => {
+    return (data?.jobs ?? []).filter((j) => appByJobId.has(j.id));
+  }, [data?.jobs, appByJobId]);
 
   const activeList =
-    tab === 'internships' ? internshipJobs : tab === 'myjobs' ? myJobs : regularJobs;
+    section === 'saved'
+      ? savedJobsList
+      : section === 'applications'
+        ? appliedJobsList
+        : exploreTab === 'internships'
+          ? internshipJobs
+          : regularJobs;
 
   async function handleToggleAction(jobId: string, kind: 'liked' | 'saved') {
     const cur = actionByJobId.get(jobId);
@@ -356,18 +376,42 @@ export function StudentPlacementsPage() {
     });
   }, [cvJob, profile, data?.cv, data?.courses, verifiedLabSkills]);
 
+  const sidebarNav = [
+    {
+      group: 'WORKSPACE',
+      items: [
+        { id: 'home' as const, label: 'Home' },
+        { id: 'explore' as const, label: 'Explore' },
+        { id: 'saved' as const, label: 'Saved', count: savedJobsList.length },
+        { id: 'applications' as const, label: 'Applications', count: appliedJobsList.length },
+        { id: 'profile' as const, label: 'My Profile' },
+      ],
+    },
+    {
+      group: 'PLACEMENT OFFICE',
+      items: [
+        { id: 'interests' as const, label: 'Job Interests' },
+        { id: 'overview' as const, label: 'Placement Overview' },
+      ],
+    },
+  ];
+
   return (
     <StudentShell activeTab="placements">
       <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
         <PageHead
-          kicker="CAREERSPOT · PROFILE-TO-INDUSTRY DASHBOARD"
+          kicker="CAREERSPOT · PROFILE-TO-INDUSTRY PORTAL"
           title="CareerSpot"
-          lead="Live industry skill readiness, trending tech news, tailored CVs, and hourly synced jobs."
+          lead="Skill readiness, job exploration, saved roles, applications, resume preview, and placement news."
           actions={
             <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-              <Link className="btn" to="/student/profile">
-                Edit CV Profile
-              </Link>
+              <button
+                type="button"
+                className="btn"
+                onClick={() => setSection('profile')}
+              >
+                Resume Preview
+              </button>
               <button
                 type="button"
                 className="btn btn-primary"
@@ -383,381 +427,467 @@ export function StudentPlacementsPage() {
         {statusMsg ? <Banner tone={statusMsg.ok ? 'ok' : 'err'}>{statusMsg.text}</Banner> : null}
         {error ? <ErrorNote message={error} /> : null}
 
-        {!data?.cv ? (
-          <Banner tone="info">
-            Complete your{' '}
-            <Link to="/student/profile" style={{ textDecoration: 'underline', fontWeight: 600 }}>
-              CV Profile
-            </Link>{' '}
-            to power your 3 role skill meters and tailored CVs.
-          </Banner>
-        ) : null}
-
-        {/* 3 Role Readiness Skill-Meter Tiles */}
         <div
           style={{
             display: 'grid',
-            gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))',
-            gap: 12,
-          }}
-        >
-          {roleTiles.map((tile) => {
-            const barColor =
-              tile.scorePct >= 75 ? 'var(--teal)' : tile.scorePct >= 45 ? 'var(--assist)' : '#dc2626';
-            return (
-              <Card
-                key={tile.role}
-                title={tile.role}
-                actions={
-                  <Chip tone={tile.scorePct >= 75 ? 'good' : tile.scorePct >= 45 ? 'warn' : 'neutral'}>
-                    {tile.scorePct}% Match
-                  </Chip>
-                }
-              >
-                <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-                  <div style={{ height: 6, background: 'var(--border)', borderRadius: 4, overflow: 'hidden' }}>
-                    <div style={{ height: '100%', width: `${tile.scorePct}%`, background: barColor }} />
-                  </div>
-                  <div className="mono" style={{ fontSize: 11.5, color: 'var(--muted)' }}>
-                    {tile.matchedSkills.length}/{tile.demandingSkills.length} demanding skills · {tile.openCount} open roles
-                  </div>
-                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: 5 }}>
-                    {tile.demandingSkills.map((sk) => {
-                      const has = tile.matchedSkills.some((m) => m.toLowerCase() === sk.toLowerCase());
-                      return (
-                        <Chip key={sk} tone={has ? 'good' : 'neutral'}>
-                          {sk}
-                        </Chip>
-                      );
-                    })}
-                  </div>
-                  <div>
-                    <button
-                      type="button"
-                      className="btn field-sm"
-                      onClick={() => {
-                        setTab('jobs');
-                        setFieldFilter(tile.field);
-                      }}
-                    >
-                      Explore {tile.field}
-                    </button>
-                  </div>
-                </div>
-              </Card>
-            );
-          })}
-        </div>
-
-        {/* Trending Tech & Career News + Suggested Jobs from Likes */}
-        <div
-          style={{
-            display: 'grid',
-            gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))',
-            gap: 14,
+            gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))',
+            gap: 16,
             alignItems: 'start',
           }}
         >
-          <Card title="Trending Tech & Career News">
-            {(data?.news ?? []).length === 0 ? (
-              <div style={{ fontSize: 13, color: 'var(--muted)' }}>Click Sync Jobs to load trending articles.</div>
-            ) : (
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-                {(data?.news ?? []).slice(0, 4).map((n) => (
-                  <div key={n.id} style={{ paddingBottom: 8, borderBottom: '1px solid var(--border-soft)' }}>
-                    <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8, alignItems: 'center' }}>
-                      <a
-                        href={n.url}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        style={{ fontWeight: 600, fontSize: 13, textDecoration: 'underline' }}
-                      >
-                        {n.title}
-                      </a>
-                      <Chip tone="neutral">{n.topic}</Chip>
-                    </div>
-                    <div style={{ fontSize: 12, color: 'var(--muted)', marginTop: 2 }}>
-                      {n.source} · {n.summary.slice(0, 120)}
-                    </div>
-                  </div>
-                ))}
+          {/* Left CareerSpot Sidebar */}
+          <aside
+            style={{
+              gridColumn: 'span 1',
+              maxWidth: 260,
+              background: 'var(--surface)',
+              border: '1px solid var(--border)',
+              borderRadius: 10,
+              padding: 12,
+              display: 'flex',
+              flexDirection: 'column',
+              gap: 16,
+            }}
+          >
+            {sidebarNav.map((grp) => (
+              <div key={grp.group} style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+                <div
+                  className="mono"
+                  style={{
+                    fontSize: 10.5,
+                    fontWeight: 700,
+                    letterSpacing: '0.06em',
+                    color: 'var(--muted)',
+                    padding: '4px 10px',
+                  }}
+                >
+                  {grp.group}
+                </div>
+                {grp.items.map((item) => {
+                  const active = section === item.id;
+                  return (
+                    <button
+                      key={item.id}
+                      type="button"
+                      onClick={() => setSection(item.id)}
+                      style={{
+                        display: 'flex',
+                        justifyContent: 'space-between',
+                        alignItems: 'center',
+                        width: '100%',
+                        textAlign: 'left',
+                        padding: '9px 12px',
+                        borderRadius: 8,
+                        border: 'none',
+                        cursor: 'pointer',
+                        fontSize: 13.5,
+                        fontWeight: active ? 600 : 500,
+                        background: active ? 'var(--accent-soft, rgba(37,99,235,0.1))' : 'transparent',
+                        color: active ? 'var(--accent, #2563eb)' : 'var(--text)',
+                      }}
+                    >
+                      <span>{item.label}</span>
+                      {'count' in item && typeof item.count === 'number' ? (
+                        <span className="mono" style={{ fontSize: 11.5, opacity: 0.85 }}>
+                          {item.count}
+                        </span>
+                      ) : null}
+                    </button>
+                  );
+                })}
               </div>
-            )}
-          </Card>
+            ))}
+          </aside>
 
-          <Card title={`Suggested Based on Your Likes (${suggestedFromLikes.length})`}>
-            {likedJobIds.size === 0 ? (
-              <div style={{ fontSize: 13, color: 'var(--muted)' }}>
-                Click <strong>Like</strong> on any job or internship below to build personalized suggestions here.
-              </div>
-            ) : suggestedFromLikes.length === 0 ? (
-              <div style={{ fontSize: 13, color: 'var(--muted)' }}>No additional matches found yet.</div>
-            ) : (
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-                {suggestedFromLikes.map((sj) => (
-                  <div
-                    key={sj.id}
-                    style={{
-                      display: 'flex',
-                      justifyContent: 'space-between',
-                      alignItems: 'center',
-                      gap: 8,
-                      paddingBottom: 8,
-                      borderBottom: '1px solid var(--border-soft)',
-                    }}
-                  >
-                    <div>
-                      <div style={{ fontWeight: 600, fontSize: 13 }}>{sj.title}</div>
-                      <div className="mono" style={{ fontSize: 11.5, color: 'var(--muted)' }}>
-                        {sj.company} · {sj.country || 'Global'}
-                      </div>
-                    </div>
+          {/* Main Section Content */}
+          <div style={{ gridColumn: 'span 3', minWidth: 0, display: 'flex', flexDirection: 'column', gap: 16 }}>
+            {loading && !data ? <Loading /> : null}
+
+            {section === 'home' ? (
+              <>
+                {!data?.cv ? (
+                  <Banner tone="info">
+                    Complete your{' '}
+                    <Link to="/student/profile" style={{ textDecoration: 'underline', fontWeight: 600 }}>
+                      CV Profile
+                    </Link>{' '}
+                    and{' '}
                     <button
                       type="button"
-                      className="btn field-sm"
-                      onClick={() => setMeterJob(sj)}
+                      onClick={() => setSection('interests')}
+                      style={{ background: 'none', border: 'none', padding: 0, textDecoration: 'underline', fontWeight: 600, color: 'inherit', cursor: 'pointer' }}
                     >
-                      Skill Meter
-                    </button>
-                  </div>
-                ))}
-              </div>
-            )}
-          </Card>
-        </div>
+                      Job Interests
+                    </button>{' '}
+                    to power your 3 role skill meters.
+                  </Banner>
+                ) : null}
 
-        {/* 3 CareerSpot Tabs: Jobs, Internships, MyJobs */}
-        <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', gap: 10 }}>
-          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-            <button
-              type="button"
-              className={`btn field-sm ${tab === 'jobs' ? 'btn-primary' : ''}`}
-              onClick={() => setTab('jobs')}
-            >
-              Jobs ({regularJobs.length})
-            </button>
-            <button
-              type="button"
-              className={`btn field-sm ${tab === 'internships' ? 'btn-primary' : ''}`}
-              onClick={() => setTab('internships')}
-            >
-              Internships ({internshipJobs.length})
-            </button>
-            <button
-              type="button"
-              className={`btn field-sm ${tab === 'myjobs' ? 'btn-primary' : ''}`}
-              onClick={() => setTab('myjobs')}
-            >
-              MyJobs ({myJobs.length})
-            </button>
-          </div>
-          <div className="mono" style={{ fontSize: 12, color: 'var(--muted)' }}>
-            {latestSyncAt ? `Last synced: ${formatDateTimeIst(latestSyncAt)}` : 'Hourly sync active'}
-          </div>
-        </div>
-
-        {loading && !data ? <Loading /> : null}
-
-        {tab !== 'myjobs' ? (
-          <Card>
-            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10 }}>
-              <input
-                className="field"
-                style={{ flex: '2 1 200px', minWidth: 0 }}
-                placeholder="Search role, company, location, or skill…"
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-              />
-              {tab === 'jobs' ? (
-                <select
-                  className="field"
-                  style={{ flex: '1 1 130px', minWidth: 0 }}
-                  value={expSubFilter}
-                  onChange={(e) => setExpSubFilter(e.target.value as typeof expSubFilter)}
+                {/* 3 Role Readiness Skill-Meter Tiles */}
+                <div
+                  style={{
+                    display: 'grid',
+                    gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))',
+                    gap: 12,
+                  }}
                 >
-                  <option value="all">All experience</option>
-                  <option value="fresher">Fresher / Entry</option>
-                  <option value="experienced">Experienced</option>
-                </select>
-              ) : null}
-              <select
-                className="field"
-                style={{ flex: '1 1 140px', minWidth: 0 }}
-                value={countryFilter}
-                onChange={(e) => setCountryFilter(e.target.value)}
-              >
-                <option value="all">All countries / regions</option>
-                {countries.map((c) => (
-                  <option key={c} value={c}>
-                    {c}
-                  </option>
-                ))}
-              </select>
-              <select
-                className="field"
-                style={{ flex: '1 1 150px', minWidth: 0 }}
-                value={fieldFilter}
-                onChange={(e) => setFieldFilter(e.target.value)}
-              >
-                <option value="all">All fields</option>
-                {fields.map((f) => (
-                  <option key={f} value={f}>
-                    {f}
-                  </option>
-                ))}
-              </select>
-              <select
-                className="field"
-                style={{ flex: '1 1 120px', minWidth: 0 }}
-                value={remoteFilter}
-                onChange={(e) => setRemoteFilter(e.target.value as typeof remoteFilter)}
-              >
-                <option value="all">All modes</option>
-                <option value="remote">Remote</option>
-                <option value="hybrid">Hybrid</option>
-                <option value="onsite">Onsite</option>
-              </select>
-            </div>
-          </Card>
-        ) : null}
+                  {roleTiles.map((tile) => {
+                    const barColor =
+                      tile.scorePct >= 75 ? 'var(--teal)' : tile.scorePct >= 45 ? 'var(--assist)' : '#dc2626';
+                    return (
+                      <Card
+                        key={tile.role}
+                        title={tile.role}
+                        actions={
+                          <Chip tone={tile.scorePct >= 75 ? 'good' : tile.scorePct >= 45 ? 'warn' : 'neutral'}>
+                            {tile.scorePct}% Match
+                          </Chip>
+                        }
+                      >
+                        <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+                          <div style={{ height: 6, background: 'var(--border)', borderRadius: 4, overflow: 'hidden' }}>
+                            <div style={{ height: '100%', width: `${tile.scorePct}%`, background: barColor }} />
+                          </div>
+                          <div className="mono" style={{ fontSize: 11.5, color: 'var(--muted)' }}>
+                            {tile.matchedSkills.length}/{tile.demandingSkills.length} demanding skills · {tile.openCount} open roles
+                          </div>
+                          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 5 }}>
+                            {tile.demandingSkills.map((sk) => {
+                              const has = tile.matchedSkills.some((m) => m.toLowerCase() === sk.toLowerCase());
+                              return (
+                                <Chip key={sk} tone={has ? 'good' : 'neutral'}>
+                                  {sk}
+                                </Chip>
+                              );
+                            })}
+                          </div>
+                          <div>
+                            <button
+                              type="button"
+                              className="btn field-sm"
+                              onClick={() => {
+                                setSection('explore');
+                                setExploreTab('jobs');
+                                setFieldFilter(tile.field);
+                              }}
+                            >
+                              Explore {tile.field}
+                            </button>
+                          </div>
+                        </div>
+                      </Card>
+                    );
+                  })}
+                </div>
 
-        {activeList.length === 0 ? (
-          <Empty
-            title={
-              tab === 'myjobs'
-                ? 'No saved or applied jobs yet'
-                : `No matching ${tab === 'internships' ? 'internships' : 'jobs'} yet`
-            }
-            body={
-              tab === 'myjobs'
-                ? 'Save jobs from the Jobs or Internships tab to shortlist and apply from here.'
-                : 'Adjust filters or click Sync Jobs above to pull the latest openings.'
-            }
-          />
-        ) : (
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-            {activeList.map((job) => {
-              const jdSkills =
-                job.required_skills.length > 0
-                  ? job.required_skills
-                  : extractSkillsFromText(job.description);
-              const match = computeSkillMatch(data?.cv?.skills ?? [], jdSkills, verifiedLabSkills);
-              const existingApp = appByJobId.get(job.id);
-              const isLiked = likedJobIds.has(job.id);
-              const isSaved = savedJobIds.has(job.id);
-              const isExpanded = expandedJobId === job.id;
-              const plainDesc = cleanPlainText(job.description);
-              const scoreTone =
-                match.band === 'strong' ? 'good' : match.band === 'moderate' ? 'warn' : 'neutral';
-
-              return (
+                {/* Suggested Based on Likes */}
                 <Card
-                  key={job.id}
-                  title={`${job.title} · ${job.company}`}
+                  title={`Suggested Based on Your Likes (${suggestedFromLikes.length})`}
                   actions={
-                    <div style={{ display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap' }}>
-                      <Chip tone={scoreTone}>{match.scorePct}% Match</Chip>
-                      {existingApp && existingApp.status !== 'withdrawn' ? (
-                        <Chip tone="good">{existingApp.status}</Chip>
-                      ) : null}
-                      {isSaved && !existingApp ? <Chip tone="warn">Saved</Chip> : null}
-                    </div>
+                    <button type="button" className="btn field-sm" onClick={() => setSection('explore')}>
+                      Explore All Jobs
+                    </button>
                   }
                 >
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, fontSize: 12, color: 'var(--muted)' }}>
-                      <span>{job.field}</span>
-                      <span>·</span>
-                      <strong>{job.country || 'Global'}</strong>
-                      <span>({job.location})</span>
-                      <span>·</span>
-                      <span className="mono">{job.remote_type}</span>
-                      <span>·</span>
-                      <span className="mono">source: {job.source}</span>
-                      {job.salary_text ? (
-                        <>
-                          <span>·</span>
-                          <span>{job.salary_text}</span>
-                        </>
-                      ) : null}
+                  {likedJobIds.size === 0 ? (
+                    <div style={{ fontSize: 13, color: 'var(--muted)' }}>
+                      Click <strong>Like</strong> on any job or internship in Explore to build personalized suggestions here.
                     </div>
-
-                    {jdSkills.length > 0 ? (
-                      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
-                        {jdSkills.slice(0, 10).map((sk) => {
-                          const hasSkill = studentSkills.some(
-                            (s) => s.toLowerCase() === sk.toLowerCase(),
-                          );
-                          return (
-                            <Chip key={sk} tone={hasSkill ? 'good' : 'neutral'}>
-                              {sk}
-                            </Chip>
-                          );
-                        })}
-                      </div>
-                    ) : null}
-
-                    <div style={{ fontSize: 13, color: 'var(--muted)', lineHeight: 1.55, whiteSpace: isExpanded ? 'pre-wrap' : 'normal' }}>
-                      {isExpanded || plainDesc.length <= 240 ? plainDesc : `${plainDesc.slice(0, 240)}…`}
+                  ) : suggestedFromLikes.length === 0 ? (
+                    <div style={{ fontSize: 13, color: 'var(--muted)' }}>No additional matches found yet.</div>
+                  ) : (
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+                      {suggestedFromLikes.map((sj) => (
+                        <div
+                          key={sj.id}
+                          style={{
+                            display: 'flex',
+                            justifyContent: 'space-between',
+                            alignItems: 'center',
+                            gap: 8,
+                            paddingBottom: 8,
+                            borderBottom: '1px solid var(--border-soft)',
+                          }}
+                        >
+                          <div>
+                            <div style={{ fontWeight: 600, fontSize: 13 }}>{sj.title}</div>
+                            <div className="mono" style={{ fontSize: 11.5, color: 'var(--muted)' }}>
+                              {sj.company} · {sj.country || 'Global'}
+                            </div>
+                          </div>
+                          <button type="button" className="btn field-sm" onClick={() => setMeterJob(sj)}>
+                            Skill Meter
+                          </button>
+                        </div>
+                      ))}
                     </div>
+                  )}
+                </Card>
+              </>
+            ) : null}
 
-                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center' }}>
-                      <button
-                        type="button"
-                        className={`btn field-sm ${isLiked ? 'btn-primary' : ''}`}
-                        onClick={() => void handleToggleAction(job.id, 'liked')}
-                      >
-                        {isLiked ? 'Liked' : 'Like'}
-                      </button>
-                      <button
-                        type="button"
-                        className={`btn field-sm ${isSaved ? 'btn-primary' : ''}`}
-                        onClick={() => void handleToggleAction(job.id, 'saved')}
-                      >
-                        {isSaved ? 'Saved' : 'Save'}
-                      </button>
-                      <button
-                        type="button"
-                        className="btn field-sm"
-                        onClick={() => setMeterJob(job)}
-                      >
-                        Skill Meter & FLYY4
-                      </button>
-                      <button
-                        type="button"
-                        className="btn btn-primary field-sm"
-                        onClick={() => setCvJob(job)}
-                      >
-                        {existingApp && existingApp.status !== 'withdrawn'
-                          ? 'Update CV & Re-apply'
-                          : 'Tailor CV & Apply'}
-                      </button>
-                      {plainDesc.length > 240 ? (
+            {section === 'profile' ? (
+              <MyProfileResumeSection
+                profile={profile}
+                cvProfile={data?.cv ?? null}
+                courses={data?.courses.map((c) => ({ code: c.code, title: c.title })) ?? []}
+                verifiedSkills={verifiedLabSkills}
+              />
+            ) : null}
+
+            {section === 'interests' ? (
+              <JobInterestsSection
+                studentId={profile?.id ?? ''}
+                institutionId={institution?.id ?? data?.cv?.institution_id ?? profile?.institution_id ?? ''}
+                cvProfile={data?.cv ?? null}
+                onSaved={reload}
+              />
+            ) : null}
+
+            {section === 'overview' ? (
+              <PlacementOverviewSection
+                jobs={data?.jobs ?? []}
+                applications={data?.apps ?? []}
+                news={data?.news ?? []}
+                onSync={() => void handleRefreshFeed()}
+                syncing={syncing}
+              />
+            ) : null}
+
+            {(section === 'explore' || section === 'saved' || section === 'applications') ? (
+              <>
+                {section === 'explore' ? (
+                  <>
+                    <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', gap: 10 }}>
+                      <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
                         <button
                           type="button"
-                          className="btn field-sm"
-                          onClick={() => setExpandedJobId(isExpanded ? null : job.id)}
+                          className={`btn field-sm ${exploreTab === 'jobs' ? 'btn-primary' : ''}`}
+                          onClick={() => setExploreTab('jobs')}
                         >
-                          {isExpanded ? 'Show less' : 'Full details'}
+                          Jobs ({regularJobs.length})
                         </button>
-                      ) : null}
-                      {job.apply_url ? (
-                        <a
-                          href={job.apply_url}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="btn field-sm"
+                        <button
+                          type="button"
+                          className={`btn field-sm ${exploreTab === 'internships' ? 'btn-primary' : ''}`}
+                          onClick={() => setExploreTab('internships')}
                         >
-                          Source link
-                        </a>
-                      ) : null}
+                          Internships ({internshipJobs.length})
+                        </button>
+                      </div>
+                      <div className="mono" style={{ fontSize: 12, color: 'var(--muted)' }}>
+                        {latestSyncAt ? `Last synced: ${formatDateTimeIst(latestSyncAt)}` : 'Hourly sync active'}
+                      </div>
                     </div>
+
+                    <Card>
+                      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10 }}>
+                        <input
+                          className="field"
+                          style={{ flex: '2 1 200px', minWidth: 0 }}
+                          placeholder="Search role, company, location, or skill…"
+                          value={search}
+                          onChange={(e) => setSearch(e.target.value)}
+                        />
+                        {exploreTab === 'jobs' ? (
+                          <select
+                            className="field"
+                            style={{ flex: '1 1 130px', minWidth: 0 }}
+                            value={expSubFilter}
+                            onChange={(e) => setExpSubFilter(e.target.value as typeof expSubFilter)}
+                          >
+                            <option value="all">All experience</option>
+                            <option value="fresher">Fresher / Entry</option>
+                            <option value="experienced">Experienced</option>
+                          </select>
+                        ) : null}
+                        <select
+                          className="field"
+                          style={{ flex: '1 1 140px', minWidth: 0 }}
+                          value={countryFilter}
+                          onChange={(e) => setCountryFilter(e.target.value)}
+                        >
+                          <option value="all">All countries / regions</option>
+                          {countries.map((c) => (
+                            <option key={c} value={c}>
+                              {c}
+                            </option>
+                          ))}
+                        </select>
+                        <select
+                          className="field"
+                          style={{ flex: '1 1 150px', minWidth: 0 }}
+                          value={fieldFilter}
+                          onChange={(e) => setFieldFilter(e.target.value)}
+                        >
+                          <option value="all">All fields</option>
+                          {fields.map((f) => (
+                            <option key={f} value={f}>
+                              {f}
+                            </option>
+                          ))}
+                        </select>
+                        <select
+                          className="field"
+                          style={{ flex: '1 1 120px', minWidth: 0 }}
+                          value={remoteFilter}
+                          onChange={(e) => setRemoteFilter(e.target.value as typeof remoteFilter)}
+                        >
+                          <option value="all">All modes</option>
+                          <option value="remote">Remote</option>
+                          <option value="hybrid">Hybrid</option>
+                          <option value="onsite">Onsite</option>
+                        </select>
+                      </div>
+                    </Card>
+                  </>
+                ) : null}
+
+                {activeList.length === 0 ? (
+                  <Empty
+                    title={
+                      section === 'saved'
+                        ? 'No saved jobs yet'
+                        : section === 'applications'
+                          ? 'No applications submitted yet'
+                          : `No matching ${exploreTab === 'internships' ? 'internships' : 'jobs'} yet`
+                    }
+                    body={
+                      section === 'saved'
+                        ? 'Click Save on any job in Explore to shortlist it here.'
+                        : section === 'applications'
+                          ? 'Use Tailor CV & Apply on any job to submit and track your application here.'
+                          : 'Adjust filters or click Sync Jobs above to pull the latest openings.'
+                    }
+                  />
+                ) : (
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+                    {activeList.map((job) => {
+                      const jdSkills =
+                        job.required_skills.length > 0
+                          ? job.required_skills
+                          : extractSkillsFromText(job.description);
+                      const match = computeSkillMatch(data?.cv?.skills ?? [], jdSkills, verifiedLabSkills);
+                      const existingApp = appByJobId.get(job.id);
+                      const isLiked = likedJobIds.has(job.id);
+                      const isSaved = savedJobIds.has(job.id);
+                      const isExpanded = expandedJobId === job.id;
+                      const plainDesc = cleanPlainText(job.description);
+                      const scoreTone =
+                        match.band === 'strong' ? 'good' : match.band === 'moderate' ? 'warn' : 'neutral';
+
+                      return (
+                        <Card
+                          key={job.id}
+                          title={`${job.title} · ${job.company}`}
+                          actions={
+                            <div style={{ display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap' }}>
+                              <Chip tone={scoreTone}>{match.scorePct}% Match</Chip>
+                              {existingApp && existingApp.status !== 'withdrawn' ? (
+                                <Chip tone="good">{existingApp.status}</Chip>
+                              ) : null}
+                              {isSaved && !existingApp ? <Chip tone="warn">Saved</Chip> : null}
+                            </div>
+                          }
+                        >
+                          <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+                            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, fontSize: 12, color: 'var(--muted)' }}>
+                              <span>{job.field}</span>
+                              <span>·</span>
+                              <strong>{job.country || 'Global'}</strong>
+                              <span>({job.location})</span>
+                              <span>·</span>
+                              <span className="mono">{job.remote_type}</span>
+                              <span>·</span>
+                              <span className="mono">source: {job.source}</span>
+                              {job.salary_text ? (
+                                <>
+                                  <span>·</span>
+                                  <span>{job.salary_text}</span>
+                                </>
+                              ) : null}
+                            </div>
+
+                            {jdSkills.length > 0 ? (
+                              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+                                {jdSkills.slice(0, 10).map((sk) => {
+                                  const hasSkill = studentSkills.some(
+                                    (s) => s.toLowerCase() === sk.toLowerCase(),
+                                  );
+                                  return (
+                                    <Chip key={sk} tone={hasSkill ? 'good' : 'neutral'}>
+                                      {sk}
+                                    </Chip>
+                                  );
+                                })}
+                              </div>
+                            ) : null}
+
+                            <div style={{ fontSize: 13, color: 'var(--muted)', lineHeight: 1.55, whiteSpace: isExpanded ? 'pre-wrap' : 'normal' }}>
+                              {isExpanded || plainDesc.length <= 240 ? plainDesc : `${plainDesc.slice(0, 240)}…`}
+                            </div>
+
+                            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center' }}>
+                              <button
+                                type="button"
+                                className={`btn field-sm ${isLiked ? 'btn-primary' : ''}`}
+                                onClick={() => void handleToggleAction(job.id, 'liked')}
+                              >
+                                {isLiked ? 'Liked' : 'Like'}
+                              </button>
+                              <button
+                                type="button"
+                                className={`btn field-sm ${isSaved ? 'btn-primary' : ''}`}
+                                onClick={() => void handleToggleAction(job.id, 'saved')}
+                              >
+                                {isSaved ? 'Saved' : 'Save'}
+                              </button>
+                              <button
+                                type="button"
+                                className="btn field-sm"
+                                onClick={() => setMeterJob(job)}
+                              >
+                                Skill Meter & FLYY4
+                              </button>
+                              <button
+                                type="button"
+                                className="btn btn-primary field-sm"
+                                onClick={() => setCvJob(job)}
+                              >
+                                {existingApp && existingApp.status !== 'withdrawn'
+                                  ? 'Update CV & Re-apply'
+                                  : 'Tailor CV & Apply'}
+                              </button>
+                              {plainDesc.length > 240 ? (
+                                <button
+                                  type="button"
+                                  className="btn field-sm"
+                                  onClick={() => setExpandedJobId(isExpanded ? null : job.id)}
+                                >
+                                  {isExpanded ? 'Show less' : 'Full details'}
+                                </button>
+                              ) : null}
+                              {job.apply_url ? (
+                                <a
+                                  href={job.apply_url}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  className="btn field-sm"
+                                >
+                                  Source link
+                                </a>
+                              ) : null}
+                            </div>
+                          </div>
+                        </Card>
+                      );
+                    })}
                   </div>
-                </Card>
-              );
-            })}
+                )}
+              </>
+            ) : null}
           </div>
-        )}
+        </div>
       </div>
 
       {/* Dynamic Skill Meter Overlay */}
