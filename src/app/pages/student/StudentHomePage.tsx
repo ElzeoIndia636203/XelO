@@ -444,13 +444,6 @@ export function StudentHomePage() {
               {joinOpen ? 'Close join panel' : 'Join with code'}
             </button>
           </div>
-
-          <div className="st-full-w">
-            <InteractiveAcademicCalendar
-              title="Calendar, lab schedule & meetings"
-              extraEvents={labCalendarEvents}
-            />
-          </div>
         </div>
 
         {joinOpen ? (
