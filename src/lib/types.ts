@@ -649,6 +649,7 @@ export interface PlacementJob {
   posted_at: string;
   synced_at: string;
   active: boolean;
+  recruiting_status?: 'actively_recruiting' | 'trending' | 'expired';
 }
 
 export type JobApplicationStatus =
@@ -708,6 +709,40 @@ export interface CareerNewsItem {
   published_at: string;
   synced_at: string;
   active: boolean;
+}
+
+export interface AdminPlacementJobInsight {
+  job_id: string;
+  title: string;
+  company: string;
+  source: string;
+  country: string;
+  recruiting_status: 'actively_recruiting' | 'trending' | 'expired';
+  posted_at: string;
+  apply_url: string;
+  likes_count: number;
+  saves_count: number;
+  applications_count: number;
+  liked_by: Array<{ name: string; email: string; updated_at: string }>;
+  applied_by: Array<{
+    name: string;
+    email: string;
+    status: JobApplicationStatus;
+    match_score: number;
+    applied_at: string;
+  }>;
+}
+
+export interface AdminPlacementInsights {
+  summary: {
+    total_active_jobs: number;
+    india_jobs: number;
+    trending_jobs: number;
+    total_likes: number;
+    total_saves: number;
+    total_applications: number;
+  };
+  jobs: AdminPlacementJobInsight[];
 }
 
 export interface CompanyCareerSource {

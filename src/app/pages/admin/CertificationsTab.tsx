@@ -4,6 +4,7 @@ import { errorMessage } from '../../../lib/errors';
 import { fn, rpc, supabase } from '../../../lib/supabase';
 import type { IndustryCertification } from '../../../lib/types';
 import { CompanyCareersCard } from './CompanyCareersCard';
+import { PlacementInsightsCard } from './PlacementInsightsCard';
 
 export function CertificationsTab({
   onNotify,
@@ -154,6 +155,8 @@ export function CertificationsTab({
       </Card>
 
       <CompanyCareersCard onNotify={onNotify} />
+
+      <PlacementInsightsCard onNotify={onNotify} />
 
       <Card
         title="FLYY4 Certifications Crawler (24h Auto + Manual Sync)"

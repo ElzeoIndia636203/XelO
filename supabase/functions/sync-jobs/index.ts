@@ -1197,12 +1197,21 @@ Deno.serve(withHandler(async (req: Request, { origin }) => {
     ...jsearch,
     ...companyCareers,
   ];
+  const cutoff30dMs = Date.now() - 30 * 24 * 60 * 60 * 1000;
   const dedupedMap = new Map<string, NormalizedJob>();
   for (const job of rawAll) {
     if (!job.apply_url) continue;
+    const postedMs = new Date(job.posted_at).getTime();
+    if (!Number.isNaN(postedMs) && postedMs < cutoff30dMs) continue;
     dedupedMap.set(`${job.source}::${job.external_id}`, job);
   }
   const all = Array.from(dedupedMap.values());
+
+  const cutoff30dIso = new Date(cutoff30dMs).toISOString();
+  await admin
+    .from('placement_jobs')
+    .update({ active: false, recruiting_status: 'expired' })
+    .lt('posted_at', cutoff30dIso);
 
   if (all.length > 0) {
     // Deactivate previously synced non-manual jobs that were not in this clean tech sync

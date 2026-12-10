@@ -98,6 +98,7 @@ export function StudentPlacementsPage() {
   const [countryFilter, setCountryFilter] = useState('all');
   const [fieldFilter, setFieldFilter] = useState('all');
   const [remoteFilter, setRemoteFilter] = useState<'all' | 'remote' | 'hybrid' | 'onsite'>('all');
+  const [statusFilter, setStatusFilter] = useState<'all' | 'actively_recruiting' | 'trending' | 'expired'>('all');
   const [expandedJobId, setExpandedJobId] = useState<string | null>(null);
   const [syncing, setSyncing] = useState(false);
   const [statusMsg, setStatusMsg] = useState<{ ok: boolean; text: string } | null>(null);
@@ -118,9 +119,9 @@ export function StudentPlacementsPage() {
       supabase
         .from('placement_jobs')
         .select('*')
-        .eq('active', true)
+        .gte('posted_at', new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString())
         .order('posted_at', { ascending: false })
-        .limit(120),
+        .limit(150),
       supabase
         .from('student_cv_profiles')
         .select('*')
@@ -255,6 +256,9 @@ export function StudentPlacementsPage() {
   const filteredJobs = useMemo(() => {
     const q = search.trim().toLowerCase();
     return (data?.jobs ?? []).filter((j) => {
+      const rStatus = j.recruiting_status ?? (j.active ? 'actively_recruiting' : 'expired');
+      if (statusFilter === 'all' && rStatus === 'expired') return false;
+      if (statusFilter !== 'all' && rStatus !== statusFilter) return false;
       if (countryFilter !== 'all' && (j.country || 'Global') !== countryFilter) return false;
       if (fieldFilter !== 'all' && j.field !== fieldFilter) return false;
       if (remoteFilter !== 'all' && j.remote_type !== remoteFilter) return false;
@@ -266,7 +270,7 @@ export function StudentPlacementsPage() {
         j.required_skills.some((s) => s.toLowerCase().includes(q))
       );
     });
-  }, [data?.jobs, search, countryFilter, fieldFilter, remoteFilter]);
+  }, [data?.jobs, search, statusFilter, countryFilter, fieldFilter, remoteFilter]);
 
   const regularJobs = useMemo(() => {
     const list = filteredJobs.filter((j) => !isInternshipJob(j));
@@ -782,6 +786,17 @@ export function StudentPlacementsPage() {
                           <option value="hybrid">Hybrid</option>
                           <option value="onsite">Onsite</option>
                         </select>
+                        <select
+                          className="field"
+                          style={{ flex: '1 1 140px', minWidth: 0 }}
+                          value={statusFilter}
+                          onChange={(e) => setStatusFilter(e.target.value as typeof statusFilter)}
+                        >
+                          <option value="all">Open roles (30d)</option>
+                          <option value="actively_recruiting">Actively recruiting</option>
+                          <option value="trending">Trending</option>
+                          <option value="expired">Expired</option>
+                        </select>
                       </div>
                     </Card>
                   </>
@@ -829,12 +844,23 @@ export function StudentPlacementsPage() {
                       const scoreTone =
                         match.band === 'strong' ? 'good' : match.band === 'moderate' ? 'warn' : 'neutral';
 
+                      const rStatus = job.recruiting_status ?? (job.active ? 'actively_recruiting' : 'expired');
+                      const rStatusLabel =
+                        rStatus === 'trending'
+                          ? 'Trending'
+                          : rStatus === 'expired'
+                            ? 'Expired'
+                            : 'Actively recruiting';
+                      const rStatusTone =
+                        rStatus === 'trending' ? 'warn' : rStatus === 'expired' ? 'bad' : 'good';
+
                       return (
                         <div key={job.id} className="careerspot-job-card">
                           <Card
                             title={`${job.title} · ${job.company}`}
                             actions={
                               <div style={{ display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap' }}>
+                                <Chip tone={rStatusTone}>{rStatusLabel}</Chip>
                                 <Chip tone={scoreTone}>{match.scorePct}% Match</Chip>
                                 {existingApp && existingApp.status !== 'withdrawn' ? (
                                   <Chip tone="good">{existingApp.status}</Chip>
