@@ -12,6 +12,8 @@ export function CertificationsTab({
   const [certs, setCerts] = useState<IndustryCertification[] | null>(null);
   const [loading, setLoading] = useState(false);
   const [syncing, setSyncing] = useState(false);
+  const [crawling, setCrawling] = useState(false);
+  const [crawlUrl, setCrawlUrl] = useState('https://flyy4.com');
   const [provider, setProvider] = useState('');
   const [title, setTitle] = useState('');
   const [track, setTrack] = useState('Cloud & DevOps');
@@ -111,6 +113,25 @@ export function CertificationsTab({
     }
   }
 
+  async function handleCrawlFlyy4() {
+    setCrawling(true);
+    try {
+      const res = await fn<{ ok: boolean; synced?: number; pages_checked?: number; url?: string }>(
+        'sync-flyy4-certs',
+        { url: crawlUrl.trim() || 'https://flyy4.com', source: 'admin_manual' },
+      );
+      onNotify(
+        `Crawled ${res.pages_checked ?? 0} page(s) from ${res.url ?? crawlUrl}; ${res.synced ?? 0} certification(s) synced.`,
+        true,
+      );
+      await loadCerts();
+    } catch (err) {
+      onNotify(errorMessage(err), false);
+    } finally {
+      setCrawling(false);
+    }
+  }
+
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
       <Card
@@ -128,6 +149,43 @@ export function CertificationsTab({
       >
         <div style={{ fontSize: 13, color: 'var(--muted)' }}>
           Automated hourly sync pulls from Remotive, Arbeitnow, and The Muse.
+        </div>
+      </Card>
+
+      <Card
+        title="FLYY4 Certifications Crawler (24h Auto + Manual Sync)"
+        actions={
+          <button
+            type="button"
+            className="btn btn-primary field-sm"
+            disabled={crawling}
+            onClick={() => void handleCrawlFlyy4()}
+          >
+            {crawling ? 'Crawling…' : 'Sync FLYY4 Certifications'}
+          </button>
+        }
+      >
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+          <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+            <input
+              className="field"
+              style={{ flex: 1, minWidth: 240 }}
+              placeholder="https://flyy4.com"
+              value={crawlUrl}
+              onChange={(e) => setCrawlUrl(e.target.value)}
+            />
+            <a
+              href={crawlUrl.trim() || 'https://flyy4.com'}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="btn field-sm"
+            >
+              Open URL
+            </a>
+          </div>
+          <div style={{ fontSize: 12, color: 'var(--muted)' }}>
+            Auto-crawls every 24 hours (00:00 UTC) or on demand above.
+          </div>
         </div>
       </Card>
 
@@ -218,7 +276,15 @@ export function CertificationsTab({
                     {c.provider} · {c.title}
                   </div>
                   <div className="mono" style={{ fontSize: 11.5, color: 'var(--muted)' }}>
-                    {c.track} · {c.level} · {c.skills.join(', ')}
+                    {c.track} · {c.level} · {c.skills.join(', ')} ·{' '}
+                    <a
+                      href={c.flyy4_url || 'https://flyy4.com'}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      style={{ textDecoration: 'underline' }}
+                    >
+                      {c.flyy4_url || 'https://flyy4.com'}
+                    </a>
                   </div>
                 </div>
                 <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>

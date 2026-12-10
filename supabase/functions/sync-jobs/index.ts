@@ -106,6 +106,12 @@ function inferField(title: string, category?: string): string {
   return 'Software Engineering';
 }
 
+function inferJobType(title: string, rawType?: string): string {
+  const combined = `${title} ${rawType ?? ''}`.toLowerCase();
+  if (/\bintern(ship)?\b|\btrainee\b|\bco-?op\b/.test(combined)) return 'internship';
+  return String(rawType || 'full_time').trim() || 'full_time';
+}
+
 function inferExperience(title: string): string {
   const t = title.toLowerCase();
   if (/intern|trainee|graduate|fresher|junior|jr\.?|entry/.test(t)) return 'entry';
@@ -146,7 +152,7 @@ async function fetchRemotive(nowIso: string): Promise<NormalizedJob[]> {
           company: String(j.company_name).trim(),
           location: String(j.candidate_required_location || 'Remote').trim(),
           remote_type: 'remote' as const,
-          job_type: String(j.job_type || 'full_time').trim(),
+          job_type: inferJobType(String(j.title), j.job_type),
           field: inferField(String(j.title), j.category),
           experience_level: inferExperience(String(j.title)),
           salary_text: String(j.salary || '').trim(),
@@ -196,7 +202,7 @@ async function fetchArbeitnow(nowIso: string): Promise<NormalizedJob[]> {
           company: String(j.company_name).trim(),
           location: String(j.location || (j.remote ? 'Remote' : 'Europe')).trim(),
           remote_type: j.remote ? ('remote' as const) : ('onsite' as const),
-          job_type: Array.isArray(j.job_types) && j.job_types[0] ? j.job_types[0] : 'full_time',
+          job_type: inferJobType(String(j.title), Array.isArray(j.job_types) && j.job_types[0] ? j.job_types[0] : 'full_time'),
           field: inferField(String(j.title), tags.join(' ')),
           experience_level: inferExperience(String(j.title)),
           salary_text: '',
@@ -248,7 +254,7 @@ async function fetchTheMuse(nowIso: string): Promise<NormalizedJob[]> {
           company: String(j.company!.name).trim(),
           location: loc,
           remote_type: isRemote ? ('remote' as const) : ('hybrid' as const),
-          job_type: 'full_time',
+          job_type: inferJobType(String(j.name), 'full_time'),
           field: inferField(String(j.name)),
           experience_level: j.levels?.[0]?.short_name ?? inferExperience(String(j.name)),
           salary_text: '',

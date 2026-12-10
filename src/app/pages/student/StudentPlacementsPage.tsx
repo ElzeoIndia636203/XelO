@@ -39,9 +39,24 @@ const LANG_SKILL_MAP: Record<string, string> = {
   go: 'Go',
 };
 
+function isInternshipJob(job: PlacementJob): boolean {
+  return (
+    job.job_type.toLowerCase().includes('intern') ||
+    /\bintern(ship)?\b|\btrainee\b|\bco-?op\b/i.test(job.title)
+  );
+}
+
+function isFresherJob(job: PlacementJob): boolean {
+  if (isInternshipJob(job)) return false;
+  return (
+    job.experience_level === 'entry' ||
+    /\bfresher\b|\bjunior\b|\bgraduate\b|\bentry\b/i.test(job.title)
+  );
+}
+
 export function StudentPlacementsPage() {
   const { profile } = useSession();
-  const [tab, setTab] = useState<'jobs' | 'applications'>('jobs');
+  const [tab, setTab] = useState<'fresher' | 'experienced' | 'internships' | 'applications'>('fresher');
   const [search, setSearch] = useState('');
   const [fieldFilter, setFieldFilter] = useState('all');
   const [remoteFilter, setRemoteFilter] = useState<'all' | 'remote' | 'hybrid' | 'onsite'>('all');
@@ -147,6 +162,19 @@ export function StudentPlacementsPage() {
       );
     });
   }, [data?.jobs, search, fieldFilter, remoteFilter]);
+
+  const internshipJobs = useMemo(() => filteredJobs.filter(isInternshipJob), [filteredJobs]);
+  const fresherJobs = useMemo(() => filteredJobs.filter(isFresherJob), [filteredJobs]);
+  const experiencedJobs = useMemo(
+    () => filteredJobs.filter((j) => !isInternshipJob(j) && !isFresherJob(j)),
+    [filteredJobs],
+  );
+  const activeSectionJobs =
+    tab === 'internships'
+      ? internshipJobs
+      : tab === 'experienced'
+        ? experiencedJobs
+        : fresherJobs;
 
   async function handleRefreshFeed() {
     setSyncing(true);
@@ -268,13 +296,27 @@ export function StudentPlacementsPage() {
         ) : null}
 
         <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', gap: 10 }}>
-          <div style={{ display: 'flex', gap: 8 }}>
+          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
             <button
               type="button"
-              className={`btn field-sm ${tab === 'jobs' ? 'btn-primary' : ''}`}
-              onClick={() => setTab('jobs')}
+              className={`btn field-sm ${tab === 'fresher' ? 'btn-primary' : ''}`}
+              onClick={() => setTab('fresher')}
             >
-              Recent Jobs ({filteredJobs.length})
+              Fresher Jobs ({fresherJobs.length})
+            </button>
+            <button
+              type="button"
+              className={`btn field-sm ${tab === 'experienced' ? 'btn-primary' : ''}`}
+              onClick={() => setTab('experienced')}
+            >
+              Experienced Jobs ({experiencedJobs.length})
+            </button>
+            <button
+              type="button"
+              className={`btn field-sm ${tab === 'internships' ? 'btn-primary' : ''}`}
+              onClick={() => setTab('internships')}
+            >
+              Internships ({internshipJobs.length})
             </button>
             <button
               type="button"
@@ -291,7 +333,7 @@ export function StudentPlacementsPage() {
 
         {loading && !data ? <Loading /> : null}
 
-        {tab === 'jobs' ? (
+        {tab !== 'applications' ? (
           <>
             <Card>
               <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10 }}>
@@ -329,14 +371,14 @@ export function StudentPlacementsPage() {
               </div>
             </Card>
 
-            {filteredJobs.length === 0 ? (
+            {activeSectionJobs.length === 0 ? (
               <Empty
-                title="No matching jobs yet"
-                body="Click Sync Jobs above to pull the latest openings from public boards."
+                title={`No matching ${tab === 'internships' ? 'internships' : tab === 'experienced' ? 'experienced jobs' : 'fresher jobs'} yet`}
+                body="Switch section tabs or click Sync Jobs above to pull the latest openings."
               />
             ) : (
               <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-                {filteredJobs.map((job) => {
+                {activeSectionJobs.map((job) => {
                   const jdSkills =
                     job.required_skills.length > 0
                       ? job.required_skills
