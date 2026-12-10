@@ -98,7 +98,6 @@ export function StudentPlacementsPage() {
   const [countryFilter, setCountryFilter] = useState('all');
   const [fieldFilter, setFieldFilter] = useState('all');
   const [remoteFilter, setRemoteFilter] = useState<'all' | 'remote' | 'hybrid' | 'onsite'>('all');
-  const [statusFilter, setStatusFilter] = useState<'all' | 'actively_recruiting' | 'trending' | 'expired'>('all');
   const [expandedJobId, setExpandedJobId] = useState<string | null>(null);
   const [syncing, setSyncing] = useState(false);
   const [statusMsg, setStatusMsg] = useState<{ ok: boolean; text: string } | null>(null);
@@ -270,9 +269,6 @@ export function StudentPlacementsPage() {
   const filteredJobs = useMemo(() => {
     const q = search.trim().toLowerCase();
     return (data?.jobs ?? []).filter((j) => {
-      const rStatus = j.recruiting_status ?? (j.active ? 'actively_recruiting' : 'expired');
-      if (statusFilter === 'all' && rStatus === 'expired') return false;
-      if (statusFilter !== 'all' && rStatus !== statusFilter) return false;
       if (countryFilter !== 'all' && (j.country || 'Global') !== countryFilter) return false;
       if (fieldFilter !== 'all' && j.field !== fieldFilter) return false;
       if (remoteFilter !== 'all' && j.remote_type !== remoteFilter) return false;
@@ -284,7 +280,7 @@ export function StudentPlacementsPage() {
         j.required_skills.some((s) => s.toLowerCase().includes(q))
       );
     });
-  }, [data?.jobs, search, statusFilter, countryFilter, fieldFilter, remoteFilter]);
+  }, [data?.jobs, search, countryFilter, fieldFilter, remoteFilter]);
 
   const regularJobs = useMemo(() => {
     const list = filteredJobs.filter((j) => !isInternshipJob(j));
@@ -802,17 +798,6 @@ export function StudentPlacementsPage() {
                           <option value="hybrid">Hybrid</option>
                           <option value="onsite">Onsite</option>
                         </select>
-                        <select
-                          className="field"
-                          style={{ flex: '1 1 140px', minWidth: 0 }}
-                          value={statusFilter}
-                          onChange={(e) => setStatusFilter(e.target.value as typeof statusFilter)}
-                        >
-                          <option value="all">Open roles (30d)</option>
-                          <option value="actively_recruiting">Actively recruiting</option>
-                          <option value="trending">Trending</option>
-                          <option value="expired">Expired</option>
-                        </select>
                       </div>
                     </Card>
                   </>
@@ -896,8 +881,15 @@ export function StudentPlacementsPage() {
                       const isVerifiedCompany =
                         job.source === 'company_career' || job.source === 'greenhouse' || job.source === 'lever';
 
+                      const statusCardClass =
+                        rStatus === 'trending'
+                          ? 'careerspot-job-card--trending'
+                          : rStatus === 'expired'
+                            ? 'careerspot-job-card--expired'
+                            : 'careerspot-job-card--active';
+
                       return (
-                        <div key={job.id} className="careerspot-job-card">
+                        <div key={job.id} className={`careerspot-job-card ${statusCardClass}`}>
                           <Card
                             title={`${job.title} · ${job.company}`}
                             actions={

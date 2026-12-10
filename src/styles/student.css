@@ -1582,3 +1582,17 @@ html .modal.modal-wide {
     opacity: 1;
   }
 }
+
+.careerspot-job-card--active .card {
+  border-left: 4px solid #16a34a;
+}
+
+.careerspot-job-card--trending .card {
+  border-left: 4px solid #ea580c;
+  background: rgba(234, 88, 12, 0.03);
+}
+
+.careerspot-job-card--expired .card {
+  border-left: 4px solid #dc2626;
+  opacity: 0.78;
+}
