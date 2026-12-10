@@ -335,12 +335,14 @@ export function Modal({
   title,
   onClose,
   printable = false,
+  wide = false,
   children,
 }: {
   open: boolean;
   title: string;
   onClose: () => void;
   printable?: boolean;
+  wide?: boolean;
   children: ReactNode;
 }) {
   const dialogRef = useRef<HTMLDivElement>(null);
@@ -405,7 +407,13 @@ export function Modal({
       }}
     >
       <div
-        className={printable ? 'modal printable-modal' : 'modal'}
+        className={[
+          'modal',
+          printable ? 'printable-modal' : '',
+          wide ? 'modal-wide' : '',
+        ]
+          .filter(Boolean)
+          .join(' ')}
         role="dialog"
         aria-modal="true"
         aria-label={title}

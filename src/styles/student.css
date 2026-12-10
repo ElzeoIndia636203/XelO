@@ -1530,6 +1530,20 @@ html .modal {
   overflow-y: auto;
 }
 
+html .modal.modal-wide {
+  width: 75vw;
+  max-width: 75vw;
+  min-height: 75vh;
+}
+
+@media (max-width: 767px) {
+  html .modal.modal-wide {
+    width: 94vw;
+    max-width: 94vw;
+    min-height: auto;
+  }
+}
+
 :root.app-theme-dark .modal,
 .student-theme-dark .modal {
   background: #14171c;

@@ -435,7 +435,7 @@ export function StudentPlacementsPage() {
       items: [
         { id: 'home' as const, label: 'Home' },
         { id: 'explore' as const, label: 'Explore' },
-        { id: 'saved' as const, label: 'Saved', count: savedJobsList.length },
+        { id: 'saved' as const, label: 'Saved (MyJobs)', count: savedJobsList.length },
         { id: 'applications' as const, label: 'Applications', count: appliedJobsList.length },
         { id: 'profile' as const, label: 'My Profile' },
       ],
@@ -893,7 +893,7 @@ export function StudentPlacementsPage() {
                                 className={`btn field-sm ${isSaved ? 'btn-primary' : ''}`}
                                 onClick={() => void handleToggleAction(job.id, 'saved')}
                               >
-                                {isSaved ? 'Saved' : 'Save'}
+                                {isSaved ? 'Saved in MyJobs' : 'Save to MyJobs'}
                               </button>
                               <button
                                 type="button"
@@ -902,15 +902,27 @@ export function StudentPlacementsPage() {
                               >
                                 SkillMatch Run
                               </button>
-                              <button
-                                type="button"
-                                className="btn btn-primary field-sm"
-                                onClick={() => setCvJob(job)}
-                              >
-                                {existingApp && existingApp.status !== 'withdrawn'
-                                  ? 'Update CV & Re-apply'
-                                  : 'Tailor CV & Apply'}
-                              </button>
+                              {section === 'explore' ? (
+                                isSaved ? (
+                                  <button
+                                    type="button"
+                                    className="btn btn-primary field-sm"
+                                    onClick={() => setSection('saved')}
+                                  >
+                                    Apply in MyJobs →
+                                  </button>
+                                ) : null
+                              ) : (
+                                <button
+                                  type="button"
+                                  className="btn btn-primary field-sm"
+                                  onClick={() => setCvJob(job)}
+                                >
+                                  {existingApp && existingApp.status !== 'withdrawn'
+                                    ? 'Update CV & Re-apply'
+                                    : 'Tailor CV & Apply'}
+                                </button>
+                              )}
                               {plainDesc.length > 240 ? (
                                 <button
                                   type="button"
@@ -975,6 +987,7 @@ export function StudentPlacementsPage() {
       <Modal
         open={Boolean(meterData)}
         onClose={() => setMeterJob(null)}
+        wide
         title={meterData ? `SkillMatch Run · ${meterData.job.title}` : 'SkillMatch Run'}
       >
         {meterData ? (
@@ -1154,6 +1167,7 @@ export function StudentPlacementsPage() {
       <Modal
         open={Boolean(cvJob && tailoredCv)}
         onClose={() => setCvJob(null)}
+        wide
         title={cvJob ? `Tailored CV · ${cvJob.title}` : 'Tailored CV'}
       >
         {cvJob && tailoredCv ? (
