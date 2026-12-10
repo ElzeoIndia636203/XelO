@@ -71,6 +71,8 @@ export function StudentProfilePage() {
             key={data.cv?.updated_at ?? 'new'}
             initial={data.cv}
             courses={data.courses}
+            onboardedEmail={profile?.email ?? ''}
+            onboardedPhone={profile?.phone ?? ''}
           />
         ) : null}
       </div>
@@ -81,13 +83,17 @@ export function StudentProfilePage() {
 function StudentProfileForm({
   initial,
   courses,
+  onboardedEmail,
+  onboardedPhone,
 }: {
   initial: StudentCvProfile | null;
   courses: Array<{ code: string; title: string; allowed_langs: string[] }>;
+  onboardedEmail: string;
+  onboardedPhone: string;
 }) {
   const [headline, setHeadline] = useState(initial?.headline ?? '');
   const [summary, setSummary] = useState(initial?.summary ?? '');
-  const [phone, setPhone] = useState(initial?.phone ?? '');
+  const [phone, setPhone] = useState(initial?.phone || onboardedPhone || '');
   const [location, setLocation] = useState(initial?.location ?? '');
   const [linkedinUrl, setLinkedinUrl] = useState(initial?.linkedin_url ?? '');
   const [githubUrl, setGithubUrl] = useState(initial?.github_url ?? '');
@@ -410,7 +416,43 @@ function StudentProfileForm({
         ) : null}
 
         <form onSubmit={(e) => void handleSave(e)} style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-          <Card title="Identity & Contact">
+          <Card
+            title="Onboarded Contact (Auto-filled)"
+            actions={
+              onboardedPhone ? (
+                <button
+                  type="button"
+                  className="btn field-sm"
+                  onClick={() => setPhone(onboardedPhone)}
+                >
+                  Use onboarded WhatsApp
+                </button>
+              ) : null
+            }
+          >
+            <div className="grid-2" style={{ gap: 12 }}>
+              <div>
+                <label className="field-label">Onboarded Email (auto-filled)</label>
+                <input
+                  className="field"
+                  value={onboardedEmail}
+                  readOnly
+                  disabled
+                />
+              </div>
+              <div>
+                <label className="field-label">Onboarded WhatsApp / Phone (auto-filled)</label>
+                <input
+                  className="field"
+                  value={phone}
+                  onChange={(e) => setPhone(e.target.value)}
+                  placeholder="+91 98..."
+                />
+              </div>
+            </div>
+          </Card>
+
+          <Card title="Identity & Links">
             <div className="grid-2" style={{ gap: 12 }}>
               <div>
                 <label className="field-label">Headline</label>
@@ -428,15 +470,6 @@ function StudentProfileForm({
                   value={rolesText}
                   onChange={(e) => setRolesText(e.target.value)}
                   placeholder="Backend Developer, Cloud Engineer, SDE Intern"
-                />
-              </div>
-              <div>
-                <label className="field-label">Phone</label>
-                <input
-                  className="field"
-                  value={phone}
-                  onChange={(e) => setPhone(e.target.value)}
-                  placeholder="+91 98..."
                 />
               </div>
               <div>
