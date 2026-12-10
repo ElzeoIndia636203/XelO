@@ -13,7 +13,8 @@ interface NormalizedJob {
     | 'himalayas'
     | 'adzuna'
     | 'jooble'
-    | 'jsearch';
+    | 'jsearch'
+    | 'company_career';
   title: string;
   company: string;
   location: string;
@@ -837,6 +838,240 @@ async function fetchJSearchIndia(nowIso: string): Promise<NormalizedJob[]> {
   }
 }
 
+async function fetchCompanyCareerSources(
+  admin: ReturnType<typeof adminClient>,
+  nowIso: string,
+): Promise<NormalizedJob[]> {
+  const { data: rows, error } = await admin
+    .from('company_career_sources')
+    .select('id, company_name, careers_url, provider, board_slug, country')
+    .eq('active', true);
+  if (error || !rows || rows.length === 0) return [];
+
+  const out: NormalizedJob[] = [];
+
+  for (const row of rows as Array<{
+    id: string;
+    company_name: string;
+    careers_url: string;
+    provider: string;
+    board_slug: string;
+    country: string;
+  }>) {
+    const companyJobs: NormalizedJob[] = [];
+    let lastError = '';
+    try {
+      const url = row.careers_url.trim();
+      const ghMatch = url.match(/greenhouse\.io\/(?:v1\/boards\/)?([a-zA-Z0-9_-]+)/i);
+      const lvMatch = url.match(/jobs\.lever\.co\/([a-zA-Z0-9_-]+)/i);
+      const ashMatch = url.match(/jobs\.ashbyhq\.com\/([a-zA-Z0-9_-]+)/i);
+
+      const effectiveProvider =
+        row.provider !== 'auto'
+          ? row.provider
+          : ghMatch
+            ? 'greenhouse'
+            : lvMatch
+              ? 'lever'
+              : ashMatch
+                ? 'ashby'
+                : 'generic';
+
+      const slug = row.board_slug || ghMatch?.[1] || lvMatch?.[1] || ashMatch?.[1] || '';
+
+      if (effectiveProvider === 'greenhouse' && slug) {
+        const res = await fetchWithTimeout(
+          `https://boards-api.greenhouse.io/v1/boards/${encodeURIComponent(slug)}/jobs?content=true`,
+          {},
+          10_000,
+        );
+        if (!res.ok) throw new Error(`greenhouse_http_${res.status}`);
+        const data = (await res.json()) as {
+          jobs?: Array<{
+            id?: number;
+            title?: string;
+            absolute_url?: string;
+            location?: { name?: string };
+            updated_at?: string;
+            content?: string;
+          }>;
+        };
+        for (const j of data.jobs ?? []) {
+          if (!j.id || !j.title || !j.absolute_url) continue;
+          const desc = stripHtml(j.content ?? '');
+          const loc = String(j.location?.name || row.country || 'India').trim();
+          companyJobs.push({
+            external_id: `${row.id}-${j.id}`,
+            source: 'company_career',
+            title: String(j.title).trim(),
+            company: row.company_name,
+            location: loc,
+            country: row.country || inferCountry(loc),
+            remote_type: /remote/i.test(loc) ? 'remote' : /hybrid/i.test(loc) ? 'hybrid' : 'onsite',
+            job_type: inferJobType(String(j.title), 'full_time'),
+            field: inferField(String(j.title)),
+            experience_level: inferExperience(String(j.title)),
+            salary_text: '',
+            description: desc,
+            required_skills: extractSkills(String(j.title), desc),
+            apply_url: String(j.absolute_url).trim(),
+            posted_at: j.updated_at ? new Date(j.updated_at).toISOString() : nowIso,
+            synced_at: nowIso,
+            active: true,
+          });
+          if (companyJobs.length >= 25) break;
+        }
+      } else if (effectiveProvider === 'lever' && slug) {
+        const res = await fetchWithTimeout(
+          `https://api.lever.co/v0/postings/${encodeURIComponent(slug)}?mode=json`,
+          {},
+          10_000,
+        );
+        if (!res.ok) throw new Error(`lever_http_${res.status}`);
+        const items = (await res.json()) as Array<{
+          id?: string;
+          text?: string;
+          hostedUrl?: string;
+          applyUrl?: string;
+          descriptionPlain?: string;
+          createdAt?: number;
+          categories?: { location?: string; commitment?: string; team?: string };
+        }>;
+        for (const j of items ?? []) {
+          const applyUrl = j.hostedUrl || j.applyUrl;
+          if (!j.id || !j.text || !applyUrl) continue;
+          const desc = String(j.descriptionPlain ?? '').trim().slice(0, 8000);
+          const loc = String(j.categories?.location || row.country || 'India').trim();
+          companyJobs.push({
+            external_id: `${row.id}-${j.id}`,
+            source: 'company_career',
+            title: String(j.text).trim(),
+            company: row.company_name,
+            location: loc,
+            country: row.country || inferCountry(loc),
+            remote_type: /remote/i.test(loc) ? 'remote' : /hybrid/i.test(loc) ? 'hybrid' : 'onsite',
+            job_type: inferJobType(String(j.text), j.categories?.commitment),
+            field: inferField(String(j.text), j.categories?.team),
+            experience_level: inferExperience(String(j.text)),
+            salary_text: '',
+            description: desc,
+            required_skills: extractSkills(String(j.text), desc),
+            apply_url: String(applyUrl).trim(),
+            posted_at: j.createdAt ? new Date(j.createdAt).toISOString() : nowIso,
+            synced_at: nowIso,
+            active: true,
+          });
+          if (companyJobs.length >= 25) break;
+        }
+      } else if (effectiveProvider === 'ashby' && slug) {
+        const res = await fetchWithTimeout(
+          `https://api.ashbyhq.com/posting-api/job-board/${encodeURIComponent(slug)}`,
+          {},
+          10_000,
+        );
+        if (!res.ok) throw new Error(`ashby_http_${res.status}`);
+        const data = (await res.json()) as {
+          jobs?: Array<{
+            id?: string;
+            title?: string;
+            location?: string;
+            employmentType?: string;
+            jobUrl?: string;
+            descriptionPlain?: string;
+            publishedAt?: string;
+          }>;
+        };
+        for (const j of data.jobs ?? []) {
+          if (!j.id || !j.title || !j.jobUrl) continue;
+          const desc = String(j.descriptionPlain ?? '').trim().slice(0, 8000);
+          const loc = String(j.location || row.country || 'India').trim();
+          companyJobs.push({
+            external_id: `${row.id}-${j.id}`,
+            source: 'company_career',
+            title: String(j.title).trim(),
+            company: row.company_name,
+            location: loc,
+            country: row.country || inferCountry(loc),
+            remote_type: /remote/i.test(loc) ? 'remote' : /hybrid/i.test(loc) ? 'hybrid' : 'onsite',
+            job_type: inferJobType(String(j.title), j.employmentType),
+            field: inferField(String(j.title)),
+            experience_level: inferExperience(String(j.title)),
+            salary_text: '',
+            description: desc,
+            required_skills: extractSkills(String(j.title), desc),
+            apply_url: String(j.jobUrl).trim(),
+            posted_at: j.publishedAt ? new Date(j.publishedAt).toISOString() : nowIso,
+            synced_at: nowIso,
+            active: true,
+          });
+          if (companyJobs.length >= 25) break;
+        }
+      } else {
+        // Generic HTML careers page: extract job links matching tech/role keywords
+        const res = await fetchWithTimeout(url, { headers: { 'User-Agent': 'XeIO-CareerBot/1.0' } }, 10_000);
+        if (!res.ok) throw new Error(`http_${res.status}`);
+        const html = await res.text();
+        const linkRe = /<a\b[^>]*href=["']([^"']+)["'][^>]*>([\s\S]*?)<\/a>/gi;
+        const seenLinks = new Set<string>();
+        let m: RegExpExecArray | null;
+        while ((m = linkRe.exec(html)) !== null) {
+          const href = m[1]?.trim() ?? '';
+          const text = stripHtml(m[2] ?? '').replace(/\s+/g, ' ').trim();
+          if (!href || href.startsWith('#') || href.startsWith('mailto:') || text.length < 4 || text.length > 140) {
+            continue;
+          }
+          if (!/\b(engineer|developer|intern|analyst|scientist|architect|devops|sre|qa|product|security|full[- ]?stack|backend|frontend)\b/i.test(text)) {
+            continue;
+          }
+          let absUrl = href;
+          try {
+            absUrl = new URL(href, url).toString();
+          } catch {
+            continue;
+          }
+          if (seenLinks.has(absUrl)) continue;
+          seenLinks.add(absUrl);
+          companyJobs.push({
+            external_id: `${row.id}-${absUrl.slice(-80)}`,
+            source: 'company_career',
+            title: text,
+            company: row.company_name,
+            location: row.country || 'India',
+            country: row.country || 'India',
+            remote_type: /remote/i.test(text) ? 'remote' : 'onsite',
+            job_type: inferJobType(text, 'full_time'),
+            field: inferField(text),
+            experience_level: inferExperience(text),
+            salary_text: '',
+            description: `Direct opening from ${row.company_name} careers portal.`,
+            required_skills: extractSkills(text, ''),
+            apply_url: absUrl,
+            posted_at: nowIso,
+            synced_at: nowIso,
+            active: true,
+          });
+          if (companyJobs.length >= 20) break;
+        }
+      }
+    } catch (err) {
+      lastError = err instanceof Error ? err.message.slice(0, 180) : 'sync_failed';
+    }
+
+    await admin
+      .from('company_career_sources')
+      .update({
+        last_synced_at: nowIso,
+        last_job_count: companyJobs.length,
+        last_error: lastError,
+      })
+      .eq('id', row.id);
+
+    out.push(...companyJobs);
+  }
+
+  return out;
+}
+
 Deno.serve(withHandler(async (req: Request, { origin }) => {
   const body = await readJsonBody<Record<string, unknown>>(req, 64 * 1024);
   if (!body.ok) return body.res;
@@ -927,6 +1162,7 @@ Deno.serve(withHandler(async (req: Request, { origin }) => {
     adzuna,
     jooble,
     jsearch,
+    companyCareers,
     news,
   ] = await Promise.all([
     fetchRemotive(nowIso),
@@ -939,6 +1175,7 @@ Deno.serve(withHandler(async (req: Request, { origin }) => {
     fetchAdzunaIndia(nowIso),
     fetchJoobleIndia(nowIso),
     fetchJSearchIndia(nowIso),
+    fetchCompanyCareerSources(admin, nowIso),
     fetchCareerNews(nowIso, requestedTopics),
   ]);
 
@@ -958,6 +1195,7 @@ Deno.serve(withHandler(async (req: Request, { origin }) => {
     ...adzuna,
     ...jooble,
     ...jsearch,
+    ...companyCareers,
   ];
   const dedupedMap = new Map<string, NormalizedJob>();
   for (const job of rawAll) {
@@ -998,6 +1236,7 @@ Deno.serve(withHandler(async (req: Request, { origin }) => {
         adzuna: adzuna.length,
         jooble: jooble.length,
         jsearch: jsearch.length,
+        company_career: companyCareers.length,
       },
       synced_at: nowIso,
     },

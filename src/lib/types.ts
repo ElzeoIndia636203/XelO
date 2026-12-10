@@ -632,6 +632,7 @@ export interface PlacementJob {
     | 'adzuna'
     | 'jooble'
     | 'jsearch'
+    | 'company_career'
     | 'manual';
   title: string;
   company: string;
@@ -707,6 +708,20 @@ export interface CareerNewsItem {
   published_at: string;
   synced_at: string;
   active: boolean;
+}
+
+export interface CompanyCareerSource {
+  id: string;
+  company_name: string;
+  careers_url: string;
+  provider: 'auto' | 'greenhouse' | 'lever' | 'ashby' | 'generic';
+  board_slug: string;
+  country: string;
+  active: boolean;
+  last_synced_at: string | null;
+  last_job_count: number;
+  last_error: string;
+  created_at: string;
 }
 
 

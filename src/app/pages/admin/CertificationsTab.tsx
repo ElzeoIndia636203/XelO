@@ -3,6 +3,7 @@ import { Card, Chip } from '../../../components/ui';
 import { errorMessage } from '../../../lib/errors';
 import { fn, rpc, supabase } from '../../../lib/supabase';
 import type { IndustryCertification } from '../../../lib/types';
+import { CompanyCareersCard } from './CompanyCareersCard';
 
 export function CertificationsTab({
   onNotify,
@@ -148,9 +149,11 @@ export function CertificationsTab({
         }
       >
         <div style={{ fontSize: 13, color: 'var(--muted)' }}>
-          Automated hourly sync pulls from Remotive, Arbeitnow, and The Muse.
+          Automated hourly sync pulls from Remotive, Arbeitnow, The Muse, Greenhouse, Lever, Jobicy, Himalayas, configured Company Career Pages, and optional Adzuna/Jooble/JSearch feeds.
         </div>
       </Card>
+
+      <CompanyCareersCard onNotify={onNotify} />
 
       <Card
         title="FLYY4 Certifications Crawler (24h Auto + Manual Sync)"
