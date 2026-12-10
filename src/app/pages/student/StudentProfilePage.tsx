@@ -3,7 +3,13 @@ import { Link } from 'react-router-dom';
 import { Banner, Card, Chip, ErrorNote, Loading, PageHead } from '../../../components/ui';
 import { errorMessage } from '../../../lib/errors';
 import { useLoad } from '../../../lib/hooks';
-import { computeOverallCgpaFromSems, normalizeSkillList } from '../../../lib/logic/placement';
+import {
+  computeOverallCgpaFromSems,
+  normalizeSkillList,
+  parseEarnedCerts,
+  serializeEarnedCert,
+  type EarnedCertItem,
+} from '../../../lib/logic/placement';
 import { useSession } from '../../../lib/session';
 import { rpc, supabase } from '../../../lib/supabase';
 import type {
@@ -95,7 +101,9 @@ function StudentProfileForm({
   const [skillsText, setSkillsText] = useState((initial?.skills ?? []).join(', '));
   const [rolesText, setRolesText] = useState((initial?.preferred_roles ?? []).join(', '));
   const [achievementsText, setAchievementsText] = useState((initial?.achievements ?? []).join('\n'));
-  const [certsText, setCertsText] = useState((initial?.certifications_earned ?? []).join('\n'));
+  const [earnedCerts, setEarnedCerts] = useState<EarnedCertItem[]>(() =>
+    parseEarnedCerts(initial?.certifications_earned ?? []),
+  );
   const initialEdu = Array.isArray(initial?.education) ? initial.education : [];
   const findEdu = (lvl: '10th' | '12th' | 'diploma') =>
     initialEdu.find((e) => e.level === lvl);
@@ -147,6 +155,30 @@ function StudentProfileForm({
     }),
   );
 
+  const [languages, setLanguages] = useState<
+    Array<{ language: string; customLanguage: string; read: boolean; write: boolean; speak: boolean }>
+  >(() => {
+    const saved = initialEdu
+      .filter((e) => e.level === 'language' && e.language)
+      .map((e) => {
+        const lang = e.language ?? 'English';
+        const preset = ['English', 'Hindi', 'Marathi', 'Tamil', 'Telugu', 'Kannada', 'Malayalam', 'Bengali', 'Gujarati', 'Punjabi'].includes(lang);
+        return {
+          language: preset ? lang : 'Other',
+          customLanguage: preset ? '' : lang,
+          read: Boolean(e.read),
+          write: Boolean(e.write),
+          speak: Boolean(e.speak),
+        };
+      });
+    return saved.length > 0
+      ? saved
+      : [
+          { language: 'English', customLanguage: '', read: true, write: true, speak: true },
+          { language: 'Hindi', customLanguage: '', read: true, write: true, speak: true },
+        ];
+  });
+
   const [projects, setProjects] = useState<CvProjectEntry[]>(
     Array.isArray(initial?.projects) ? initial.projects : [],
   );
@@ -179,6 +211,23 @@ function StudentProfileForm({
     setSaving(true);
     setSaveMsg(null);
     try {
+      const activeCerts = earnedCerts.filter((c) => c.title.trim() || c.url.trim());
+      for (const c of activeCerts) {
+        if (!c.title.trim()) {
+          setSaveMsg({ ok: false, text: 'Each certification needs a title.' });
+          setSaving(false);
+          return;
+        }
+        if (!/^https?:\/\/\S+/i.test(c.url.trim())) {
+          setSaveMsg({
+            ok: false,
+            text: `Verifiable certificate URL (https://...) is mandatory for "${c.title.trim()}".`,
+          });
+          setSaving(false);
+          return;
+        }
+      }
+
       const normalizedSkills = normalizeSkillList(splitCsv(skillsText));
       const fixedSems = semCgpas.map((s) =>
         s.cgpa.trim() ? { ...s, fixed: true } : s,
@@ -251,6 +300,23 @@ function StudentProfileForm({
           });
         }
       }
+      for (const langRow of languages) {
+        const name = (langRow.language === 'Other' ? langRow.customLanguage : langRow.language).trim();
+        if (!name) continue;
+        educationEntries.push({
+          level: 'language',
+          institution: '',
+          language: name,
+          read: langRow.read,
+          write: langRow.write,
+          speak: langRow.speak,
+          degree: 'Language',
+          year: '',
+          score: [langRow.read ? 'Read' : '', langRow.write ? 'Write' : '', langRow.speak ? 'Speak' : '']
+            .filter(Boolean)
+            .join('/'),
+        });
+      }
 
       await rpc('upsert_student_cv_profile', {
         p_headline: headline.trim(),
@@ -272,10 +338,9 @@ function StudentProfileForm({
           .split('\n')
           .map((s) => s.trim())
           .filter(Boolean),
-        p_certifications_earned: certsText
-          .split('\n')
-          .map((s) => s.trim())
-          .filter(Boolean),
+        p_certifications_earned: earnedCerts
+          .filter((c) => c.title.trim() && c.url.trim())
+          .map(serializeEarnedCert),
         p_preferred_roles: splitCsv(rolesText),
       });
       setSaveMsg({ ok: true, text: 'CV profile saved. Semesters with CGPA are fixed and skill scores updated.' });
@@ -824,28 +889,208 @@ function StudentProfileForm({
             )}
           </Card>
 
-          <Card title="Certifications & Achievements">
-            <div className="grid-2" style={{ gap: 12 }}>
-              <div>
-                <label className="field-label">Earned Certifications (one per line)</label>
-                <textarea
-                  className="field"
-                  rows={3}
-                  value={certsText}
-                  onChange={(e) => setCertsText(e.target.value)}
-                  placeholder="AWS Certified Cloud Practitioner&#10;Oracle Java Associate"
-                />
+          <Card
+            title="Earned Certifications (Verifiable Link Mandatory)"
+            actions={
+              <button
+                type="button"
+                className="btn field-sm"
+                onClick={() =>
+                  setEarnedCerts((prev) => [...prev, { title: '', issuer: '', url: '' }])
+                }
+              >
+                + Add certification
+              </button>
+            }
+          >
+            {earnedCerts.length === 0 ? (
+              <div style={{ fontSize: 13, color: 'var(--muted)' }}>
+                No certifications added yet. Click + Add certification to include a verified credential.
               </div>
-              <div>
-                <label className="field-label">Achievements / Hackathons (one per line)</label>
-                <textarea
-                  className="field"
-                  rows={3}
-                  value={achievementsText}
-                  onChange={(e) => setAchievementsText(e.target.value)}
-                  placeholder="Smart India Hackathon Finalist 2026"
-                />
+            ) : (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+                {earnedCerts.map((cert, idx) => (
+                  <div
+                    key={idx}
+                    style={{
+                      padding: 10,
+                      border: '1px solid var(--border-soft)',
+                      borderRadius: 6,
+                      display: 'flex',
+                      flexDirection: 'column',
+                      gap: 8,
+                    }}
+                  >
+                    <div className="grid-2" style={{ gap: 8 }}>
+                      <input
+                        className="field"
+                        required
+                        placeholder="Certification title (e.g. AWS Cloud Practitioner)"
+                        value={cert.title}
+                        onChange={(e) =>
+                          setEarnedCerts((prev) =>
+                            prev.map((c, i) => (i === idx ? { ...c, title: e.target.value } : c)),
+                          )
+                        }
+                      />
+                      <input
+                        className="field"
+                        placeholder="Issuer (e.g. AWS, FLYY4, Oracle)"
+                        value={cert.issuer}
+                        onChange={(e) =>
+                          setEarnedCerts((prev) =>
+                            prev.map((c, i) => (i === idx ? { ...c, issuer: e.target.value } : c)),
+                          )
+                        }
+                      />
+                    </div>
+                    <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+                      <input
+                        className="field"
+                        style={{ flex: 1 }}
+                        type="url"
+                        required
+                        placeholder="Mandatory verifiable certificate URL (https://...)"
+                        value={cert.url}
+                        onChange={(e) =>
+                          setEarnedCerts((prev) =>
+                            prev.map((c, i) => (i === idx ? { ...c, url: e.target.value } : c)),
+                          )
+                        }
+                      />
+                      <button
+                        type="button"
+                        className="btn field-sm"
+                        onClick={() => setEarnedCerts((prev) => prev.filter((_, i) => i !== idx))}
+                      >
+                        Remove
+                      </button>
+                    </div>
+                  </div>
+                ))}
               </div>
+            )}
+          </Card>
+
+          <Card
+            title="Languages Known"
+            actions={
+              <button
+                type="button"
+                className="btn field-sm"
+                onClick={() =>
+                  setLanguages((prev) => [
+                    ...prev,
+                    { language: 'English', customLanguage: '', read: true, write: true, speak: true },
+                  ])
+                }
+              >
+                + Add language
+              </button>
+            }
+          >
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+              {languages.map((row, idx) => (
+                <div
+                  key={idx}
+                  style={{
+                    display: 'flex',
+                    flexWrap: 'wrap',
+                    alignItems: 'center',
+                    gap: 10,
+                    padding: '8px 10px',
+                    borderRadius: 6,
+                    border: '1px solid var(--border-soft)',
+                  }}
+                >
+                  <select
+                    className="field"
+                    style={{ minWidth: 140 }}
+                    value={row.language}
+                    onChange={(e) =>
+                      setLanguages((prev) =>
+                        prev.map((l, i) => (i === idx ? { ...l, language: e.target.value } : l)),
+                      )
+                    }
+                  >
+                    {['English', 'Hindi', 'Marathi', 'Tamil', 'Telugu', 'Kannada', 'Malayalam', 'Bengali', 'Gujarati', 'Punjabi', 'Other'].map((opt) => (
+                      <option key={opt} value={opt}>
+                        {opt}
+                      </option>
+                    ))}
+                  </select>
+                  {row.language === 'Other' ? (
+                    <input
+                      className="field"
+                      style={{ minWidth: 130 }}
+                      placeholder="Language name"
+                      value={row.customLanguage}
+                      onChange={(e) =>
+                        setLanguages((prev) =>
+                          prev.map((l, i) => (i === idx ? { ...l, customLanguage: e.target.value } : l)),
+                        )
+                      }
+                    />
+                  ) : null}
+                  <label style={{ display: 'inline-flex', alignItems: 'center', gap: 4, fontSize: 13 }}>
+                    <input
+                      type="checkbox"
+                      checked={row.read}
+                      onChange={(e) =>
+                        setLanguages((prev) =>
+                          prev.map((l, i) => (i === idx ? { ...l, read: e.target.checked } : l)),
+                        )
+                      }
+                    />
+                    Read
+                  </label>
+                  <label style={{ display: 'inline-flex', alignItems: 'center', gap: 4, fontSize: 13 }}>
+                    <input
+                      type="checkbox"
+                      checked={row.write}
+                      onChange={(e) =>
+                        setLanguages((prev) =>
+                          prev.map((l, i) => (i === idx ? { ...l, write: e.target.checked } : l)),
+                        )
+                      }
+                    />
+                    Write
+                  </label>
+                  <label style={{ display: 'inline-flex', alignItems: 'center', gap: 4, fontSize: 13 }}>
+                    <input
+                      type="checkbox"
+                      checked={row.speak}
+                      onChange={(e) =>
+                        setLanguages((prev) =>
+                          prev.map((l, i) => (i === idx ? { ...l, speak: e.target.checked } : l)),
+                        )
+                      }
+                    />
+                    Speak
+                  </label>
+                  <button
+                    type="button"
+                    className="btn field-sm"
+                    style={{ marginLeft: 'auto' }}
+                    onClick={() => setLanguages((prev) => prev.filter((_, i) => i !== idx))}
+                  >
+                    Remove
+                  </button>
+                </div>
+              ))}
+            </div>
+          </Card>
+
+          <Card title="Achievements & Hackathons">
+            <div>
+              <label className="field-label">Achievements / Hackathons (one per line)</label>
+              <textarea
+                className="field"
+                rows={3}
+                value={achievementsText}
+                onChange={(e) => setAchievementsText(e.target.value)}
+                placeholder="Smart India Hackathon Finalist 2026"
+              />
             </div>
           </Card>
 

@@ -39,6 +39,7 @@ export interface TailoredCvData {
   degreeLine: string;
   cgpa: string;
   educationRecords: CvEducationEntry[];
+  languagesKnown: Array<{ language: string; read: boolean; write: boolean; speak: boolean }>;
   targetRole: string;
   targetCompany: string;
   matchScore: number;
@@ -224,6 +225,35 @@ export function recommendCertifications(
     .slice(0, limit);
 }
 
+export interface EarnedCertItem {
+  title: string;
+  issuer: string;
+  url: string;
+}
+
+export function parseEarnedCerts(raw: readonly string[]): EarnedCertItem[] {
+  return raw
+    .map((line) => {
+      const parts = line.split(' | ');
+      if (parts.length >= 3) {
+        return {
+          title: parts[0]?.trim() ?? '',
+          issuer: parts[1]?.trim() ?? '',
+          url: parts.slice(2).join(' | ').trim(),
+        };
+      }
+      if (parts.length === 2) {
+        return { title: parts[0]?.trim() ?? '', issuer: '', url: parts[1]?.trim() ?? '' };
+      }
+      return { title: line.trim(), issuer: '', url: '' };
+    })
+    .filter((c) => c.title.length > 0);
+}
+
+export function serializeEarnedCert(item: EarnedCertItem): string {
+  return `${item.title.trim()} | ${item.issuer.trim()} | ${item.url.trim()}`;
+}
+
 /**
  * Compute overall CGPA (2 decimals) from entered semester 1..8 CGPAs.
  */
@@ -283,6 +313,14 @@ export function buildTailoredCvData(params: {
     degreeLine: `${degreeParts}${gradSuffix}`,
     cgpa: cvProfile?.cgpa || '',
     educationRecords: Array.isArray(cvProfile?.education) ? cvProfile.education : [],
+    languagesKnown: (Array.isArray(cvProfile?.education) ? cvProfile.education : [])
+      .filter((e) => e.level === 'language' && e.language)
+      .map((e) => ({
+        language: e.language!,
+        read: Boolean(e.read),
+        write: Boolean(e.write),
+        speak: Boolean(e.speak),
+      })),
     targetRole: job.title,
     targetCompany: job.company,
     matchScore: match.scorePct,

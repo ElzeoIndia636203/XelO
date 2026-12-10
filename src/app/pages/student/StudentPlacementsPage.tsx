@@ -18,6 +18,7 @@ import {
   computeSkillMatch,
   extractSkillsFromText,
   normalizeSkillList,
+  parseEarnedCerts,
   recommendCertifications,
 } from '../../../lib/logic/placement';
 import { useSession } from '../../../lib/session';
@@ -772,6 +773,40 @@ export function StudentPlacementsPage() {
                       </li>
                     ))}
                   </ul>
+                </div>
+              ) : null}
+
+              {tailoredCv.certificationsEarned.length > 0 ? (
+                <div>
+                  <strong>Verified Certifications:</strong>
+                  <ul style={{ margin: '4px 0 0', paddingLeft: 18 }}>
+                    {parseEarnedCerts(tailoredCv.certificationsEarned).map((c, i) => (
+                      <li key={i}>
+                        {c.title}
+                        {c.issuer ? ` (${c.issuer})` : ''}
+                        {c.url ? (
+                          <>
+                            {' — '}
+                            <a href={c.url} target="_blank" rel="noopener noreferrer" style={{ textDecoration: 'underline' }}>
+                              Verify
+                            </a>
+                          </>
+                        ) : null}
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              ) : null}
+
+              {tailoredCv.languagesKnown.length > 0 ? (
+                <div>
+                  <strong>Languages Known:</strong>{' '}
+                  {tailoredCv.languagesKnown
+                    .map(
+                      (l) =>
+                        `${l.language} (${[l.read ? 'Read' : '', l.write ? 'Write' : '', l.speak ? 'Speak' : ''].filter(Boolean).join('/')})`,
+                    )
+                    .join(' · ')}
                 </div>
               ) : null}
 
