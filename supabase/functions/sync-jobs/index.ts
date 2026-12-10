@@ -371,7 +371,13 @@ Deno.serve(withHandler(async (req: Request, { origin }) => {
     fetchTheMuse(nowIso),
   ]);
 
-  const all = [...remotive, ...arbeitnow, ...themuse];
+  const rawAll = [...remotive, ...arbeitnow, ...themuse];
+  const dedupedMap = new Map<string, NormalizedJob>();
+  for (const job of rawAll) {
+    dedupedMap.set(`${job.source}::${job.external_id}`, job);
+  }
+  const all = Array.from(dedupedMap.values());
+
   if (all.length > 0) {
     // Deactivate previously synced non-manual jobs that were not in this clean tech sync
     await admin
@@ -384,7 +390,8 @@ Deno.serve(withHandler(async (req: Request, { origin }) => {
       .from('placement_jobs')
       .upsert(all, { onConflict: 'source,external_id' });
     if (upErr) {
-      return json({ error: 'sync_upsert_failed' }, 500, origin);
+      console.error('[sync-jobs-upsert-error]', upErr.message);
+      return json({ error: 'sync_upsert_failed', detail: upErr.message }, 500, origin);
     }
   }
 
