@@ -12,8 +12,19 @@ import { attendancePct, internalOutOf100, sessionMarks } from '../../../lib/logi
 import { studentQueryKeys } from '../../../lib/queryClient';
 import { useSession } from '../../../lib/session';
 import { rpc, supabase } from '../../../lib/supabase';
-import type { AttendanceState, BankType, Course, SessionStatus } from '../../../lib/types';
+import type {
+  AttendanceState,
+  BankType,
+  CareerNewsItem,
+  Course,
+  JobApplication,
+  PlacementJob,
+  SessionStatus,
+  StudentCvProfile,
+  StudentJobAction,
+} from '../../../lib/types';
 import { CourseSummaryCard } from './components/CourseSummaryCard';
+import { HomeDualPulse, type HomeCareerData } from './components/HomeDualPulse';
 import { JoinCodeCard } from './components/JoinCodeCard';
 import { TodayActionCard, type HomeEndsemItem } from './components/TodayActionCard';
 import { StudentShell } from './StudentShell';
@@ -178,6 +189,50 @@ export function StudentHomePage() {
 
   const liveEndsem = endsemItems.find((e) => e.stage === 'live' && !e.paperSubmitted) ?? null;
   const scheduledEndsem = endsemItems.find((e) => e.stage === 'scheduled') ?? null;
+
+  const { data: careerData, isLoading: careerLoading } = useQuery<HomeCareerData>({
+    queryKey: ['student', 'home-career', uid],
+    enabled: Boolean(uid),
+    queryFn: async () => {
+      try {
+        const [{ data: jobs }, { data: cv }, { data: actions }, { data: apps }, { data: news }] =
+          await Promise.all([
+            supabase
+              .from('placement_jobs')
+              .select('*')
+              .eq('active', true)
+              .order('posted_at', { ascending: false })
+              .limit(40),
+            supabase
+              .from('student_cv_profiles')
+              .select('*')
+              .eq('student_id', uid)
+              .maybeSingle(),
+            supabase.from('student_job_actions').select('*').eq('student_id', uid),
+            supabase
+              .from('job_applications')
+              .select('*')
+              .eq('student_id', uid)
+              .order('applied_at', { ascending: false }),
+            supabase
+              .from('career_news')
+              .select('*')
+              .eq('active', true)
+              .order('published_at', { ascending: false })
+              .limit(4),
+          ]);
+        return {
+          jobs: (jobs ?? []) as PlacementJob[],
+          cv: (cv ?? null) as StudentCvProfile | null,
+          actions: (actions ?? []) as StudentJobAction[],
+          applications: (apps ?? []) as JobApplication[],
+          news: (news ?? []) as CareerNewsItem[],
+        };
+      } catch {
+        return { jobs: [], cv: null, actions: [], applications: [], news: [] };
+      }
+    },
+  });
 
   async function startCourseInstantTest(testId: string) {
     setLaunchingTestId(testId);
@@ -490,6 +545,15 @@ export function StudentHomePage() {
             />
           );
         })() : null}
+
+        {data ? (
+          <HomeDualPulse
+            academic={data}
+            minAttendancePct={institution?.min_attendance_pct ?? 75}
+            career={careerData ?? null}
+            careerLoading={careerLoading}
+          />
+        ) : null}
 
         {data ? (() => {
           const liveInstantTests = data.instantTests.filter(
