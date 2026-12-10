@@ -20,6 +20,30 @@ import type {
 } from '../../../lib/types';
 import { StudentShell } from './StudentShell';
 
+const LANGUAGE_OPTIONS = [
+  'English',
+  'Hindi',
+  'Marathi',
+  'Tamil',
+  'Telugu',
+  'Kannada',
+  'Malayalam',
+  'Bengali',
+  'Gujarati',
+  'Punjabi',
+  'German',
+  'French',
+  'Spanish',
+  'Japanese',
+  'Mandarin Chinese',
+  'Korean',
+  'Arabic',
+  'Portuguese',
+  'Russian',
+  'Italian',
+  'Other',
+] as const;
+
 function splitCsv(raw: string): string[] {
   return raw
     .split(',')
@@ -168,7 +192,7 @@ function StudentProfileForm({
       .filter((e) => e.level === 'language' && e.language)
       .map((e) => {
         const lang = e.language ?? 'English';
-        const preset = ['English', 'Hindi', 'Marathi', 'Tamil', 'Telugu', 'Kannada', 'Malayalam', 'Bengali', 'Gujarati', 'Punjabi'].includes(lang);
+        const preset = LANGUAGE_OPTIONS.includes(lang as (typeof LANGUAGE_OPTIONS)[number]) && lang !== 'Other';
         return {
           language: preset ? lang : 'Other',
           customLanguage: preset ? '' : lang,
@@ -1151,7 +1175,7 @@ function StudentProfileForm({
                       )
                     }
                   >
-                    {['English', 'Hindi', 'Marathi', 'Tamil', 'Telugu', 'Kannada', 'Malayalam', 'Bengali', 'Gujarati', 'Punjabi', 'Other'].map((opt) => (
+                    {LANGUAGE_OPTIONS.map((opt) => (
                       <option key={opt} value={opt}>
                         {opt}
                       </option>
