@@ -417,6 +417,8 @@ export function StudentPlacementsPage() {
       projectCount: data?.cv?.projects?.length ?? 0,
       verifiedCertCount,
       roleTitle: meterJob.title,
+      companyName: meterJob.company,
+      field: meterJob.field,
     });
     const certs = recommendCertifications(match.missingSkills, jdSkills, data?.certs ?? [], 4);
     return { job: meterJob, jdSkills, match, certs };
@@ -835,6 +837,8 @@ export function StudentPlacementsPage() {
                           (c) => c.verified || Boolean(c.url),
                         ).length,
                         roleTitle: job.title,
+                        companyName: job.company,
+                        field: job.field,
                       });
                       const existingApp = appByJobId.get(job.id);
                       const isLiked = likedJobIds.has(job.id);

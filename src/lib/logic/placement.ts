@@ -220,9 +220,21 @@ export function recommendCertifications(
     }
   }
 
-  return scored
+  const result = scored
     .sort((a, b) => b.relevanceScore - a.relevanceScore || a.certification.title.localeCompare(b.certification.title))
     .slice(0, limit);
+
+  if (result.length > 0) return result;
+
+  // Fallback: always show active FLYY4 certifications so the section is never empty
+  return certifications
+    .filter((c) => c.active)
+    .slice(0, limit)
+    .map((certification) => ({
+      certification,
+      coveredGaps: [],
+      relevanceScore: 0,
+    }));
 }
 
 export interface EarnedCertItem {
@@ -474,6 +486,8 @@ export function computeSkillMatchRun(params: {
   projectCount?: number;
   verifiedCertCount?: number;
   roleTitle?: string;
+  companyName?: string;
+  field?: string;
 }): SkillMatchRunResult {
   const match = computeSkillMatch(
     params.studentSkills,
@@ -527,10 +541,11 @@ export function computeSkillMatchRun(params: {
     match.missingSkills.slice(0, 2).join(' & ') ||
     'the core stack';
   const roleLabel = params.roleTitle?.trim() || 'this role';
+  const companyLabel = params.companyName?.trim() || 'the hiring team';
 
   const afterApplySuggestions: string[] = [
-    `Practice 3–5 coding & system-design questions focused on ${stackFocus} in XeIO Practice.`,
-    `Send a brief follow-up note to the hiring team highlighting a concrete outcome from your projects for ${roleLabel}.`,
+    `Practice 3–5 coding & system-design questions focused on ${stackFocus} for ${roleLabel}.`,
+    `Send a brief follow-up note to ${companyLabel} highlighting a concrete outcome from your projects.`,
     'Keep your GitHub / Portfolio links live and test any deployed project demos linked in your CV.',
     'Track your application stage in CareerSpot → Applications and prepare a 60-second walkthrough of your top project.',
   ];
