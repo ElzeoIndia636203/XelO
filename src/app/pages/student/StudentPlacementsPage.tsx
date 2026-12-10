@@ -115,6 +115,7 @@ export function StudentPlacementsPage() {
       { data: enr },
       { data: actions },
       { data: news },
+      engagementRows,
     ] = await Promise.all([
       supabase
         .from('placement_jobs')
@@ -152,11 +153,22 @@ export function StudentPlacementsPage() {
         .gte('published_at', new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString())
         .order('published_at', { ascending: false })
         .limit(18),
+      rpc<Array<{ job_id: string; applied_count: number; liked_count: number }>>(
+        'job_engagement_counts',
+      ).catch(() => []),
     ]);
 
     const courses = (enr ?? [])
       .map((r) => (r as unknown as { course: { code: string; title: string; allowed_langs: string[] } | null }).course)
       .filter((c): c is { code: string; title: string; allowed_langs: string[] } => Boolean(c));
+
+    const engagementMap: Record<string, { applied_count: number; liked_count: number }> = {};
+    for (const row of engagementRows ?? []) {
+      engagementMap[row.job_id] = {
+        applied_count: Number(row.applied_count ?? 0),
+        liked_count: Number(row.liked_count ?? 0),
+      };
+    }
 
     return {
       jobs: (jobs ?? []) as PlacementJob[],
@@ -166,6 +178,8 @@ export function StudentPlacementsPage() {
       courses,
       actions: (actions ?? []) as StudentJobAction[],
       news: (news ?? []) as CareerNewsItem[],
+      engagementMap,
+      loadedAtMs: Date.now(),
     };
   }, [profile?.id]);
 
@@ -858,6 +872,30 @@ export function StudentPlacementsPage() {
                       const rStatusTone =
                         rStatus === 'trending' ? 'warn' : rStatus === 'expired' ? 'bad' : 'good';
 
+                      const nowMs = data?.loadedAtMs ?? 0;
+                      const daysSincePosted = nowMs
+                        ? Math.max(0, Math.floor((nowMs - new Date(job.posted_at).getTime()) / (24 * 60 * 60 * 1000)))
+                        : 0;
+                      const deadlineDaysLeft =
+                        job.apply_deadline && nowMs
+                          ? Math.ceil((new Date(job.apply_deadline).getTime() - nowMs) / (24 * 60 * 60 * 1000))
+                          : null;
+                      const timingTag =
+                        deadlineDaysLeft !== null
+                          ? deadlineDaysLeft < 0
+                            ? 'Application closed'
+                            : deadlineDaysLeft === 0
+                              ? 'Closes today'
+                              : `${deadlineDaysLeft} ${deadlineDaysLeft === 1 ? 'day' : 'days'} left`
+                          : daysSincePosted === 0
+                            ? 'Actively recruiting · posted today'
+                            : `Actively recruiting last ${daysSincePosted} ${daysSincePosted === 1 ? 'day' : 'days'}`;
+
+                      const eng = data?.engagementMap?.[job.id];
+                      const appliedCount = eng?.applied_count ?? 0;
+                      const isVerifiedCompany =
+                        job.source === 'company_career' || job.source === 'greenhouse' || job.source === 'lever';
+
                       return (
                         <div key={job.id} className="careerspot-job-card">
                           <Card
@@ -874,6 +912,24 @@ export function StudentPlacementsPage() {
                             }
                           >
                             <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+                            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+                              <Chip tone={deadlineDaysLeft !== null && deadlineDaysLeft <= 3 ? 'warn' : 'neutral'}>
+                                {timingTag}
+                              </Chip>
+                              <Chip tone={appliedCount > 0 ? 'good' : 'neutral'}>
+                                {appliedCount === 0
+                                  ? 'Be the first to apply'
+                                  : `${appliedCount} ${appliedCount === 1 ? 'candidate' : 'candidates'} applied already`}
+                              </Chip>
+                              {isInternshipJob(job) ? (
+                                <Chip tone="neutral">Internship</Chip>
+                              ) : isFresherJob(job) ? (
+                                <Chip tone="good">Fresher friendly</Chip>
+                              ) : null}
+                              <Chip tone="neutral">{job.remote_type}</Chip>
+                              {isVerifiedCompany ? <Chip tone="good">Direct Company Site</Chip> : null}
+                              {job.salary_text ? <Chip tone="neutral">{job.salary_text}</Chip> : null}
+                            </div>
                             <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, fontSize: 12, color: 'var(--muted)' }}>
                               <span>{job.field}</span>
                               <span>·</span>

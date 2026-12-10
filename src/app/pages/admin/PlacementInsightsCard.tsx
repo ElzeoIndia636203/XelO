@@ -28,6 +28,7 @@ export function PlacementInsightsCard({
   const [skillsText, setSkillsText] = useState('');
   const [applyUrl, setApplyUrl] = useState('');
   const [recruitingStatus, setRecruitingStatus] = useState<'actively_recruiting' | 'trending' | 'expired'>('actively_recruiting');
+  const [applyDeadline, setApplyDeadline] = useState('');
   const [description, setDescription] = useState('');
   const [posting, setPosting] = useState(false);
 
@@ -92,6 +93,7 @@ export function PlacementInsightsCard({
         required_skills: skills,
         apply_url: applyUrl.trim(),
         recruiting_status: recruitingStatus,
+        apply_deadline: applyDeadline ? new Date(`${applyDeadline}T23:59:59+05:30`).toISOString() : null,
         description: description.trim() || `${title.trim()} opening at ${company.trim()}.`,
         posted_at: new Date().toISOString(),
         synced_at: new Date().toISOString(),
@@ -103,6 +105,7 @@ export function PlacementInsightsCard({
       setSalaryText('');
       setSkillsText('');
       setApplyUrl('');
+      setApplyDeadline('');
       setDescription('');
       setShowManualForm(false);
       onNotify('Manual job / campus drive posted to CareerSpot.', true);
@@ -168,6 +171,7 @@ export function PlacementInsightsCard({
               <input className="field" placeholder="CTC / Stipend (e.g. ₹8 LPA)" value={salaryText} onChange={(e) => setSalaryText(e.target.value)} />
               <input className="field" placeholder="Skills (comma-separated: Python, React)" value={skillsText} onChange={(e) => setSkillsText(e.target.value)} />
               <input className="field" type="url" placeholder="Direct Apply URL (optional)" value={applyUrl} onChange={(e) => setApplyUrl(e.target.value)} />
+              <input className="field" type="date" aria-label="Last date to apply" title="Last date to apply (optional)" value={applyDeadline} onChange={(e) => setApplyDeadline(e.target.value)} />
             </div>
             <textarea
               className="field"

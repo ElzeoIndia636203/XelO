@@ -650,6 +650,7 @@ export interface PlacementJob {
   synced_at: string;
   active: boolean;
   recruiting_status?: 'actively_recruiting' | 'trending' | 'expired';
+  apply_deadline?: string | null;
 }
 
 export type JobApplicationStatus =
