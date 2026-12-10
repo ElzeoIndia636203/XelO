@@ -260,21 +260,48 @@ function StudentProfileForm({
     setSaveMsg(null);
     try {
       const activeCerts = earnedCerts.filter((c) => c.title.trim() || c.url.trim());
+      const validatedCerts: EarnedCertItem[] = [];
       for (const c of activeCerts) {
-        if (!c.title.trim()) {
-          setSaveMsg({ ok: false, text: 'Each certification needs a title.' });
-          setSaving(false);
-          return;
-        }
         if (!/^https?:\/\/\S+/i.test(c.url.trim())) {
           setSaveMsg({
             ok: false,
-            text: `Verifiable certificate URL (https://...) is mandatory for "${c.title.trim()}".`,
+            text: `Verifiable certificate URL (https://...) is mandatory${c.title.trim() ? ` for "${c.title.trim()}"` : ''}.`,
           });
           setSaving(false);
           return;
         }
+        let current = { ...c };
+        if (!current.verified) {
+          try {
+            const vRes = await fn<{
+              valid: boolean;
+              title?: string;
+              issuer?: string;
+              issued_date?: string;
+              final_url?: string;
+              verified_at?: string;
+            }>('validate-certificate', { url: current.url.trim() });
+            current = {
+              ...current,
+              url: vRes.final_url || current.url,
+              title: current.title.trim() || vRes.title || current.title,
+              issuer: current.issuer.trim() || vRes.issuer || current.issuer,
+              issued_date: current.issued_date?.trim() || vRes.issued_date || '',
+              verified: Boolean(vRes.valid),
+              verified_at: vRes.verified_at || new Date().toISOString(),
+            };
+          } catch {
+            // Keep existing values if validator is unreachable
+          }
+        }
+        if (!current.title.trim()) {
+          setSaveMsg({ ok: false, text: 'Each certification needs a title (could not auto-fetch from URL).' });
+          setSaving(false);
+          return;
+        }
+        validatedCerts.push(current);
       }
+      setEarnedCerts(validatedCerts);
 
       const normalizedSkills = normalizeSkillList(splitCsv(skillsText));
       const fixedSems = semCgpas.map((s) =>
@@ -386,7 +413,7 @@ function StudentProfileForm({
           .split('\n')
           .map((s) => s.trim())
           .filter(Boolean),
-        p_certifications_earned: earnedCerts
+        p_certifications_earned: validatedCerts
           .filter((c) => c.title.trim() && c.url.trim())
           .map(serializeEarnedCert),
         p_preferred_roles: splitCsv(rolesText),

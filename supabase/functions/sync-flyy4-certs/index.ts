@@ -199,7 +199,17 @@ Deno.serve(withHandler(async (req: Request, { origin }) => {
 
   for (const url of candidatePaths) {
     try {
-      const res = await fetchWithTimeout(url, { redirect: 'follow' }, 10_000);
+      const res = await fetchWithTimeout(
+        url,
+        {
+          redirect: 'follow',
+          headers: {
+            'User-Agent': 'XeIO-FLYY4-Crawler/1.0',
+            Accept: 'text/html,application/xhtml+xml',
+          },
+        },
+        10_000,
+      );
       if (!res.ok) continue;
       pagesChecked += 1;
       const html = await res.text();
