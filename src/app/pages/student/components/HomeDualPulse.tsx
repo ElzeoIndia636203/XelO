@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom';
 import { Card, Chip } from '../../../../components/ui';
 import { formatDateIst, formatDateTimeIst } from '../../../../lib/format';
 import { enterFullscreen } from '../../../../lib/fullscreen';
-import { computeRoleReadinessTiles } from '../../../../lib/logic/placement';
+import { computeRoleReadinessTiles, normalizeSkillList } from '../../../../lib/logic/placement';
 import { attendancePct, internalOutOf100, sessionMarks } from '../../../../lib/logic/rubric';
 import type {
   CareerNewsItem,
@@ -20,6 +20,7 @@ export interface HomeCareerData {
   actions: StudentJobAction[];
   applications: JobApplication[];
   news: CareerNewsItem[];
+  verifiedSkills?: string[];
 }
 
 interface HomeDualPulseProps {
@@ -97,7 +98,10 @@ export function HomeDualPulse({
   const courseById = new Map(academic.courses.map((c) => [c.id, c]));
 
   // --- Career calculations ---
-  const studentSkills = career?.cv?.skills ?? [];
+  const studentSkills = normalizeSkillList([
+    ...(career?.cv?.skills ?? []),
+    ...(career?.verifiedSkills ?? []),
+  ]);
   const roleTiles = computeRoleReadinessTiles(
     studentSkills,
     career?.jobs ?? [],
@@ -214,7 +218,7 @@ export function HomeDualPulse({
             courseStats.length === 0 ? (
               <div className="st-muted-sm">No courses enrolled yet. Join with a class code above.</div>
             ) : (
-              <div className="st-stack-xs" style={{ maxHeight: 190, overflowY: 'auto' }}>
+              <div className="st-stack-xs" style={{ maxHeight: 270, overflowY: 'auto' }}>
                 {courseStats.map(({ course, internal, conducted, total }) => {
                   const pct = total > 0 ? Math.round((conducted / total) * 100) : 0;
                   return (
@@ -256,7 +260,7 @@ export function HomeDualPulse({
             activeLabs.length === 0 ? (
               <div className="st-muted-sm">No active lab sessions right now.</div>
             ) : (
-              <div className="st-stack-xs" style={{ maxHeight: 190, overflowY: 'auto' }}>
+              <div className="st-stack-xs" style={{ maxHeight: 270, overflowY: 'auto' }}>
                 {activeLabs.map((s) => {
                   const co = courseById.get(s.course_id);
                   return (
@@ -299,7 +303,7 @@ export function HomeDualPulse({
             academic.classTasks.length === 0 ? (
               <div className="st-muted-sm">All caught up — no pending classroom submissions.</div>
             ) : (
-              <div className="st-stack-xs" style={{ maxHeight: 190, overflowY: 'auto' }}>
+              <div className="st-stack-xs" style={{ maxHeight: 270, overflowY: 'auto' }}>
                 {academic.classTasks.map((t) => {
                   const co = courseById.get(t.course_id);
                   return (
@@ -492,7 +496,7 @@ export function HomeDualPulse({
                 <Link to="/student/placements">CareerSpot</Link> to track them here.
               </div>
             ) : (
-              <div className="st-stack-xs" style={{ maxHeight: 190, overflowY: 'auto' }}>
+              <div className="st-stack-xs" style={{ maxHeight: 270, overflowY: 'auto' }}>
                 {myCareerJobs.slice(0, 6).map((j) => {
                   const app = appliedMap.get(j.id);
                   return (
@@ -532,7 +536,7 @@ export function HomeDualPulse({
             career.news.length === 0 ? (
               <div className="st-muted-sm">No trending tech news synced yet.</div>
             ) : (
-              <div className="st-stack-xs" style={{ maxHeight: 190, overflowY: 'auto' }}>
+              <div className="st-stack-xs" style={{ maxHeight: 270, overflowY: 'auto' }}>
                 {career.news.map((item) => (
                   <a
                     key={item.id}

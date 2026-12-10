@@ -159,11 +159,18 @@ export function InteractiveAcademicCalendar({
       : effectiveMode === 'meeting_request'
         ? recipientSessionEvents
         : [];
-  const events = [
+  const rawEvents = [
     ...baseEvents,
     ...(extraEvents ?? []),
     ...syncedExtraEvents,
   ];
+  const seenEventKeys = new Set<string>();
+  const events = rawEvents.filter((ev) => {
+    const k = `${ev.day}::${ev.event_type ?? ''}::${ev.label.trim().toLowerCase()}`;
+    if (seenEventKeys.has(k)) return false;
+    seenEventKeys.add(k);
+    return true;
+  });
   const filteredContacts = contacts.filter((c) =>
     effectiveMode === 'meeting_request' ? c.relation === 'superior' : c.relation === 'subordinate',
   );

@@ -1458,3 +1458,36 @@ html .btn-teal {
     transition: none;
   }
 }
+
+/* CareerSpot responsive sidebar + content grid */
+.careerspot-shell-grid {
+  display: grid;
+  grid-template-columns: 230px minmax(0, 1fr);
+  gap: 16px;
+  align-items: start;
+}
+
+@media (max-width: 767px) {
+  .careerspot-shell-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* Ensure modals are opaque and scrollable on all viewports */
+html .modal {
+  background: var(--paper, #ffffff);
+  max-height: 88vh;
+  overflow-y: auto;
+}
+
+:root.app-theme-dark .modal,
+.student-theme-dark .modal {
+  background: #14171c;
+}
+
+/* Prevent card header badges from overflowing narrow course tiles */
+.st-course-tile .card-head,
+.st-course-tile-single .card-head {
+  flex-wrap: wrap;
+  gap: 8px;
+}

@@ -195,7 +195,7 @@ export function StudentHomePage() {
     enabled: Boolean(uid),
     queryFn: async () => {
       try {
-        const [{ data: jobs }, { data: cv }, { data: actions }, { data: apps }, { data: news }] =
+        const [{ data: jobs }, { data: cv }, { data: actions }, { data: apps }, { data: news }, { data: enr }] =
           await Promise.all([
             supabase
               .from('placement_jobs')
@@ -220,16 +220,33 @@ export function StudentHomePage() {
               .eq('active', true)
               .order('published_at', { ascending: false })
               .limit(4),
+            supabase.from('enrollments').select('course:courses(allowed_langs)').eq('student_id', uid),
           ]);
+        const langMap: Record<string, string> = {
+          c: 'C',
+          cpp: 'C++',
+          java: 'Java',
+          python: 'Python',
+          rust: 'Rust',
+          go: 'Go',
+        };
+        const verifiedSkills = Array.from(
+          new Set(
+            (enr ?? [])
+              .flatMap((r) => ((r as unknown as { course: { allowed_langs?: string[] } | null }).course?.allowed_langs ?? []))
+              .map((l) => langMap[l.toLowerCase()] ?? l),
+          ),
+        );
         return {
           jobs: (jobs ?? []) as PlacementJob[],
           cv: (cv ?? null) as StudentCvProfile | null,
           actions: (actions ?? []) as StudentJobAction[],
           applications: (apps ?? []) as JobApplication[],
           news: (news ?? []) as CareerNewsItem[],
+          verifiedSkills,
         };
       } catch {
-        return { jobs: [], cv: null, actions: [], applications: [], news: [] };
+        return { jobs: [], cv: null, actions: [], applications: [], news: [], verifiedSkills: [] };
       }
     },
   });

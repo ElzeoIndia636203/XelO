@@ -1128,7 +1128,7 @@ function StudentProfileForm({
                         />
                         <input
                           className="field"
-                          style={{ width: 130 }}
+                          style={{ width: 170 }}
                           placeholder="Issued (YYYY-MM-DD)"
                           value={cert.issued_date ?? ''}
                           onChange={(e) =>
@@ -1292,6 +1292,7 @@ function StudentProfileForm({
               <label className="field-label">Achievements / Hackathons (one per line)</label>
               <textarea
                 className="field"
+                style={{ width: '100%' }}
                 rows={3}
                 value={achievementsText}
                 onChange={(e) => setAchievementsText(e.target.value)}

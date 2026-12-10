@@ -427,19 +427,10 @@ export function StudentPlacementsPage() {
         {statusMsg ? <Banner tone={statusMsg.ok ? 'ok' : 'err'}>{statusMsg.text}</Banner> : null}
         {error ? <ErrorNote message={error} /> : null}
 
-        <div
-          style={{
-            display: 'grid',
-            gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))',
-            gap: 16,
-            alignItems: 'start',
-          }}
-        >
+        <div className="careerspot-shell-grid">
           {/* Left CareerSpot Sidebar */}
           <aside
             style={{
-              gridColumn: 'span 1',
-              maxWidth: 260,
               background: 'var(--surface)',
               border: '1px solid var(--border)',
               borderRadius: 10,
@@ -500,7 +491,7 @@ export function StudentPlacementsPage() {
           </aside>
 
           {/* Main Section Content */}
-          <div style={{ gridColumn: 'span 3', minWidth: 0, display: 'flex', flexDirection: 'column', gap: 16 }}>
+          <div style={{ minWidth: 0, display: 'flex', flexDirection: 'column', gap: 16 }}>
             {loading && !data ? <Loading /> : null}
 
             {section === 'home' ? (
@@ -539,9 +530,11 @@ export function StudentPlacementsPage() {
                         key={tile.role}
                         title={tile.role}
                         actions={
-                          <Chip tone={tile.scorePct >= 75 ? 'good' : tile.scorePct >= 45 ? 'warn' : 'neutral'}>
-                            {tile.scorePct}% Match
-                          </Chip>
+                          <span style={{ whiteSpace: 'nowrap', flexShrink: 0 }}>
+                            <Chip tone={tile.scorePct >= 75 ? 'good' : tile.scorePct >= 45 ? 'warn' : 'neutral'}>
+                              {tile.scorePct}% Match
+                            </Chip>
+                          </span>
                         }
                       >
                         <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
@@ -549,7 +542,7 @@ export function StudentPlacementsPage() {
                             <div style={{ height: '100%', width: `${tile.scorePct}%`, background: barColor }} />
                           </div>
                           <div className="mono" style={{ fontSize: 11.5, color: 'var(--muted)' }}>
-                            {tile.matchedSkills.length}/{tile.demandingSkills.length} demanding skills · {tile.openCount} open roles
+                            {tile.matchedSkills.length}/{tile.demandingSkills.length} demanding skills · {tile.openCount} {tile.openCount === 1 ? 'open role' : 'open roles'}
                           </div>
                           <div style={{ display: 'flex', flexWrap: 'wrap', gap: 5 }}>
                             {tile.demandingSkills.map((sk) => {
@@ -684,30 +677,30 @@ export function StudentPlacementsPage() {
                       <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10 }}>
                         <input
                           className="field"
-                          style={{ flex: '2 1 200px', minWidth: 0 }}
-                          placeholder="Search role, company, location, or skill…"
+                          style={{ flex: '2 1 200px', minWidth: 160 }}
+                          placeholder="Search role, company, or skill…"
                           value={search}
                           onChange={(e) => setSearch(e.target.value)}
                         />
                         {exploreTab === 'jobs' ? (
                           <select
                             className="field"
-                            style={{ flex: '1 1 130px', minWidth: 0 }}
+                            style={{ flex: '1 1 140px', minWidth: 130 }}
                             value={expSubFilter}
                             onChange={(e) => setExpSubFilter(e.target.value as typeof expSubFilter)}
                           >
                             <option value="all">All experience</option>
-                            <option value="fresher">Fresher / Entry</option>
-                            <option value="experienced">Experienced</option>
+                            <option value="fresher">Fresher ({filteredJobs.filter((j) => !isInternshipJob(j) && isFresherJob(j)).length})</option>
+                            <option value="experienced">Experienced ({filteredJobs.filter((j) => !isInternshipJob(j) && !isFresherJob(j)).length})</option>
                           </select>
                         ) : null}
                         <select
                           className="field"
-                          style={{ flex: '1 1 140px', minWidth: 0 }}
+                          style={{ flex: '1 1 150px', minWidth: 140 }}
                           value={countryFilter}
                           onChange={(e) => setCountryFilter(e.target.value)}
                         >
-                          <option value="all">All countries / regions</option>
+                          <option value="all">All countries</option>
                           {countries.map((c) => (
                             <option key={c} value={c}>
                               {c}
@@ -1074,7 +1067,9 @@ export function StudentPlacementsPage() {
                     {[tailoredCv.email, tailoredCv.phone, tailoredCv.location].filter(Boolean).join(' · ')}
                   </div>
                 </div>
-                <Chip tone="good">{tailoredCv.matchScore}% JD Match</Chip>
+                <span style={{ whiteSpace: 'nowrap', flexShrink: 0 }}>
+                  <Chip tone="good">{tailoredCv.matchScore}% JD Match</Chip>
+                </span>
               </div>
 
               <div>
