@@ -689,6 +689,30 @@ export function StudentPlacementsPage() {
               <div>
                 <strong>Education:</strong> {tailoredCv.degreeLine}
                 {tailoredCv.cgpa ? ` · CGPA ${tailoredCv.cgpa}` : ''}
+                {tailoredCv.educationRecords.filter((e) => e.level === '10th' || e.level === '12th' || e.level === 'diploma').length > 0 ? (
+                  <ul style={{ margin: '4px 0 0', paddingLeft: 18 }}>
+                    {tailoredCv.educationRecords
+                      .filter((e) => e.level === '10th' || e.level === '12th' || e.level === 'diploma')
+                      .map((e, idx) => (
+                        <li key={idx}>
+                          <strong>{e.degree}:</strong> {e.institution}
+                          {e.board_group ? ` (${e.board_group}` : ''}
+                          {e.specialization ? ` · ${e.specialization})` : e.board_group ? ')' : ''}
+                          {e.score ? ` — ${e.score}` : ''}
+                          {e.completed_year ? ` (${e.completed_year})` : ''}
+                        </li>
+                      ))}
+                  </ul>
+                ) : null}
+                {tailoredCv.educationRecords.filter((e) => e.level === 'sem_cgpa').length > 0 ? (
+                  <div className="mono" style={{ fontSize: 11.5, color: 'var(--muted)', marginTop: 4 }}>
+                    Semesters:{' '}
+                    {tailoredCv.educationRecords
+                      .filter((e) => e.level === 'sem_cgpa')
+                      .map((e) => `S${e.semester}: ${e.cgpa}`)
+                      .join(' · ')}
+                  </div>
+                ) : null}
               </div>
 
               <div>

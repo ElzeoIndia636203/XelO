@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   buildTailoredCvData,
+  computeOverallCgpaFromSems,
   computeSkillMatch,
   extractSkillsFromText,
   normalizeSkillList,
@@ -140,5 +141,16 @@ describe('placement logic', () => {
     expect(tailored.highlightedSkills).toEqual(['Python']);
     expect(tailored.projects[0]!.title).toBe('API Service');
     expect(tailored.matchScore).toBe(50);
+  });
+
+  it('computes overall CGPA from entered semesters 1-8', () => {
+    expect(
+      computeOverallCgpaFromSems([
+        { semester: 1, cgpa: '8.5' },
+        { semester: 2, cgpa: '9.0' },
+        { semester: 3, cgpa: '' },
+      ]),
+    ).toBe('8.75');
+    expect(computeOverallCgpaFromSems([])).toBe('');
   });
 });

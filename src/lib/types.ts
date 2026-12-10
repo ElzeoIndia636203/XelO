@@ -574,7 +574,16 @@ export interface CvExperienceEntry {
 }
 
 export interface CvEducationEntry {
+  level?: '10th' | '12th' | 'diploma' | 'sem_cgpa';
   institution: string;
+  board_group?: string;
+  specialization?: string;
+  marks_obtained?: string;
+  total_marks?: string;
+  completed_year?: string;
+  semester?: number;
+  cgpa?: string;
+  fixed?: boolean;
   degree: string;
   year: string;
   score: string;

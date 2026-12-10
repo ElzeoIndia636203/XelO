@@ -1,4 +1,5 @@
 import type {
+  CvEducationEntry,
   CvExperienceEntry,
   CvProjectEntry,
   IndustryCertification,
@@ -37,6 +38,7 @@ export interface TailoredCvData {
   };
   degreeLine: string;
   cgpa: string;
+  educationRecords: CvEducationEntry[];
   targetRole: string;
   targetCompany: string;
   matchScore: number;
@@ -223,6 +225,20 @@ export function recommendCertifications(
 }
 
 /**
+ * Compute overall CGPA (2 decimals) from entered semester 1..8 CGPAs.
+ */
+export function computeOverallCgpaFromSems(
+  entries: readonly { semester: number; cgpa: string }[],
+): string {
+  const nums = entries
+    .map((e) => Number(e.cgpa))
+    .filter((n) => Number.isFinite(n) && n > 0 && n <= 10);
+  if (nums.length === 0) return '';
+  const avg = nums.reduce((acc, v) => acc + v, 0) / nums.length;
+  return avg.toFixed(2);
+}
+
+/**
  * Build a job-tailored CV by prioritizing matching skills and relevant projects.
  */
 export function buildTailoredCvData(params: {
@@ -266,6 +282,7 @@ export function buildTailoredCvData(params: {
     },
     degreeLine: `${degreeParts}${gradSuffix}`,
     cgpa: cvProfile?.cgpa || '',
+    educationRecords: Array.isArray(cvProfile?.education) ? cvProfile.education : [],
     targetRole: job.title,
     targetCompany: job.company,
     matchScore: match.scorePct,

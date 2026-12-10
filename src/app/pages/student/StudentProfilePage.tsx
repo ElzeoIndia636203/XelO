@@ -3,10 +3,15 @@ import { Link } from 'react-router-dom';
 import { Banner, Card, Chip, ErrorNote, Loading, PageHead } from '../../../components/ui';
 import { errorMessage } from '../../../lib/errors';
 import { useLoad } from '../../../lib/hooks';
-import { normalizeSkillList } from '../../../lib/logic/placement';
+import { computeOverallCgpaFromSems, normalizeSkillList } from '../../../lib/logic/placement';
 import { useSession } from '../../../lib/session';
 import { rpc, supabase } from '../../../lib/supabase';
-import type { CvExperienceEntry, CvProjectEntry, StudentCvProfile } from '../../../lib/types';
+import type {
+  CvEducationEntry,
+  CvExperienceEntry,
+  CvProjectEntry,
+  StudentCvProfile,
+} from '../../../lib/types';
 import { StudentShell } from './StudentShell';
 
 function splitCsv(raw: string): string[] {
@@ -91,6 +96,57 @@ function StudentProfileForm({
   const [rolesText, setRolesText] = useState((initial?.preferred_roles ?? []).join(', '));
   const [achievementsText, setAchievementsText] = useState((initial?.achievements ?? []).join('\n'));
   const [certsText, setCertsText] = useState((initial?.certifications_earned ?? []).join('\n'));
+  const initialEdu = Array.isArray(initial?.education) ? initial.education : [];
+  const findEdu = (lvl: '10th' | '12th' | 'diploma') =>
+    initialEdu.find((e) => e.level === lvl);
+
+  const [edu10, setEdu10] = useState(() => {
+    const e = findEdu('10th');
+    return {
+      institution: e?.institution ?? '',
+      board_group: e?.board_group ?? '',
+      specialization: e?.specialization ?? '',
+      marks_obtained: e?.marks_obtained ?? '',
+      total_marks: e?.total_marks ?? '',
+      completed_year: e?.completed_year ?? '',
+    };
+  });
+  const [edu12, setEdu12] = useState(() => {
+    const e = findEdu('12th');
+    return {
+      institution: e?.institution ?? '',
+      board_group: e?.board_group ?? '',
+      specialization: e?.specialization ?? '',
+      marks_obtained: e?.marks_obtained ?? '',
+      total_marks: e?.total_marks ?? '',
+      completed_year: e?.completed_year ?? '',
+    };
+  });
+  const [hasDiploma, setHasDiploma] = useState(() => Boolean(findEdu('diploma')));
+  const [eduDiploma, setEduDiploma] = useState(() => {
+    const e = findEdu('diploma');
+    return {
+      institution: e?.institution ?? '',
+      board_group: e?.board_group ?? '',
+      specialization: e?.specialization ?? '',
+      marks_obtained: e?.marks_obtained ?? '',
+      total_marks: e?.total_marks ?? '',
+      completed_year: e?.completed_year ?? '',
+    };
+  });
+  const [semCgpas, setSemCgpas] = useState<Array<{ semester: number; cgpa: string; fixed: boolean }>>(() =>
+    Array.from({ length: 8 }, (_, idx) => {
+      const sem = idx + 1;
+      const found = initialEdu.find((e) => e.level === 'sem_cgpa' && e.semester === sem);
+      const val = found?.cgpa ?? '';
+      return {
+        semester: sem,
+        cgpa: val,
+        fixed: Boolean(found?.fixed && val.trim()),
+      };
+    }),
+  );
+
   const [projects, setProjects] = useState<CvProjectEntry[]>(
     Array.isArray(initial?.projects) ? initial.projects : [],
   );
@@ -100,12 +156,102 @@ function StudentProfileForm({
   const [saving, setSaving] = useState(false);
   const [saveMsg, setSaveMsg] = useState<{ ok: boolean; text: string } | null>(null);
 
+  const computedSemAvg = computeOverallCgpaFromSems(semCgpas);
+  const fixedSemsCount = semCgpas.filter((s) => s.fixed && s.cgpa.trim()).length;
+
+  function fixSem(semNum: number) {
+    setSemCgpas((prev) => {
+      const next = prev.map((s) =>
+        s.semester === semNum && s.cgpa.trim() ? { ...s, fixed: true } : s,
+      );
+      const avg = computeOverallCgpaFromSems(next);
+      if (avg) setCgpa(avg);
+      return next;
+    });
+  }
+
+  function unlockSem(semNum: number) {
+    setSemCgpas((prev) => prev.map((s) => (s.semester === semNum ? { ...s, fixed: false } : s)));
+  }
+
   async function handleSave(e: FormEvent) {
     e.preventDefault();
     setSaving(true);
     setSaveMsg(null);
     try {
       const normalizedSkills = normalizeSkillList(splitCsv(skillsText));
+      const fixedSems = semCgpas.map((s) =>
+        s.cgpa.trim() ? { ...s, fixed: true } : s,
+      );
+      setSemCgpas(fixedSems);
+      const autoCgpa = computeOverallCgpaFromSems(fixedSems);
+      const finalCgpa = autoCgpa || cgpa.trim();
+      if (autoCgpa) setCgpa(autoCgpa);
+
+      const educationEntries: CvEducationEntry[] = [];
+      if (edu10.institution.trim() || edu10.marks_obtained.trim()) {
+        educationEntries.push({
+          level: '10th',
+          institution: edu10.institution.trim(),
+          board_group: edu10.board_group.trim(),
+          specialization: edu10.specialization.trim(),
+          marks_obtained: edu10.marks_obtained.trim(),
+          total_marks: edu10.total_marks.trim(),
+          completed_year: edu10.completed_year.trim(),
+          degree: '10th (SSC)',
+          year: edu10.completed_year.trim(),
+          score: edu10.total_marks.trim()
+            ? `${edu10.marks_obtained.trim()}/${edu10.total_marks.trim()}`
+            : edu10.marks_obtained.trim(),
+        });
+      }
+      if (edu12.institution.trim() || edu12.marks_obtained.trim()) {
+        educationEntries.push({
+          level: '12th',
+          institution: edu12.institution.trim(),
+          board_group: edu12.board_group.trim(),
+          specialization: edu12.specialization.trim(),
+          marks_obtained: edu12.marks_obtained.trim(),
+          total_marks: edu12.total_marks.trim(),
+          completed_year: edu12.completed_year.trim(),
+          degree: '12th (HSC)',
+          year: edu12.completed_year.trim(),
+          score: edu12.total_marks.trim()
+            ? `${edu12.marks_obtained.trim()}/${edu12.total_marks.trim()}`
+            : edu12.marks_obtained.trim(),
+        });
+      }
+      if (hasDiploma && (eduDiploma.institution.trim() || eduDiploma.marks_obtained.trim())) {
+        educationEntries.push({
+          level: 'diploma',
+          institution: eduDiploma.institution.trim(),
+          board_group: eduDiploma.board_group.trim(),
+          specialization: eduDiploma.specialization.trim(),
+          marks_obtained: eduDiploma.marks_obtained.trim(),
+          total_marks: eduDiploma.total_marks.trim(),
+          completed_year: eduDiploma.completed_year.trim(),
+          degree: 'Diploma',
+          year: eduDiploma.completed_year.trim(),
+          score: eduDiploma.total_marks.trim()
+            ? `${eduDiploma.marks_obtained.trim()}/${eduDiploma.total_marks.trim()}`
+            : eduDiploma.marks_obtained.trim(),
+        });
+      }
+      for (const s of fixedSems) {
+        if (s.cgpa.trim()) {
+          educationEntries.push({
+            level: 'sem_cgpa',
+            institution: '',
+            semester: s.semester,
+            cgpa: s.cgpa.trim(),
+            fixed: true,
+            degree: `Sem ${s.semester}`,
+            year: '',
+            score: s.cgpa.trim(),
+          });
+        }
+      }
+
       await rpc('upsert_student_cv_profile', {
         p_headline: headline.trim(),
         p_summary: summary.trim(),
@@ -117,11 +263,11 @@ function StudentProfileForm({
         p_degree: degree.trim() || 'B.Tech',
         p_branch: branch.trim(),
         p_graduation_year: graduationYear.trim() ? Number(graduationYear) : null,
-        p_cgpa: cgpa.trim(),
+        p_cgpa: finalCgpa,
         p_skills: normalizedSkills,
         p_projects: projects.filter((p) => p.title.trim()),
         p_experience: experience.filter((x) => x.role.trim() || x.company.trim()),
-        p_education: [],
+        p_education: educationEntries,
         p_achievements: achievementsText
           .split('\n')
           .map((s) => s.trim())
@@ -132,7 +278,7 @@ function StudentProfileForm({
           .filter(Boolean),
         p_preferred_roles: splitCsv(rolesText),
       });
-      setSaveMsg({ ok: true, text: 'CV profile saved. Your skill meter and tailored CVs are updated.' });
+      setSaveMsg({ ok: true, text: 'CV profile saved. Semesters with CGPA are fixed and skill scores updated.' });
     } catch (err) {
       setSaveMsg({ ok: false, text: errorMessage(err) });
     } finally {
@@ -283,6 +429,212 @@ function StudentProfileForm({
                 onChange={(e) => setSkillsText(e.target.value)}
                 placeholder="Python, Java, C++, React, TypeScript, SQL, PostgreSQL, Docker, AWS, Git"
               />
+            </div>
+
+            <div style={{ marginTop: 16, paddingTop: 14, borderTop: '1px solid var(--border-soft)', display: 'flex', flexDirection: 'column', gap: 14 }}>
+              <strong style={{ fontSize: 13 }}>10th (SSC) Details</strong>
+              <div className="grid-2" style={{ gap: 10 }}>
+                <input
+                  className="field"
+                  placeholder="10th School name"
+                  value={edu10.institution}
+                  onChange={(e) => setEdu10((p) => ({ ...p, institution: e.target.value }))}
+                />
+                <input
+                  className="field"
+                  placeholder="Board / Group (e.g. CBSE, SSC)"
+                  value={edu10.board_group}
+                  onChange={(e) => setEdu10((p) => ({ ...p, board_group: e.target.value }))}
+                />
+                <input
+                  className="field"
+                  placeholder="Specialization (e.g. General / Science)"
+                  value={edu10.specialization}
+                  onChange={(e) => setEdu10((p) => ({ ...p, specialization: e.target.value }))}
+                />
+                <div style={{ display: 'flex', gap: 8 }}>
+                  <input
+                    className="field"
+                    placeholder="Marks obtained"
+                    value={edu10.marks_obtained}
+                    onChange={(e) => setEdu10((p) => ({ ...p, marks_obtained: e.target.value }))}
+                  />
+                  <input
+                    className="field"
+                    placeholder="Out of (e.g. 500)"
+                    value={edu10.total_marks}
+                    onChange={(e) => setEdu10((p) => ({ ...p, total_marks: e.target.value }))}
+                  />
+                  <input
+                    className="field"
+                    placeholder="Year"
+                    value={edu10.completed_year}
+                    onChange={(e) => setEdu10((p) => ({ ...p, completed_year: e.target.value }))}
+                  />
+                </div>
+              </div>
+
+              <strong style={{ fontSize: 13 }}>12th (HSC) Details</strong>
+              <div className="grid-2" style={{ gap: 10 }}>
+                <input
+                  className="field"
+                  placeholder="12th School / Junior College"
+                  value={edu12.institution}
+                  onChange={(e) => setEdu12((p) => ({ ...p, institution: e.target.value }))}
+                />
+                <input
+                  className="field"
+                  placeholder="Board / Group (e.g. State Board, Science)"
+                  value={edu12.board_group}
+                  onChange={(e) => setEdu12((p) => ({ ...p, board_group: e.target.value }))}
+                />
+                <input
+                  className="field"
+                  placeholder="Specialization (e.g. PCM, Computer Science)"
+                  value={edu12.specialization}
+                  onChange={(e) => setEdu12((p) => ({ ...p, specialization: e.target.value }))}
+                />
+                <div style={{ display: 'flex', gap: 8 }}>
+                  <input
+                    className="field"
+                    placeholder="Marks obtained"
+                    value={edu12.marks_obtained}
+                    onChange={(e) => setEdu12((p) => ({ ...p, marks_obtained: e.target.value }))}
+                  />
+                  <input
+                    className="field"
+                    placeholder="Out of (e.g. 600)"
+                    value={edu12.total_marks}
+                    onChange={(e) => setEdu12((p) => ({ ...p, total_marks: e.target.value }))}
+                  />
+                  <input
+                    className="field"
+                    placeholder="Year"
+                    value={edu12.completed_year}
+                    onChange={(e) => setEdu12((p) => ({ ...p, completed_year: e.target.value }))}
+                  />
+                </div>
+              </div>
+
+              <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                <input
+                  id="include-diploma"
+                  type="checkbox"
+                  checked={hasDiploma}
+                  onChange={(e) => setHasDiploma(e.target.checked)}
+                />
+                <label htmlFor="include-diploma" style={{ fontSize: 13, fontWeight: 600, cursor: 'pointer' }}>
+                  Include Diploma (Optional)
+                </label>
+              </div>
+              {hasDiploma ? (
+                <div className="grid-2" style={{ gap: 10 }}>
+                  <input
+                    className="field"
+                    placeholder="Diploma Institute / Polytechnic"
+                    value={eduDiploma.institution}
+                    onChange={(e) => setEduDiploma((p) => ({ ...p, institution: e.target.value }))}
+                  />
+                  <input
+                    className="field"
+                    placeholder="Board / Group (e.g. MSBTE)"
+                    value={eduDiploma.board_group}
+                    onChange={(e) => setEduDiploma((p) => ({ ...p, board_group: e.target.value }))}
+                  />
+                  <input
+                    className="field"
+                    placeholder="Specialization (e.g. Computer Engineering)"
+                    value={eduDiploma.specialization}
+                    onChange={(e) => setEduDiploma((p) => ({ ...p, specialization: e.target.value }))}
+                  />
+                  <div style={{ display: 'flex', gap: 8 }}>
+                    <input
+                      className="field"
+                      placeholder="Marks obtained"
+                      value={eduDiploma.marks_obtained}
+                      onChange={(e) => setEduDiploma((p) => ({ ...p, marks_obtained: e.target.value }))}
+                    />
+                    <input
+                      className="field"
+                      placeholder="Out of"
+                      value={eduDiploma.total_marks}
+                      onChange={(e) => setEduDiploma((p) => ({ ...p, total_marks: e.target.value }))}
+                    />
+                    <input
+                      className="field"
+                      placeholder="Year"
+                      value={eduDiploma.completed_year}
+                      onChange={(e) => setEduDiploma((p) => ({ ...p, completed_year: e.target.value }))}
+                    />
+                  </div>
+                </div>
+              ) : null}
+
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8, marginTop: 4 }}>
+                <strong style={{ fontSize: 13 }}>Year-wise / Semester-wise CGPA (Sem 1–8)</strong>
+                <span className="mono" style={{ fontSize: 12, color: 'var(--muted)' }}>
+                  {fixedSemsCount}/8 sems fixed{computedSemAvg ? ` · Avg ${computedSemAvg}` : ''}
+                </span>
+              </div>
+              <div className="grid-2" style={{ gap: 8 }}>
+                {semCgpas.map((s) => (
+                  <div
+                    key={s.semester}
+                    style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      gap: 8,
+                      padding: '6px 10px',
+                      borderRadius: 6,
+                      border: '1px solid var(--border-soft)',
+                      background: s.fixed ? 'var(--surface-alt)' : 'transparent',
+                    }}
+                  >
+                    <span className="mono" style={{ fontSize: 12, fontWeight: 600, minWidth: 52 }}>
+                      Sem {s.semester}
+                    </span>
+                    <input
+                      className="field"
+                      style={{ flex: 1, height: 32 }}
+                      type="number"
+                      step="0.01"
+                      min="0"
+                      max="10"
+                      disabled={s.fixed}
+                      placeholder="CGPA (0–10)"
+                      value={s.cgpa}
+                      onChange={(e) =>
+                        setSemCgpas((prev) =>
+                          prev.map((row) =>
+                            row.semester === s.semester ? { ...row, cgpa: e.target.value } : row,
+                          ),
+                        )
+                      }
+                    />
+                    {s.fixed ? (
+                      <>
+                        <Chip tone="good">Fixed</Chip>
+                        <button
+                          type="button"
+                          className="btn field-sm"
+                          onClick={() => unlockSem(s.semester)}
+                        >
+                          Edit
+                        </button>
+                      </>
+                    ) : (
+                      <button
+                        type="button"
+                        className="btn field-sm"
+                        disabled={!s.cgpa.trim()}
+                        onClick={() => fixSem(s.semester)}
+                      >
+                        Fix Sem
+                      </button>
+                    )}
+                  </div>
+                ))}
+              </div>
             </div>
           </Card>
 
