@@ -10,11 +10,12 @@ export interface LlmCallOptions {
   task?: LlmTaskGroup;
 }
 
-type ProviderKind = 'gemini' | 'nvidia' | 'anthropic';
+type ProviderKind = 'gemini' | 'nvidia' | 'anthropic' | 'openai';
 
 function detectProvider(apiKey: string): ProviderKind {
   if (apiKey.startsWith('nvapi-')) return 'nvidia';
   if (apiKey.startsWith('sk-ant-')) return 'anthropic';
+  if (apiKey.startsWith('sk-')) return 'openai';
   return 'gemini';
 }
 
@@ -108,7 +109,8 @@ async function callAnthropicText(
   }
 }
 
-async function callNvidiaText(
+async function callOpenAiCompatText(
+  endpoint: string,
   apiKey: string,
   model: string,
   system: string,
@@ -117,7 +119,7 @@ async function callNvidiaText(
 ): Promise<{ ok: true; text: string } | { ok: false; status: number; retryAfterMs?: number }> {
   try {
     const res = await fetchWithTimeout(
-      'https://integrate.api.nvidia.com/v1/chat/completions',
+      endpoint,
       {
         method: 'POST',
         headers: {
@@ -153,6 +155,8 @@ function resolveKeyChain(task?: LlmTaskGroup): string[] {
   const candidates = [
     upper ? Deno.env.get(`AI_KEY_${upper}`)?.trim() : undefined,
     upper ? Deno.env.get(`AI_KEY_${upper}_BACKUP`)?.trim() : undefined,
+    Deno.env.get('OPENAI_API_KEY')?.trim(),
+    Deno.env.get('OPENAI_API_KEY_BACKUP')?.trim(),
     Deno.env.get('NVIDIA_API_KEY')?.trim(),
     Deno.env.get('NVIDIA_API_KEY_BACKUP')?.trim(),
     Deno.env.get('GEMINI_API_KEY_PRIMARY')?.trim(),
@@ -169,6 +173,13 @@ function resolveModelsForProvider(provider: ProviderKind, task?: LlmTaskGroup): 
   const upper = task ? task.toUpperCase() : null;
   const taskOverride = upper ? Deno.env.get(`AI_MODEL_${upper}`)?.trim() : undefined;
   const globalOverride = Deno.env.get('AI_MODEL')?.trim();
+
+  if (provider === 'openai') {
+    const base = task === 'academic' ? ['gpt-4.1-mini', 'gpt-4o-mini'] : ['gpt-4.1-mini', 'gpt-4o-mini'];
+    return [taskOverride, globalOverride, ...base].filter(
+      (m, idx, arr): m is string => Boolean(m) && arr.indexOf(m) === idx,
+    );
+  }
 
   if (provider === 'nvidia') {
     const base =
@@ -214,11 +225,13 @@ export async function callLlmJson<T>(
     for (let attempt = 1; attempt <= maxAttempts; ) {
       const model = models.at(modelIdx)!;
       const out =
-        provider === 'nvidia'
-          ? await callNvidiaText(apiKey, model, opts.system, prompt, maxTokens)
-          : provider === 'anthropic'
-            ? await callAnthropicText(apiKey, model, opts.system, prompt, maxTokens)
-            : await callGeminiText(apiKey, model, opts.system, prompt, maxTokens);
+        provider === 'openai'
+          ? await callOpenAiCompatText('https://api.openai.com/v1/chat/completions', apiKey, model, opts.system, prompt, maxTokens)
+          : provider === 'nvidia'
+            ? await callOpenAiCompatText('https://integrate.api.nvidia.com/v1/chat/completions', apiKey, model, opts.system, prompt, maxTokens)
+            : provider === 'anthropic'
+              ? await callAnthropicText(apiKey, model, opts.system, prompt, maxTokens)
+              : await callGeminiText(apiKey, model, opts.system, prompt, maxTokens);
 
       if (!out.ok) {
         lastErr = new Error(`ai_http_${out.status}`);
