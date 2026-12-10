@@ -44,6 +44,18 @@ const LANGUAGE_OPTIONS = [
   'Other',
 ] as const;
 
+const twoColGrid = {
+  display: 'grid',
+  gridTemplateColumns: 'repeat(auto-fit, minmax(340px, 1fr))',
+  gap: 12,
+} as const;
+
+const fullField = {
+  width: '100%',
+  minWidth: 0,
+  boxSizing: 'border-box',
+} as const;
+
 function splitCsv(raw: string): string[] {
   return raw
     .split(',')
@@ -481,11 +493,12 @@ function StudentProfileForm({
               ) : null
             }
           >
-            <div className="grid-2" style={{ gap: 12 }}>
+            <div style={twoColGrid}>
               <div>
                 <label className="field-label">Onboarded Email (auto-filled)</label>
                 <input
                   className="field"
+                  style={fullField}
                   value={onboardedEmail}
                   readOnly
                   disabled
@@ -495,6 +508,7 @@ function StudentProfileForm({
                 <label className="field-label">Onboarded WhatsApp / Phone (auto-filled)</label>
                 <input
                   className="field"
+                  style={fullField}
                   value={phone}
                   onChange={(e) => setPhone(e.target.value)}
                   placeholder="+91 98..."
@@ -504,11 +518,12 @@ function StudentProfileForm({
           </Card>
 
           <Card title="Identity & Links">
-            <div className="grid-2" style={{ gap: 12 }}>
+            <div style={twoColGrid}>
               <div>
                 <label className="field-label">Headline</label>
                 <input
                   className="field"
+                  style={fullField}
                   value={headline}
                   onChange={(e) => setHeadline(e.target.value)}
                   placeholder="e.g. Final-Year CSE · Full-Stack & Cloud"
@@ -518,6 +533,7 @@ function StudentProfileForm({
                 <label className="field-label">Preferred Roles (comma-separated)</label>
                 <input
                   className="field"
+                  style={fullField}
                   value={rolesText}
                   onChange={(e) => setRolesText(e.target.value)}
                   placeholder="Backend Developer, Cloud Engineer, SDE Intern"
@@ -527,6 +543,7 @@ function StudentProfileForm({
                 <label className="field-label">Location</label>
                 <input
                   className="field"
+                  style={fullField}
                   value={location}
                   onChange={(e) => setLocation(e.target.value)}
                   placeholder="Pune, India"
@@ -536,6 +553,7 @@ function StudentProfileForm({
                 <label className="field-label">LinkedIn URL</label>
                 <input
                   className="field"
+                  style={fullField}
                   value={linkedinUrl}
                   onChange={(e) => setLinkedinUrl(e.target.value)}
                   placeholder="https://linkedin.com/in/..."
@@ -545,6 +563,7 @@ function StudentProfileForm({
                 <label className="field-label">GitHub URL</label>
                 <input
                   className="field"
+                  style={fullField}
                   value={githubUrl}
                   onChange={(e) => setGithubUrl(e.target.value)}
                   placeholder="https://github.com/..."
@@ -554,6 +573,7 @@ function StudentProfileForm({
                 <label className="field-label">Portfolio URL</label>
                 <input
                   className="field"
+                  style={fullField}
                   value={portfolioUrl}
                   onChange={(e) => setPortfolioUrl(e.target.value)}
                   placeholder="https://..."
@@ -564,6 +584,7 @@ function StudentProfileForm({
               <label className="field-label">Professional Summary</label>
               <textarea
                 className="field"
+                style={fullField}
                 rows={3}
                 value={summary}
                 onChange={(e) => setSummary(e.target.value)}
@@ -573,11 +594,12 @@ function StudentProfileForm({
           </Card>
 
           <Card title="Education & Skills">
-            <div className="grid-2" style={{ gap: 12 }}>
+            <div style={twoColGrid}>
               <div>
                 <label className="field-label">Degree</label>
                 <input
                   className="field"
+                  style={fullField}
                   value={degree}
                   onChange={(e) => setDegree(e.target.value)}
                   placeholder="B.Tech"
@@ -587,6 +609,7 @@ function StudentProfileForm({
                 <label className="field-label">Branch / Specialization</label>
                 <input
                   className="field"
+                  style={fullField}
                   value={branch}
                   onChange={(e) => setBranch(e.target.value)}
                   placeholder="Computer Science & Engineering"
@@ -596,6 +619,7 @@ function StudentProfileForm({
                 <label className="field-label">Graduation Year</label>
                 <input
                   className="field"
+                  style={fullField}
                   type="number"
                   value={graduationYear}
                   onChange={(e) => setGraduationYear(e.target.value)}
@@ -606,6 +630,7 @@ function StudentProfileForm({
                 <label className="field-label">CGPA / Percentage</label>
                 <input
                   className="field"
+                  style={fullField}
                   value={cgpa}
                   onChange={(e) => setCgpa(e.target.value)}
                   placeholder="8.8 / 10"
@@ -616,6 +641,7 @@ function StudentProfileForm({
               <label className="field-label">Technical Skills (comma-separated)</label>
               <input
                 className="field"
+                style={fullField}
                 value={skillsText}
                 onChange={(e) => setSkillsText(e.target.value)}
                 placeholder="Python, Java, C++, React, TypeScript, SQL, PostgreSQL, Docker, AWS, Git"
@@ -624,40 +650,46 @@ function StudentProfileForm({
 
             <div style={{ marginTop: 16, paddingTop: 14, borderTop: '1px solid var(--border-soft)', display: 'flex', flexDirection: 'column', gap: 14 }}>
               <strong style={{ fontSize: 13 }}>10th (SSC) Details</strong>
-              <div className="grid-2" style={{ gap: 10 }}>
+              <div style={twoColGrid}>
                 <input
                   className="field"
+                  style={fullField}
                   placeholder="10th School name"
                   value={edu10.institution}
                   onChange={(e) => setEdu10((p) => ({ ...p, institution: e.target.value }))}
                 />
                 <input
                   className="field"
+                  style={fullField}
                   placeholder="Board / Group (e.g. CBSE, SSC)"
                   value={edu10.board_group}
                   onChange={(e) => setEdu10((p) => ({ ...p, board_group: e.target.value }))}
                 />
                 <input
                   className="field"
+                  style={fullField}
                   placeholder="Specialization (e.g. General / Science)"
                   value={edu10.specialization}
                   onChange={(e) => setEdu10((p) => ({ ...p, specialization: e.target.value }))}
                 />
-                <div style={{ display: 'flex', gap: 8 }}>
+                <div style={{ display: 'flex', gap: 8, minWidth: 0 }}>
                   <input
                     className="field"
+                    style={{ flex: 1, minWidth: 0, boxSizing: 'border-box' }}
                     placeholder="Marks obtained"
                     value={edu10.marks_obtained}
                     onChange={(e) => setEdu10((p) => ({ ...p, marks_obtained: e.target.value }))}
                   />
                   <input
                     className="field"
+                    style={{ flex: 1, minWidth: 0, boxSizing: 'border-box' }}
                     placeholder="Out of (e.g. 500)"
                     value={edu10.total_marks}
                     onChange={(e) => setEdu10((p) => ({ ...p, total_marks: e.target.value }))}
                   />
                   <input
                     className="field"
+                    style={{ width: 88, minWidth: 0, boxSizing: 'border-box' }}
                     placeholder="Year"
                     value={edu10.completed_year}
                     onChange={(e) => setEdu10((p) => ({ ...p, completed_year: e.target.value }))}
@@ -666,40 +698,46 @@ function StudentProfileForm({
               </div>
 
               <strong style={{ fontSize: 13 }}>12th (HSC) Details</strong>
-              <div className="grid-2" style={{ gap: 10 }}>
+              <div style={twoColGrid}>
                 <input
                   className="field"
+                  style={fullField}
                   placeholder="12th School / Junior College"
                   value={edu12.institution}
                   onChange={(e) => setEdu12((p) => ({ ...p, institution: e.target.value }))}
                 />
                 <input
                   className="field"
+                  style={fullField}
                   placeholder="Board / Group (e.g. State Board, Science)"
                   value={edu12.board_group}
                   onChange={(e) => setEdu12((p) => ({ ...p, board_group: e.target.value }))}
                 />
                 <input
                   className="field"
+                  style={fullField}
                   placeholder="Specialization (e.g. PCM, Computer Science)"
                   value={edu12.specialization}
                   onChange={(e) => setEdu12((p) => ({ ...p, specialization: e.target.value }))}
                 />
-                <div style={{ display: 'flex', gap: 8 }}>
+                <div style={{ display: 'flex', gap: 8, minWidth: 0 }}>
                   <input
                     className="field"
+                    style={{ flex: 1, minWidth: 0, boxSizing: 'border-box' }}
                     placeholder="Marks obtained"
                     value={edu12.marks_obtained}
                     onChange={(e) => setEdu12((p) => ({ ...p, marks_obtained: e.target.value }))}
                   />
                   <input
                     className="field"
+                    style={{ flex: 1, minWidth: 0, boxSizing: 'border-box' }}
                     placeholder="Out of (e.g. 600)"
                     value={edu12.total_marks}
                     onChange={(e) => setEdu12((p) => ({ ...p, total_marks: e.target.value }))}
                   />
                   <input
                     className="field"
+                    style={{ width: 88, minWidth: 0, boxSizing: 'border-box' }}
                     placeholder="Year"
                     value={edu12.completed_year}
                     onChange={(e) => setEdu12((p) => ({ ...p, completed_year: e.target.value }))}
@@ -719,40 +757,46 @@ function StudentProfileForm({
                 </label>
               </div>
               {hasDiploma ? (
-                <div className="grid-2" style={{ gap: 10 }}>
+                <div style={twoColGrid}>
                   <input
                     className="field"
+                    style={fullField}
                     placeholder="Diploma Institute / Polytechnic"
                     value={eduDiploma.institution}
                     onChange={(e) => setEduDiploma((p) => ({ ...p, institution: e.target.value }))}
                   />
                   <input
                     className="field"
+                    style={fullField}
                     placeholder="Board / Group (e.g. MSBTE)"
                     value={eduDiploma.board_group}
                     onChange={(e) => setEduDiploma((p) => ({ ...p, board_group: e.target.value }))}
                   />
                   <input
                     className="field"
+                    style={fullField}
                     placeholder="Specialization (e.g. Computer Engineering)"
                     value={eduDiploma.specialization}
                     onChange={(e) => setEduDiploma((p) => ({ ...p, specialization: e.target.value }))}
                   />
-                  <div style={{ display: 'flex', gap: 8 }}>
+                  <div style={{ display: 'flex', gap: 8, minWidth: 0 }}>
                     <input
                       className="field"
+                      style={{ flex: 1, minWidth: 0, boxSizing: 'border-box' }}
                       placeholder="Marks obtained"
                       value={eduDiploma.marks_obtained}
                       onChange={(e) => setEduDiploma((p) => ({ ...p, marks_obtained: e.target.value }))}
                     />
                     <input
                       className="field"
+                      style={{ flex: 1, minWidth: 0, boxSizing: 'border-box' }}
                       placeholder="Out of"
                       value={eduDiploma.total_marks}
                       onChange={(e) => setEduDiploma((p) => ({ ...p, total_marks: e.target.value }))}
                     />
                     <input
                       className="field"
+                      style={{ width: 88, minWidth: 0, boxSizing: 'border-box' }}
                       placeholder="Year"
                       value={eduDiploma.completed_year}
                       onChange={(e) => setEduDiploma((p) => ({ ...p, completed_year: e.target.value }))}
@@ -767,7 +811,7 @@ function StudentProfileForm({
                   {fixedSemsCount}/8 sems fixed{computedSemAvg ? ` · Avg ${computedSemAvg}` : ''}
                 </span>
               </div>
-              <div className="grid-2" style={{ gap: 8 }}>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))', gap: 8 }}>
                 {semCgpas.map((s) => (
                   <div
                     key={s.semester}
