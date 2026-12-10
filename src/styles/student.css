@@ -1541,3 +1541,30 @@ html .modal {
   flex-wrap: wrap;
   gap: 8px;
 }
+
+/* Hover-revealed SkillMatch Run bar on job cards */
+.careerspot-hover-run {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  border: 1px dashed var(--border);
+  background: var(--surface-alt);
+  opacity: 0.35;
+  transition: opacity 160ms ease, border-color 160ms ease;
+}
+
+.careerspot-job-card:hover .careerspot-hover-run,
+.careerspot-job-card:focus-within .careerspot-hover-run {
+  opacity: 1;
+  border-color: var(--accent, #2563eb);
+}
+
+@media (hover: none), (max-width: 767px) {
+  .careerspot-hover-run {
+    opacity: 1;
+  }
+}

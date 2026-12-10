@@ -17,6 +17,7 @@ import {
   buildTailoredCvData,
   computeRoleReadinessTiles,
   computeSkillMatch,
+  computeSkillMatchRun,
   extractSkillsFromText,
   normalizeSkillList,
   parseEarnedCerts,
@@ -360,10 +361,20 @@ export function StudentPlacementsPage() {
       meterJob.required_skills.length > 0
         ? meterJob.required_skills
         : extractSkillsFromText(meterJob.description);
-    const match = computeSkillMatch(data?.cv?.skills ?? [], jdSkills, verifiedLabSkills);
+    const verifiedCertCount = parseEarnedCerts(data?.cv?.certifications_earned ?? []).filter(
+      (c) => c.verified || Boolean(c.url),
+    ).length;
+    const match = computeSkillMatchRun({
+      studentSkills: data?.cv?.skills ?? [],
+      jdSkills,
+      verifiedLabSkills,
+      projectCount: data?.cv?.projects?.length ?? 0,
+      verifiedCertCount,
+      roleTitle: meterJob.title,
+    });
     const certs = recommendCertifications(match.missingSkills, jdSkills, data?.certs ?? [], 4);
     return { job: meterJob, jdSkills, match, certs };
-  }, [meterJob, data?.cv?.skills, verifiedLabSkills, data?.certs]);
+  }, [meterJob, data?.cv?.skills, data?.cv?.projects, data?.cv?.certifications_earned, verifiedLabSkills, data?.certs]);
 
   const tailoredCv = useMemo(() => {
     if (!cvJob) return null;
@@ -751,7 +762,16 @@ export function StudentPlacementsPage() {
                         job.required_skills.length > 0
                           ? job.required_skills
                           : extractSkillsFromText(job.description);
-                      const match = computeSkillMatch(data?.cv?.skills ?? [], jdSkills, verifiedLabSkills);
+                      const match = computeSkillMatchRun({
+                        studentSkills: data?.cv?.skills ?? [],
+                        jdSkills,
+                        verifiedLabSkills,
+                        projectCount: data?.cv?.projects?.length ?? 0,
+                        verifiedCertCount: parseEarnedCerts(data?.cv?.certifications_earned ?? []).filter(
+                          (c) => c.verified || Boolean(c.url),
+                        ).length,
+                        roleTitle: job.title,
+                      });
                       const existingApp = appByJobId.get(job.id);
                       const isLiked = likedJobIds.has(job.id);
                       const isSaved = savedJobIds.has(job.id);
@@ -761,20 +781,20 @@ export function StudentPlacementsPage() {
                         match.band === 'strong' ? 'good' : match.band === 'moderate' ? 'warn' : 'neutral';
 
                       return (
-                        <Card
-                          key={job.id}
-                          title={`${job.title} · ${job.company}`}
-                          actions={
-                            <div style={{ display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap' }}>
-                              <Chip tone={scoreTone}>{match.scorePct}% Match</Chip>
-                              {existingApp && existingApp.status !== 'withdrawn' ? (
-                                <Chip tone="good">{existingApp.status}</Chip>
-                              ) : null}
-                              {isSaved && !existingApp ? <Chip tone="warn">Saved</Chip> : null}
-                            </div>
-                          }
-                        >
-                          <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+                        <div key={job.id} className="careerspot-job-card">
+                          <Card
+                            title={`${job.title} · ${job.company}`}
+                            actions={
+                              <div style={{ display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap' }}>
+                                <Chip tone={scoreTone}>{match.scorePct}% Match</Chip>
+                                {existingApp && existingApp.status !== 'withdrawn' ? (
+                                  <Chip tone="good">{existingApp.status}</Chip>
+                                ) : null}
+                                {isSaved && !existingApp ? <Chip tone="warn">Saved</Chip> : null}
+                              </div>
+                            }
+                          >
+                            <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
                             <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, fontSize: 12, color: 'var(--muted)' }}>
                               <span>{job.field}</span>
                               <span>·</span>
@@ -831,7 +851,7 @@ export function StudentPlacementsPage() {
                                 className="btn field-sm"
                                 onClick={() => setMeterJob(job)}
                               >
-                                Skill Meter & FLYY4
+                                SkillMatch Run
                               </button>
                               <button
                                 type="button"
@@ -862,8 +882,36 @@ export function StudentPlacementsPage() {
                                 </a>
                               ) : null}
                             </div>
+
+                            <div className="careerspot-hover-run">
+                              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center', fontSize: 12 }}>
+                                <span className="mono" style={{ fontWeight: 600 }}>
+                                  SkillMatch Run: {match.scorePct}% match
+                                </span>
+                                <span style={{ color: 'var(--muted)' }}>·</span>
+                                <Chip
+                                  tone={
+                                    match.likelihoodLabel === 'High'
+                                      ? 'good'
+                                      : match.likelihoodLabel === 'Moderate'
+                                        ? 'warn'
+                                        : 'neutral'
+                                  }
+                                >
+                                  {match.likelihoodLabel} chance ({match.likelihoodPct}%)
+                                </Chip>
+                              </div>
+                              <button
+                                type="button"
+                                className="btn btn-primary field-sm"
+                                onClick={() => setMeterJob(job)}
+                              >
+                                Check SkillMatch Run
+                              </button>
+                            </div>
                           </div>
                         </Card>
+                      </div>
                       );
                     })}
                   </div>
@@ -874,11 +922,11 @@ export function StudentPlacementsPage() {
         </div>
       </div>
 
-      {/* Dynamic Skill Meter Overlay */}
+      {/* Dynamic SkillMatch Run Overlay */}
       <Modal
         open={Boolean(meterData)}
         onClose={() => setMeterJob(null)}
-        title={meterData ? `Skill Meter · ${meterData.job.title}` : 'Skill Meter'}
+        title={meterData ? `SkillMatch Run · ${meterData.job.title}` : 'SkillMatch Run'}
       >
         {meterData ? (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
@@ -917,11 +965,24 @@ export function StudentPlacementsPage() {
                 </text>
               </svg>
               <div style={{ flex: 1 }}>
-                <div style={{ fontWeight: 700, fontSize: 15 }}>
-                  {meterData.job.company} · {meterData.job.country || 'Global'}
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center' }}>
+                  <span style={{ fontWeight: 700, fontSize: 15 }}>
+                    {meterData.job.company} · {meterData.job.country || 'Global'}
+                  </span>
+                  <Chip
+                    tone={
+                      meterData.match.likelihoodLabel === 'High'
+                        ? 'good'
+                        : meterData.match.likelihoodLabel === 'Moderate'
+                          ? 'warn'
+                          : 'neutral'
+                    }
+                  >
+                    Likelihood: {meterData.match.likelihoodLabel} ({meterData.match.likelihoodPct}%)
+                  </Chip>
                 </div>
                 <div style={{ fontSize: 13, color: 'var(--muted)', marginTop: 4 }}>
-                  {meterData.match.matchedSkills.length} of {meterData.jdSkills.length || 0} JD skills matched
+                  {meterData.match.matchedSkills.length} of {meterData.jdSkills.length || 0} JD skills matched · {meterData.match.likelihoodSummary}
                 </div>
               </div>
             </div>
@@ -952,13 +1013,23 @@ export function StudentPlacementsPage() {
               )}
             </div>
 
-            <div>
-              <div style={{ fontWeight: 600, fontSize: 13, marginBottom: 6 }}>How to Proceed</div>
-              <ul style={{ margin: 0, paddingLeft: 18, fontSize: 13, color: 'var(--muted)', display: 'flex', flexDirection: 'column', gap: 4 }}>
-                {meterData.match.proceedSteps.map((step, i) => (
-                  <li key={i}>{step}</li>
-                ))}
-              </ul>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 12 }}>
+              <div style={{ padding: 12, borderRadius: 8, border: '1px solid var(--border-soft)', background: 'var(--surface-alt)' }}>
+                <div style={{ fontWeight: 700, fontSize: 13, marginBottom: 6 }}>Improve Chances Before Apply</div>
+                <ul style={{ margin: 0, paddingLeft: 18, fontSize: 12.5, color: 'var(--muted)', display: 'flex', flexDirection: 'column', gap: 5 }}>
+                  {meterData.match.beforeApplySuggestions.map((step, i) => (
+                    <li key={i}>{step}</li>
+                  ))}
+                </ul>
+              </div>
+              <div style={{ padding: 12, borderRadius: 8, border: '1px solid var(--border-soft)', background: 'var(--surface-alt)' }}>
+                <div style={{ fontWeight: 700, fontSize: 13, marginBottom: 6 }}>Improve Chances After Apply</div>
+                <ul style={{ margin: 0, paddingLeft: 18, fontSize: 12.5, color: 'var(--muted)', display: 'flex', flexDirection: 'column', gap: 5 }}>
+                  {meterData.match.afterApplySuggestions.map((step, i) => (
+                    <li key={i}>{step}</li>
+                  ))}
+                </ul>
+              </div>
             </div>
 
             <div>

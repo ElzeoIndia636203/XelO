@@ -458,3 +458,89 @@ export function suggestJobsFromLikes(
     .slice(0, limit)
     .map((x) => x.job);
 }
+
+export interface SkillMatchRunResult extends SkillMatchResult {
+  likelihoodPct: number;
+  likelihoodLabel: 'High' | 'Moderate' | 'Low';
+  likelihoodSummary: string;
+  beforeApplySuggestions: string[];
+  afterApplySuggestions: string[];
+}
+
+export function computeSkillMatchRun(params: {
+  studentSkills: readonly string[];
+  jdSkills: readonly string[];
+  verifiedLabSkills?: readonly string[];
+  projectCount?: number;
+  verifiedCertCount?: number;
+  roleTitle?: string;
+}): SkillMatchRunResult {
+  const match = computeSkillMatch(
+    params.studentSkills,
+    params.jdSkills,
+    params.verifiedLabSkills ?? [],
+  );
+  const projects = Math.max(0, params.projectCount ?? 0);
+  const certs = Math.max(0, params.verifiedCertCount ?? 0);
+
+  // Base likelihood from skill match (80% weight) + projects & verified certs bonus (up to +20%)
+  const bonus = Math.min(12, projects * 4) + Math.min(8, certs * 4);
+  const likelihoodPct = Math.min(98, Math.max(5, Math.round(match.scorePct * 0.82 + bonus)));
+  const likelihoodLabel: SkillMatchRunResult['likelihoodLabel'] =
+    likelihoodPct >= 70 ? 'High' : likelihoodPct >= 42 ? 'Moderate' : 'Low';
+
+  const likelihoodSummary =
+    likelihoodLabel === 'High'
+      ? 'Strong profile alignment with the job requirements and verified credentials.'
+      : likelihoodLabel === 'Moderate'
+        ? 'Competitive baseline. Closing 1–2 missing skills or adding a targeted project will boost your odds.'
+        : 'Stretch role right now. Bridge the core skill gaps first or pair your application with a focused project.';
+
+  const beforeApplySuggestions: string[] = [];
+  if (match.missingSkills.length > 0) {
+    beforeApplySuggestions.push(
+      `Bridge priority gap skills (${match.missingSkills.slice(0, 3).join(', ')}) via a quick FLYY4 certification or mini-project.`,
+    );
+  }
+  if (match.matchedSkills.length > 0) {
+    beforeApplySuggestions.push(
+      `Move matching skills (${match.matchedSkills.slice(0, 4).join(', ')}) to the top of your Tailored CV and summary.`,
+    );
+  } else {
+    beforeApplySuggestions.push(
+      'Update your CV Profile with relevant programming languages, frameworks, and tools before submitting.',
+    );
+  }
+  if (projects === 0) {
+    beforeApplySuggestions.push(
+      `Add at least 1 hands-on project demonstrating ${match.missingSkills[0] ?? match.matchedSkills[0] ?? 'core engineering'} in your Profile.`,
+    );
+  }
+  if (certs === 0) {
+    beforeApplySuggestions.push(
+      'Attach a verifiable certification link in your Profile to strengthen recruiter trust.',
+    );
+  }
+
+  const stackFocus =
+    match.matchedSkills.slice(0, 2).join(' & ') ||
+    match.missingSkills.slice(0, 2).join(' & ') ||
+    'the core stack';
+  const roleLabel = params.roleTitle?.trim() || 'this role';
+
+  const afterApplySuggestions: string[] = [
+    `Practice 3–5 coding & system-design questions focused on ${stackFocus} in XeIO Practice.`,
+    `Send a brief follow-up note to the hiring team highlighting a concrete outcome from your projects for ${roleLabel}.`,
+    'Keep your GitHub / Portfolio links live and test any deployed project demos linked in your CV.',
+    'Track your application stage in CareerSpot → Applications and prepare a 60-second walkthrough of your top project.',
+  ];
+
+  return {
+    ...match,
+    likelihoodPct,
+    likelihoodLabel,
+    likelihoodSummary,
+    beforeApplySuggestions,
+    afterApplySuggestions,
+  };
+}

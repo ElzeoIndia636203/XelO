@@ -3,6 +3,7 @@ import {
   buildTailoredCvData,
   computeOverallCgpaFromSems,
   computeSkillMatch,
+  computeSkillMatchRun,
   extractSkillsFromText,
   normalizeSkillList,
   parseEarnedCerts,
@@ -169,5 +170,31 @@ describe('placement logic', () => {
     expect(parsed).toHaveLength(1);
     expect(parsed[0]!.verified).toBe(true);
     expect(parsed[0]!.issued_date).toBe('2026-10-01');
+  });
+
+  it('computes skillmatch run likelihood and before/after apply suggestions', () => {
+    const high = computeSkillMatchRun({
+      studentSkills: ['Python', 'SQL', 'Docker'],
+      jdSkills: ['Python', 'SQL', 'Docker'],
+      projectCount: 2,
+      verifiedCertCount: 1,
+      roleTitle: 'Backend Engineer',
+    });
+    expect(high.scorePct).toBe(100);
+    expect(high.likelihoodLabel).toBe('High');
+    expect(high.likelihoodPct).toBeGreaterThanOrEqual(85);
+    expect(high.beforeApplySuggestions.length).toBeGreaterThan(0);
+    expect(high.afterApplySuggestions.length).toBeGreaterThan(0);
+
+    const low = computeSkillMatchRun({
+      studentSkills: ['C'],
+      jdSkills: ['Kubernetes', 'Terraform', 'Go', 'AWS'],
+      projectCount: 0,
+      verifiedCertCount: 0,
+      roleTitle: 'Platform Engineer',
+    });
+    expect(low.scorePct).toBe(0);
+    expect(low.likelihoodLabel).toBe('Low');
+    expect(low.beforeApplySuggestions.some((s) => s.includes('Kubernetes'))).toBe(true);
   });
 });
