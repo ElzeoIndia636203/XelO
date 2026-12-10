@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
   Banner,
@@ -148,8 +148,9 @@ export function StudentPlacementsPage() {
         .from('career_news')
         .select('*')
         .eq('active', true)
+        .gte('published_at', new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString())
         .order('published_at', { ascending: false })
-        .limit(6),
+        .limit(18),
     ]);
 
     const courses = (enr ?? [])
@@ -315,6 +316,33 @@ export function StudentPlacementsPage() {
     }
   }
 
+  async function handleRefreshNewsOnly(topics?: string[]) {
+    setSyncing(true);
+    try {
+      await fn('sync-jobs', {
+        mode: 'news',
+        topics: topics ?? data?.cv?.news_topics ?? [],
+        force: true,
+      });
+      reload();
+    } catch (err) {
+      setStatusMsg({ ok: false, text: errorMessage(err) });
+    } finally {
+      setSyncing(false);
+    }
+  }
+
+  useEffect(() => {
+    const id = window.setInterval(() => {
+      if (document.visibilityState !== 'visible') return;
+      void fn('sync-jobs', {
+        mode: 'news',
+        topics: data?.cv?.news_topics ?? [],
+      }).then(() => reload()).catch(() => {});
+    }, 10 * 60 * 1000);
+    return () => window.clearInterval(id);
+  }, [data?.cv?.news_topics, reload]);
+
   async function handleApply(job: PlacementJob) {
     setApplying(true);
     setStatusMsg(null);
@@ -416,6 +444,9 @@ export function StudentPlacementsPage() {
           lead="Skill readiness, job exploration, saved roles, applications, resume preview, and placement news."
           actions={
             <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+              <Link className="btn" to="/student/news">
+                News App
+              </Link>
               <button
                 type="button"
                 className="btn"
@@ -641,11 +672,15 @@ export function StudentPlacementsPage() {
 
             {section === 'overview' ? (
               <PlacementOverviewSection
+                studentId={profile?.id ?? ''}
+                institutionId={institution?.id ?? data?.cv?.institution_id ?? profile?.institution_id ?? ''}
+                initialTopics={data?.cv?.news_topics ?? []}
                 jobs={data?.jobs ?? []}
                 applications={data?.apps ?? []}
                 news={data?.news ?? []}
-                onSync={() => void handleRefreshFeed()}
+                onSyncNews={(topics) => void handleRefreshNewsOnly(topics)}
                 syncing={syncing}
+                onTopicsUpdated={reload}
               />
             ) : null}
 

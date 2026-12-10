@@ -3,7 +3,8 @@ import { Link } from 'react-router-dom';
 import { Banner, Card, Chip, Empty } from '../../../../components/ui';
 import { formatDateTimeIst } from '../../../../lib/format';
 import { buildTailoredCvData, parseEarnedCerts } from '../../../../lib/logic/placement';
-import { supabase } from '../../../../lib/supabase';
+import { fn, supabase } from '../../../../lib/supabase';
+import { NEWS_TOPIC_PRESETS } from '../StudentNewsAppPage';
 import type {
   CareerNewsItem,
   JobApplication,
@@ -441,22 +442,78 @@ export function JobInterestsSection({
 }
 
 export function PlacementOverviewSection({
+  studentId,
+  institutionId,
+  initialTopics,
   jobs,
   applications,
   news,
-  onSync,
+  onSyncNews,
   syncing,
+  onTopicsUpdated,
 }: {
+  studentId: string;
+  institutionId: string;
+  initialTopics: string[];
   jobs: PlacementJob[];
   applications: JobApplication[];
   news: CareerNewsItem[];
-  onSync: () => void;
+  onSyncNews: (topics?: string[]) => void;
   syncing: boolean;
+  onTopicsUpdated: () => void;
 }) {
+  const [topics, setTopics] = useState<string[]>(
+    initialTopics.length > 0 ? initialTopics : ['programming', 'ai', 'webdev', 'devops'],
+  );
+  const [customTopic, setCustomTopic] = useState('');
+  const [savingTopics, setSavingTopics] = useState(false);
+  const [topicMsg, setTopicMsg] = useState<{ ok: boolean; text: string } | null>(null);
+
   const jobById = new Map(jobs.map((j) => [j.id, j]));
   const placedOrShortlisted = applications.filter(
     (a) => a.status === 'offer' || a.status === 'shortlisted' || a.status === 'interview',
   );
+
+  async function persistTopics(nextTopics: string[]) {
+    if (!studentId || !institutionId) return;
+    setSavingTopics(true);
+    setTopicMsg(null);
+    try {
+      const { error } = await supabase.from('student_cv_profiles').upsert(
+        {
+          student_id: studentId,
+          institution_id: institutionId,
+          news_topics: nextTopics,
+          updated_at: new Date().toISOString(),
+        },
+        { onConflict: 'student_id' },
+      );
+      if (error) throw error;
+      setTopics(nextTopics);
+      await fn('sync-jobs', { mode: 'news', topics: nextTopics, force: true });
+      setTopicMsg({ ok: true, text: 'News topics updated and 24h feed refreshed.' });
+      onTopicsUpdated();
+    } catch (err) {
+      setTopicMsg({ ok: false, text: err instanceof Error ? err.message : 'Failed to save topics.' });
+    } finally {
+      setSavingTopics(false);
+    }
+  }
+
+  function toggleTopic(tag: string) {
+    const clean = tag.trim().toLowerCase();
+    const next = topics.includes(clean) ? topics.filter((t) => t !== clean) : [...topics, clean];
+    if (next.length === 0) return;
+    void persistTopics(next);
+  }
+
+  function addCustomTopic() {
+    const clean = customTopic.trim().toLowerCase().replace(/[^a-z0-9-]/g, '');
+    if (!clean) return;
+    setCustomTopic('');
+    if (topics.includes(clean)) return;
+    void persistTopics([...topics, clean]);
+  }
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
@@ -523,9 +580,68 @@ export function PlacementOverviewSection({
       </Card>
 
       <Card
-        title="Trending Industry &amp; Career News"
+        title="Newsfeed Mobile App &amp; Topics"
         actions={
-          <button type="button" className="btn field-sm" disabled={syncing} onClick={onSync}>
+          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
+            <Chip tone="good">10-min Auto-Sync</Chip>
+            <Chip tone="neutral">24h Retention</Chip>
+            <Link className="btn btn-primary field-sm" to="/student/news">
+              Download / Open Mobile News App
+            </Link>
+          </div>
+        }
+      >
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+          {topicMsg ? <Banner tone={topicMsg.ok ? 'ok' : 'err'}>{topicMsg.text}</Banner> : null}
+          <div style={{ fontSize: 13, color: 'var(--muted)' }}>
+            Select or add topics to customize your 24-hour rolling newsfeed (refreshes every 10 minutes), or install the standalone mobile Newsfeed App.
+          </div>
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+            {Array.from(new Set([...NEWS_TOPIC_PRESETS, ...topics])).map((tag) => {
+              const active = topics.includes(tag);
+              return (
+                <button
+                  key={tag}
+                  type="button"
+                  disabled={savingTopics}
+                  className={`btn field-sm ${active ? 'btn-primary' : ''}`}
+                  onClick={() => toggleTopic(tag)}
+                >
+                  {active ? `✓ #${tag}` : `#${tag}`}
+                </button>
+              );
+            })}
+          </div>
+          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+            <input
+              className="field"
+              style={{ flex: '1 1 200px', minWidth: 0 }}
+              placeholder="Add custom topic (e.g. rust, golang, llm)"
+              value={customTopic}
+              onChange={(e) => setCustomTopic(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') {
+                  e.preventDefault();
+                  addCustomTopic();
+                }
+              }}
+            />
+            <button
+              type="button"
+              className="btn btn-primary"
+              disabled={savingTopics || !customTopic.trim()}
+              onClick={addCustomTopic}
+            >
+              + Add Topic
+            </button>
+          </div>
+        </div>
+      </Card>
+
+      <Card
+        title="Trending Industry &amp; Career News (Last 24h)"
+        actions={
+          <button type="button" className="btn field-sm" disabled={syncing} onClick={() => onSyncNews(topics)}>
             {syncing ? 'Syncing…' : 'Refresh News'}
           </button>
         }

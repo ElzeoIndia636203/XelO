@@ -160,35 +160,75 @@ function inferCountry(location: string): string {
   return 'Global';
 }
 
-async function fetchCareerNews(nowIso: string) {
-  try {
-    const res = await fetchWithTimeout('https://dev.to/api/articles?top=7&per_page=6', {}, 8_000);
-    if (!res.ok) return [];
-    const items = (await res.json()) as Array<{
-      id?: number;
-      title?: string;
-      description?: string;
-      url?: string;
-      published_at?: string;
-      tag_list?: string[];
-    }>;
-    return (items ?? [])
-      .filter((a) => a.id && a.title && a.url)
-      .slice(0, 6)
-      .map((a) => ({
-        external_id: `devto-${a.id}`,
-        title: String(a.title).trim().slice(0, 180),
-        summary: String(a.description ?? '').trim().slice(0, 260),
-        source: 'DEV Community',
-        topic: Array.isArray(a.tag_list) && a.tag_list[0] ? a.tag_list[0] : 'Engineering',
-        url: String(a.url).trim(),
-        published_at: a.published_at ? new Date(a.published_at).toISOString() : nowIso,
-        synced_at: nowIso,
-        active: true,
-      }));
-  } catch {
-    return [];
-  }
+async function fetchCareerNews(nowIso: string, topics: string[] = []) {
+  const cleanTopics = Array.from(
+    new Set(
+      topics
+        .map((t) => t.trim().toLowerCase().replace(/[^a-z0-9-]/g, ''))
+        .filter((t) => t.length >= 2 && t.length <= 24),
+    ),
+  ).slice(0, 5);
+
+  const urls = [
+    'https://dev.to/api/articles?top=1&per_page=10',
+    ...cleanTopics.map((t) => `https://dev.to/api/articles?tag=${encodeURIComponent(t)}&top=1&per_page=4`),
+  ];
+
+  const cutoffMs = Date.now() - 24 * 60 * 60 * 1000;
+  const byExtId = new Map<
+    string,
+    {
+      external_id: string;
+      title: string;
+      summary: string;
+      source: string;
+      topic: string;
+      url: string;
+      published_at: string;
+      synced_at: string;
+      active: boolean;
+    }
+  >();
+
+  await Promise.all(
+    urls.map(async (url, idx) => {
+      try {
+        const res = await fetchWithTimeout(url, {}, 8_000);
+        if (!res.ok) return;
+        const items = (await res.json()) as Array<{
+          id?: number;
+          title?: string;
+          description?: string;
+          url?: string;
+          published_at?: string;
+          tag_list?: string[];
+        }>;
+        const requestedTopic = idx > 0 ? cleanTopics[idx - 1] : undefined;
+        for (const a of items ?? []) {
+          if (!a.id || !a.title || !a.url) continue;
+          const pubDate = a.published_at ? new Date(a.published_at) : new Date(nowIso);
+          if (Number.isNaN(pubDate.getTime()) || pubDate.getTime() < cutoffMs) continue;
+          const extId = `devto-${a.id}`;
+          if (byExtId.has(extId)) continue;
+          byExtId.set(extId, {
+            external_id: extId,
+            title: String(a.title).trim().slice(0, 180),
+            summary: String(a.description ?? '').trim().slice(0, 260),
+            source: 'DEV Community',
+            topic: requestedTopic || (Array.isArray(a.tag_list) && a.tag_list[0] ? a.tag_list[0] : 'Engineering'),
+            url: String(a.url).trim(),
+            published_at: pubDate.toISOString(),
+            synced_at: nowIso,
+            active: true,
+          });
+        }
+      } catch {
+        // Ignore transient feed failure
+      }
+    }),
+  );
+
+  return Array.from(byExtId.values()).slice(0, 18);
 }
 
 async function fetchRemotive(nowIso: string): Promise<NormalizedJob[]> {
@@ -377,6 +417,12 @@ Deno.serve(withHandler(async (req: Request, { origin }) => {
 
   const admin = adminClient();
 
+  const mode = body.data?.mode === 'news' ? 'news' : 'all';
+  const requestedTopics = Array.isArray(body.data?.topics)
+    ? body.data.topics.filter((t): t is string => typeof t === 'string')
+    : [];
+  const forceNews = Boolean(body.data?.force) || requestedTopics.length > 0;
+
   if (!isCron) {
     const authHeader = req.headers.get('authorization');
     if (!authHeader) {
@@ -396,7 +442,22 @@ Deno.serve(withHandler(async (req: Request, { origin }) => {
       return json({ error: 'forbidden' }, 403, origin);
     }
     const rolesList = Array.isArray(prof.roles) ? prof.roles : [prof.role];
-    if (!rolesList.includes('super_admin')) {
+    if (mode === 'news') {
+      if (!forceNews) {
+        const { data: latestNews } = await admin
+          .from('career_news')
+          .select('synced_at')
+          .order('synced_at', { ascending: false })
+          .limit(1)
+          .maybeSingle();
+        if (latestNews?.synced_at) {
+          const ageMs = Date.now() - new Date(latestNews.synced_at as string).getTime();
+          if (ageMs < 10 * 60 * 1000) {
+            return json({ ok: true, skipped: true, synced_at: latestNews.synced_at }, 200, origin);
+          }
+        }
+      }
+    } else if (!rolesList.includes('super_admin')) {
       const { data: latest } = await admin
         .from('placement_jobs')
         .select('synced_at')
@@ -414,13 +475,25 @@ Deno.serve(withHandler(async (req: Request, { origin }) => {
   }
 
   const nowIso = new Date().toISOString();
+  const cutoff24h = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
+
+  if (mode === 'news') {
+    const news = await fetchCareerNews(nowIso, requestedTopics);
+    await admin.from('career_news').delete().lt('published_at', cutoff24h);
+    if (news.length > 0) {
+      await admin.from('career_news').upsert(news, { onConflict: 'external_id' });
+    }
+    return json({ ok: true, news_synced: news.length, synced_at: nowIso }, 200, origin);
+  }
+
   const [remotive, arbeitnow, themuse, news] = await Promise.all([
     fetchRemotive(nowIso),
     fetchArbeitnow(nowIso),
     fetchTheMuse(nowIso),
-    fetchCareerNews(nowIso),
+    fetchCareerNews(nowIso, requestedTopics),
   ]);
 
+  await admin.from('career_news').delete().lt('published_at', cutoff24h);
   if (news.length > 0) {
     await admin.from('career_news').upsert(news, { onConflict: 'external_id' });
   }

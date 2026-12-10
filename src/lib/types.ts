@@ -614,6 +614,7 @@ export interface StudentCvProfile {
   achievements: string[];
   certifications_earned: string[];
   preferred_roles: string[];
+  news_topics?: string[];
   updated_at: string;
 }
 

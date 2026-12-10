@@ -1,0 +1,24 @@
+{
+  "name": "CareerSpot Newsfeed · XeIO",
+  "short_name": "XeIO News",
+  "description": "Live 10-minute tech & placement newsfeed with custom topics and 24-hour rolling retention.",
+  "start_url": "/app/student/news",
+  "scope": "/app/student/news",
+  "display": "standalone",
+  "background_color": "#141413",
+  "theme_color": "#141413",
+  "icons": [
+    {
+      "src": "/brand/xeio-192.png?v=2",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "/brand/xeio-512.png?v=2",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}

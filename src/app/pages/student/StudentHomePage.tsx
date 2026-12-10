@@ -193,6 +193,7 @@ export function StudentHomePage() {
   const { data: careerData, isLoading: careerLoading } = useQuery<HomeCareerData>({
     queryKey: ['student', 'home-career', uid],
     enabled: Boolean(uid),
+    refetchInterval: 10 * 60 * 1000,
     queryFn: async () => {
       try {
         const [{ data: jobs }, { data: cv }, { data: actions }, { data: apps }, { data: news }, { data: enr }] =
@@ -218,8 +219,9 @@ export function StudentHomePage() {
               .from('career_news')
               .select('*')
               .eq('active', true)
+              .gte('published_at', new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString())
               .order('published_at', { ascending: false })
-              .limit(4),
+              .limit(6),
             supabase.from('enrollments').select('course:courses(allowed_langs)').eq('student_id', uid),
           ]);
         const langMap: Record<string, string> = {
