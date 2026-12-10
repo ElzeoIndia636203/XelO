@@ -223,11 +223,25 @@ export function StudentPlacementsPage() {
   }, [data?.jobs]);
 
   const countries = useMemo(() => {
-    const set = new Set<string>();
+    const base = [
+      'India',
+      'United States',
+      'United Kingdom',
+      'Germany',
+      'Canada',
+      'Singapore',
+      'United Arab Emirates',
+      'Australia',
+      'Europe',
+      'Worldwide',
+      'Global',
+    ];
+    const set = new Set<string>(base);
     for (const j of data?.jobs ?? []) {
       if (j.country) set.add(j.country);
     }
-    return Array.from(set).sort();
+    const extras = Array.from(set).filter((c) => !base.includes(c)).sort();
+    return [...base, ...extras];
   }, [data?.jobs]);
 
   const fields = useMemo(() => {

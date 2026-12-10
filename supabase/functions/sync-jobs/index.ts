@@ -150,11 +150,14 @@ function inferExperience(title: string, levelHint?: string): string {
 
 function inferCountry(location: string): string {
   const l = location.toLowerCase();
-  if (/\b(india|bangalore|bengaluru|pune|hyderabad|mumbai|delhi|chennai|noida|gurugram)\b/.test(l)) return 'India';
+  if (/\b(india|bangalore|bengaluru|pune|hyderabad|mumbai|delhi|chennai|noida|gurugram|gurgaon|kolkata|ahmedabad|jaipur|kochi|indore)\b/.test(l)) return 'India';
   if (/\b(usa|united states|u\.s\.|california|new york|san francisco|texas|seattle|austin|boston|chicago)\b/.test(l)) return 'United States';
   if (/\b(uk|united kingdom|london|manchester|england)\b/.test(l)) return 'United Kingdom';
   if (/\b(germany|berlin|munich|hamburg|frankfurt|stuttgart|darmstadt)\b/.test(l)) return 'Germany';
   if (/\b(canada|toronto|vancouver|montreal)\b/.test(l)) return 'Canada';
+  if (/\b(singapore)\b/.test(l)) return 'Singapore';
+  if (/\b(dubai|uae|united arab emirates|abu dhabi)\b/.test(l)) return 'United Arab Emirates';
+  if (/\b(australia|sydney|melbourne)\b/.test(l)) return 'Australia';
   if (/\b(europe|eu|emea)\b/.test(l)) return 'Europe';
   if (/\b(worldwide|anywhere|global|remote|flexible)\b/.test(l)) return 'Worldwide';
   return 'Global';
@@ -347,6 +350,10 @@ async function fetchArbeitnow(nowIso: string): Promise<NormalizedJob[]> {
 
 async function fetchTheMuse(nowIso: string): Promise<NormalizedJob[]> {
   const endpoints = [
+    'https://www.themuse.com/api/public/jobs?category=Software%20Engineering&location=Bangalore%2C%20India&page=1',
+    'https://www.themuse.com/api/public/jobs?category=Software%20Engineering&location=Pune%2C%20India&page=1',
+    'https://www.themuse.com/api/public/jobs?category=Software%20Engineering&location=Hyderabad%2C%20India&page=1',
+    'https://www.themuse.com/api/public/jobs?category=Software%20Engineering&location=Mumbai%2C%20India&page=1',
     'https://www.themuse.com/api/public/jobs?category=Software%20Engineering&level=Internship&page=1',
     'https://www.themuse.com/api/public/jobs?category=Software%20Engineering&level=Entry%20Level&page=1',
     'https://www.themuse.com/api/public/jobs?category=Software%20Engineering&page=1',
