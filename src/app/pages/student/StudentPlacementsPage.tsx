@@ -1293,9 +1293,21 @@ export function StudentPlacementsPage() {
             </div>
 
             <div style={{ display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8 }}>
-              <button type="button" className="btn" onClick={() => window.print()}>
-                Print / Save PDF
-              </button>
+              <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                <button type="button" className="btn" onClick={() => window.print()}>
+                  Print / Save PDF
+                </button>
+                {cvJob.apply_url ? (
+                  <a
+                    href={cvJob.apply_url}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="btn"
+                  >
+                    Open Source Link ({cvJob.source})
+                  </a>
+                ) : null}
+              </div>
               <div style={{ display: 'flex', gap: 8 }}>
                 <button type="button" className="btn" onClick={() => setCvJob(null)}>
                   Cancel

@@ -3,7 +3,17 @@ import { fetchWithTimeout, json, readJsonBody, withHandler } from '../_shared/ht
 
 interface NormalizedJob {
   external_id: string;
-  source: 'remotive' | 'arbeitnow' | 'themuse';
+  source:
+    | 'remotive'
+    | 'arbeitnow'
+    | 'themuse'
+    | 'greenhouse'
+    | 'lever'
+    | 'jobicy'
+    | 'himalayas'
+    | 'adzuna'
+    | 'jooble'
+    | 'jsearch';
   title: string;
   company: string;
   location: string;
@@ -414,6 +424,419 @@ async function fetchTheMuse(nowIso: string): Promise<NormalizedJob[]> {
   return out;
 }
 
+async function fetchGreenhouse(nowIso: string): Promise<NormalizedJob[]> {
+  const boards = [
+    { slug: 'razorpay', company: 'Razorpay' },
+    { slug: 'postman', company: 'Postman' },
+    { slug: 'browserstack', company: 'BrowserStack' },
+    { slug: 'groww', company: 'Groww' },
+    { slug: 'phonepe', company: 'PhonePe' },
+    { slug: 'meesho', company: 'Meesho' },
+  ];
+  const out: NormalizedJob[] = [];
+  await Promise.all(
+    boards.map(async ({ slug, company }) => {
+      try {
+        const res = await fetchWithTimeout(
+          `https://boards-api.greenhouse.io/v1/boards/${slug}/jobs?content=true`,
+          {},
+          10_000,
+        );
+        if (!res.ok) return;
+        const data = (await res.json()) as {
+          jobs?: Array<{
+            id?: number;
+            title?: string;
+            absolute_url?: string;
+            location?: { name?: string };
+            updated_at?: string;
+            content?: string;
+          }>;
+        };
+        let count = 0;
+        for (const j of data.jobs ?? []) {
+          if (!j.id || !j.title || !j.absolute_url) continue;
+          const desc = stripHtml(j.content ?? '');
+          if (!isEnglishTechJob(String(j.title), desc)) continue;
+          const loc = String(j.location?.name || 'India').trim();
+          out.push({
+            external_id: `${slug}-${j.id}`,
+            source: 'greenhouse',
+            title: String(j.title).trim(),
+            company,
+            location: loc,
+            country: inferCountry(loc),
+            remote_type: /remote/i.test(loc) ? 'remote' : /hybrid/i.test(loc) ? 'hybrid' : 'onsite',
+            job_type: inferJobType(String(j.title), 'full_time'),
+            field: inferField(String(j.title)),
+            experience_level: inferExperience(String(j.title)),
+            salary_text: '',
+            description: desc,
+            required_skills: extractSkills(String(j.title), desc),
+            apply_url: String(j.absolute_url).trim(),
+            posted_at: j.updated_at ? new Date(j.updated_at).toISOString() : nowIso,
+            synced_at: nowIso,
+            active: true,
+          });
+          count += 1;
+          if (count >= 6) break;
+        }
+      } catch {
+        // Ignore individual ATS board failure
+      }
+    }),
+  );
+  return out;
+}
+
+async function fetchLever(nowIso: string): Promise<NormalizedJob[]> {
+  const boards = [
+    { slug: 'cred', company: 'CRED' },
+    { slug: 'fampay', company: 'FamPay' },
+    { slug: 'atlassian', company: 'Atlassian' },
+  ];
+  const out: NormalizedJob[] = [];
+  await Promise.all(
+    boards.map(async ({ slug, company }) => {
+      try {
+        const res = await fetchWithTimeout(`https://api.lever.co/v0/postings/${slug}?mode=json`, {}, 10_000);
+        if (!res.ok) return;
+        const items = (await res.json()) as Array<{
+          id?: string;
+          text?: string;
+          hostedUrl?: string;
+          applyUrl?: string;
+          descriptionPlain?: string;
+          createdAt?: number;
+          categories?: { location?: string; commitment?: string; team?: string };
+        }>;
+        let count = 0;
+        for (const j of items ?? []) {
+          const url = j.hostedUrl || j.applyUrl;
+          if (!j.id || !j.text || !url) continue;
+          const desc = String(j.descriptionPlain ?? '').trim().slice(0, 8000);
+          if (!isEnglishTechJob(String(j.text), desc)) continue;
+          const loc = String(j.categories?.location || 'India').trim();
+          out.push({
+            external_id: `${slug}-${j.id}`,
+            source: 'lever',
+            title: String(j.text).trim(),
+            company,
+            location: loc,
+            country: inferCountry(loc),
+            remote_type: /remote/i.test(loc) ? 'remote' : /hybrid/i.test(loc) ? 'hybrid' : 'onsite',
+            job_type: inferJobType(String(j.text), j.categories?.commitment),
+            field: inferField(String(j.text), j.categories?.team),
+            experience_level: inferExperience(String(j.text)),
+            salary_text: '',
+            description: desc,
+            required_skills: extractSkills(String(j.text), desc),
+            apply_url: String(url).trim(),
+            posted_at: j.createdAt ? new Date(j.createdAt).toISOString() : nowIso,
+            synced_at: nowIso,
+            active: true,
+          });
+          count += 1;
+          if (count >= 6) break;
+        }
+      } catch {
+        // Ignore individual Lever board failure
+      }
+    }),
+  );
+  return out;
+}
+
+async function fetchJobicy(nowIso: string): Promise<NormalizedJob[]> {
+  const urls = [
+    'https://jobicy.com/api/v2/remote-jobs?count=15&geo=india',
+    'https://jobicy.com/api/v2/remote-jobs?count=15&industry=engineering',
+  ];
+  const out: NormalizedJob[] = [];
+  const seen = new Set<string>();
+  for (const url of urls) {
+    try {
+      const res = await fetchWithTimeout(url, {}, 10_000);
+      if (!res.ok) continue;
+      const data = (await res.json()) as {
+        jobs?: Array<{
+          id?: number;
+          jobTitle?: string;
+          companyName?: string;
+          jobGeo?: string;
+          jobType?: string;
+          jobLevel?: string;
+          jobIndustry?: string[];
+          jobExcerpt?: string;
+          jobDescription?: string;
+          url?: string;
+          pubDate?: string;
+        }>;
+      };
+      for (const j of data.jobs ?? []) {
+        if (!j.id || !j.jobTitle || !j.companyName || !j.url) continue;
+        const extId = String(j.id);
+        if (seen.has(extId)) continue;
+        seen.add(extId);
+        const desc = stripHtml(j.jobDescription || j.jobExcerpt || '');
+        if (!isEnglishTechJob(String(j.jobTitle), desc)) continue;
+        const loc = String(j.jobGeo || 'Worldwide').trim();
+        out.push({
+          external_id: extId,
+          source: 'jobicy',
+          title: String(j.jobTitle).trim(),
+          company: String(j.companyName).trim(),
+          location: loc,
+          country: inferCountry(loc),
+          remote_type: 'remote',
+          job_type: inferJobType(String(j.jobTitle), j.jobType),
+          field: inferField(String(j.jobTitle), Array.isArray(j.jobIndustry) ? j.jobIndustry.join(' ') : ''),
+          experience_level: inferExperience(String(j.jobTitle), j.jobLevel),
+          salary_text: '',
+          description: desc,
+          required_skills: extractSkills(String(j.jobTitle), desc),
+          apply_url: String(j.url).trim(),
+          posted_at: j.pubDate ? new Date(j.pubDate).toISOString() : nowIso,
+          synced_at: nowIso,
+          active: true,
+        });
+      }
+    } catch {
+      // Ignore transient Jobicy failure
+    }
+  }
+  return out;
+}
+
+async function fetchHimalayas(nowIso: string): Promise<NormalizedJob[]> {
+  try {
+    const res = await fetchWithTimeout('https://himalayas.app/jobs/api?limit=25', {}, 10_000);
+    if (!res.ok) return [];
+    const data = (await res.json()) as {
+      jobs?: Array<{
+        guid?: string;
+        title?: string;
+        companyName?: string;
+        applicationLink?: string;
+        description?: string;
+        excerpt?: string;
+        locationRestrictions?: string[];
+        employmentType?: string;
+        seniority?: string[];
+        categories?: string[];
+        pubDate?: number;
+      }>;
+    };
+    const out: NormalizedJob[] = [];
+    for (const j of data.jobs ?? []) {
+      const url = j.applicationLink || j.guid;
+      if (!j.title || !j.companyName || !url) continue;
+      const desc = stripHtml(j.description || j.excerpt || '');
+      if (!isEnglishTechJob(String(j.title), desc, j.categories ?? [])) continue;
+      const loc = Array.isArray(j.locationRestrictions) && j.locationRestrictions.length > 0
+        ? j.locationRestrictions.join(', ')
+        : 'Worldwide';
+      out.push({
+        external_id: String(j.guid || url).slice(0, 180),
+        source: 'himalayas',
+        title: String(j.title).trim(),
+        company: String(j.companyName).trim(),
+        location: loc,
+        country: inferCountry(loc),
+        remote_type: 'remote',
+        job_type: inferJobType(String(j.title), j.employmentType),
+        field: inferField(String(j.title), Array.isArray(j.categories) ? j.categories.join(' ') : ''),
+        experience_level: inferExperience(String(j.title), Array.isArray(j.seniority) ? j.seniority.join(' ') : ''),
+        salary_text: '',
+        description: desc,
+        required_skills: extractSkills(String(j.title), desc, j.categories ?? []),
+        apply_url: String(url).trim(),
+        posted_at: typeof j.pubDate === 'number' ? new Date(j.pubDate * 1000).toISOString() : nowIso,
+        synced_at: nowIso,
+        active: true,
+      });
+    }
+    return out;
+  } catch {
+    return [];
+  }
+}
+
+async function fetchAdzunaIndia(nowIso: string): Promise<NormalizedJob[]> {
+  const appId = Deno.env.get('ADZUNA_APP_ID')?.trim();
+  const appKey = Deno.env.get('ADZUNA_APP_KEY')?.trim();
+  if (!appId || !appKey) return [];
+  try {
+    const url = `https://api.adzuna.com/v1/api/jobs/in/search/1?app_id=${encodeURIComponent(appId)}&app_key=${encodeURIComponent(appKey)}&results_per_page=20&what=software%20developer%20engineer&content-type=application/json`;
+    const res = await fetchWithTimeout(url, {}, 10_000);
+    if (!res.ok) return [];
+    const data = (await res.json()) as {
+      results?: Array<{
+        id?: string;
+        title?: string;
+        company?: { display_name?: string };
+        location?: { display_name?: string };
+        description?: string;
+        redirect_url?: string;
+        created?: string;
+        contract_type?: string;
+        salary_min?: number;
+        salary_max?: number;
+      }>;
+    };
+    const out: NormalizedJob[] = [];
+    for (const j of data.results ?? []) {
+      if (!j.id || !j.title || !j.redirect_url) continue;
+      const desc = stripHtml(j.description ?? '');
+      const loc = String(j.location?.display_name || 'India').trim();
+      const salary =
+        j.salary_min || j.salary_max
+          ? `₹${Math.round((j.salary_min ?? j.salary_max ?? 0) / 1000)}k–₹${Math.round((j.salary_max ?? j.salary_min ?? 0) / 1000)}k`
+          : '';
+      out.push({
+        external_id: String(j.id),
+        source: 'adzuna',
+        title: String(j.title).trim(),
+        company: String(j.company?.display_name || 'Hiring Company').trim(),
+        location: loc,
+        country: 'India',
+        remote_type: /remote/i.test(loc) ? 'remote' : 'onsite',
+        job_type: inferJobType(String(j.title), j.contract_type),
+        field: inferField(String(j.title)),
+        experience_level: inferExperience(String(j.title)),
+        salary_text: salary,
+        description: desc,
+        required_skills: extractSkills(String(j.title), desc),
+        apply_url: String(j.redirect_url).trim(),
+        posted_at: j.created ? new Date(j.created).toISOString() : nowIso,
+        synced_at: nowIso,
+        active: true,
+      });
+    }
+    return out;
+  } catch {
+    return [];
+  }
+}
+
+async function fetchJoobleIndia(nowIso: string): Promise<NormalizedJob[]> {
+  const apiKey = Deno.env.get('JOOBLE_API_KEY')?.trim();
+  if (!apiKey) return [];
+  try {
+    const res = await fetchWithTimeout(
+      `https://jooble.org/api/${encodeURIComponent(apiKey)}`,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ keywords: 'software engineer developer intern', location: 'India', page: 1 }),
+      },
+      10_000,
+    );
+    if (!res.ok) return [];
+    const data = (await res.json()) as {
+      jobs?: Array<{
+        id?: string | number;
+        title?: string;
+        company?: string;
+        location?: string;
+        snippet?: string;
+        salary?: string;
+        link?: string;
+        type?: string;
+        updated?: string;
+      }>;
+    };
+    const out: NormalizedJob[] = [];
+    for (const j of data.jobs ?? []) {
+      if (!j.title || !j.link) continue;
+      const desc = stripHtml(j.snippet ?? '');
+      const loc = String(j.location || 'India').trim();
+      out.push({
+        external_id: String(j.id || j.link).slice(0, 180),
+        source: 'jooble',
+        title: String(j.title).trim(),
+        company: String(j.company || 'Hiring Company').trim(),
+        location: loc,
+        country: inferCountry(loc) === 'Global' ? 'India' : inferCountry(loc),
+        remote_type: /remote/i.test(loc) ? 'remote' : 'onsite',
+        job_type: inferJobType(String(j.title), j.type),
+        field: inferField(String(j.title)),
+        experience_level: inferExperience(String(j.title)),
+        salary_text: String(j.salary || '').trim(),
+        description: desc,
+        required_skills: extractSkills(String(j.title), desc),
+        apply_url: String(j.link).trim(),
+        posted_at: j.updated ? new Date(j.updated).toISOString() : nowIso,
+        synced_at: nowIso,
+        active: true,
+      });
+    }
+    return out;
+  } catch {
+    return [];
+  }
+}
+
+async function fetchJSearchIndia(nowIso: string): Promise<NormalizedJob[]> {
+  const rapidKey = Deno.env.get('JSEARCH_API_KEY')?.trim();
+  if (!rapidKey) return [];
+  try {
+    const res = await fetchWithTimeout(
+      'https://jsearch.p.rapidapi.com/search?query=software%20engineer%20developer%20intern%20in%20India&page=1&num_pages=1',
+      {
+        headers: {
+          'x-rapidapi-key': rapidKey,
+          'x-rapidapi-host': 'jsearch.p.rapidapi.com',
+        },
+      },
+      10_000,
+    );
+    if (!res.ok) return [];
+    const data = (await res.json()) as {
+      data?: Array<{
+        job_id?: string;
+        job_title?: string;
+        employer_name?: string;
+        job_city?: string;
+        job_country?: string;
+        job_is_remote?: boolean;
+        job_employment_type?: string;
+        job_description?: string;
+        job_apply_link?: string;
+        job_posted_at_datetime_utc?: string;
+      }>;
+    };
+    const out: NormalizedJob[] = [];
+    for (const j of data.data ?? []) {
+      if (!j.job_id || !j.job_title || !j.job_apply_link) continue;
+      const desc = stripHtml(j.job_description ?? '');
+      const loc = [j.job_city, j.job_country].filter(Boolean).join(', ') || 'India';
+      out.push({
+        external_id: String(j.job_id),
+        source: 'jsearch',
+        title: String(j.job_title).trim(),
+        company: String(j.employer_name || 'Hiring Company').trim(),
+        location: loc,
+        country: inferCountry(loc) === 'Global' ? 'India' : inferCountry(loc),
+        remote_type: j.job_is_remote ? 'remote' : 'onsite',
+        job_type: inferJobType(String(j.job_title), j.job_employment_type),
+        field: inferField(String(j.job_title)),
+        experience_level: inferExperience(String(j.job_title)),
+        salary_text: '',
+        description: desc,
+        required_skills: extractSkills(String(j.job_title), desc),
+        apply_url: String(j.job_apply_link).trim(),
+        posted_at: j.job_posted_at_datetime_utc ? new Date(j.job_posted_at_datetime_utc).toISOString() : nowIso,
+        synced_at: nowIso,
+        active: true,
+      });
+    }
+    return out;
+  } catch {
+    return [];
+  }
+}
+
 Deno.serve(withHandler(async (req: Request, { origin }) => {
   const body = await readJsonBody<Record<string, unknown>>(req, 64 * 1024);
   if (!body.ok) return body.res;
@@ -493,10 +916,29 @@ Deno.serve(withHandler(async (req: Request, { origin }) => {
     return json({ ok: true, news_synced: news.length, synced_at: nowIso }, 200, origin);
   }
 
-  const [remotive, arbeitnow, themuse, news] = await Promise.all([
+  const [
+    remotive,
+    arbeitnow,
+    themuse,
+    greenhouse,
+    lever,
+    jobicy,
+    himalayas,
+    adzuna,
+    jooble,
+    jsearch,
+    news,
+  ] = await Promise.all([
     fetchRemotive(nowIso),
     fetchArbeitnow(nowIso),
     fetchTheMuse(nowIso),
+    fetchGreenhouse(nowIso),
+    fetchLever(nowIso),
+    fetchJobicy(nowIso),
+    fetchHimalayas(nowIso),
+    fetchAdzunaIndia(nowIso),
+    fetchJoobleIndia(nowIso),
+    fetchJSearchIndia(nowIso),
     fetchCareerNews(nowIso, requestedTopics),
   ]);
 
@@ -505,9 +947,21 @@ Deno.serve(withHandler(async (req: Request, { origin }) => {
     await admin.from('career_news').upsert(news, { onConflict: 'external_id' });
   }
 
-  const rawAll = [...remotive, ...arbeitnow, ...themuse];
+  const rawAll = [
+    ...remotive,
+    ...arbeitnow,
+    ...themuse,
+    ...greenhouse,
+    ...lever,
+    ...jobicy,
+    ...himalayas,
+    ...adzuna,
+    ...jooble,
+    ...jsearch,
+  ];
   const dedupedMap = new Map<string, NormalizedJob>();
   for (const job of rawAll) {
+    if (!job.apply_url) continue;
     dedupedMap.set(`${job.source}::${job.external_id}`, job);
   }
   const all = Array.from(dedupedMap.values());
@@ -537,6 +991,13 @@ Deno.serve(withHandler(async (req: Request, { origin }) => {
         remotive: remotive.length,
         arbeitnow: arbeitnow.length,
         themuse: themuse.length,
+        greenhouse: greenhouse.length,
+        lever: lever.length,
+        jobicy: jobicy.length,
+        himalayas: himalayas.length,
+        adzuna: adzuna.length,
+        jooble: jooble.length,
+        jsearch: jsearch.length,
       },
       synced_at: nowIso,
     },

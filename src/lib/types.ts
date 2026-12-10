@@ -621,7 +621,18 @@ export interface StudentCvProfile {
 export interface PlacementJob {
   id: string;
   external_id: string;
-  source: 'remotive' | 'arbeitnow' | 'themuse' | 'manual';
+  source:
+    | 'remotive'
+    | 'arbeitnow'
+    | 'themuse'
+    | 'greenhouse'
+    | 'lever'
+    | 'jobicy'
+    | 'himalayas'
+    | 'adzuna'
+    | 'jooble'
+    | 'jsearch'
+    | 'manual';
   title: string;
   company: string;
   location: string;
