@@ -1128,9 +1128,83 @@ export function EngagementsStep({
                 activeActivity.kind === 'ppt' ||
                 activeActivity.kind === 'pdf') && (
                 <div style={{ marginTop: 14, fontSize: 13, color: 'var(--muted)' }}>
-                  Responses / completions recorded: <strong>{responses.length}</strong>
+                  Responses / completions recorded: <strong>{responses.filter((r) => r.question_index >= 0).length}</strong>
                 </div>
               )}
+
+              {(() => {
+                const joinedMap = new Map<string, string>();
+                const leftEarlyMap = new Map<string, string>();
+                for (const r of responses) {
+                  if (r.question_index === -1) joinedMap.set(r.student_id, r.created_at);
+                  if (r.question_index === -2) leftEarlyMap.set(r.student_id, r.created_at);
+                }
+                const attRows = studentProfiles.map((p) => {
+                  const joinedAt = joinedMap.get(p.id) ?? null;
+                  const leftAt = leftEarlyMap.get(p.id) ?? null;
+                  const status: 'Present' | 'Absent (Left early)' | 'Absent' | 'Not joined' = leftAt
+                    ? 'Absent (Left early)'
+                    : joinedAt
+                      ? 'Present'
+                      : activeActivity.status === 'live'
+                        ? 'Not joined'
+                        : 'Absent';
+                  return { id: p.id, name: p.full_name, roll: p.roll_no ?? '', status, joinedAt, leftAt };
+                });
+                const presentCount = attRows.filter((r) => r.status === 'Present').length;
+                const absentCount = attRows.filter((r) => r.status.startsWith('Absent')).length;
+
+                return (
+                  <div style={{ marginTop: 18 }}>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
+                      <span className="mono" style={{ fontSize: 11, color: 'var(--muted)' }}>
+                        ENGAGEMENT ATTENDANCE REPORT
+                      </span>
+                      <span className="mono" style={{ fontSize: 11 }}>
+                        Present: <strong>{presentCount}</strong> · Absent: <strong>{absentCount}</strong>
+                      </span>
+                    </div>
+                    {attRows.length === 0 ? (
+                      <div style={{ fontSize: 13, color: 'var(--muted)' }}>No students enrolled yet.</div>
+                    ) : (
+                      <table>
+                        <thead>
+                          <tr>
+                            <th>Roll No</th>
+                            <th>Student</th>
+                            <th>Status</th>
+                            <th>Joined</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {attRows.map((row) => (
+                            <tr key={row.id}>
+                              <td className="mono">{row.roll || '—'}</td>
+                              <td>{row.name}</td>
+                              <td>
+                                <Chip
+                                  tone={
+                                    row.status === 'Present'
+                                      ? 'good'
+                                      : row.status === 'Not joined'
+                                        ? 'neutral'
+                                        : 'bad'
+                                  }
+                                >
+                                  {row.status}
+                                </Chip>
+                              </td>
+                              <td className="mono" style={{ fontSize: 11 }}>
+                                {row.joinedAt ? formatDateTimeIst(row.joinedAt) : '—'}
+                              </td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    )}
+                  </div>
+                );
+              })()}
             </Card>
           )}
         </div>
@@ -1317,16 +1391,99 @@ export function EngagementsStep({
               {meet.raisedHands.length > 0 && (
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
                   <span className="mono" style={{ fontSize: 11, opacity: 0.75 }}>Raised hands</span>
-                  {meet.raisedHands.map((h) => (
-                    <button
-                      key={h.studentId}
-                      type="button"
-                      className="btn field-sm"
-                      onClick={() => meet.clearHand(h.studentId)}
-                    >
-                      ✋ {h.name} ×
-                    </button>
-                  ))}
+                  {meet.raisedHands.map((h) => {
+                    const isAllowed = meet.allowedSpeakers.has(h.studentId);
+                    return (
+                      <div
+                        key={h.studentId}
+                        style={{
+                          display: 'flex',
+                          justifyContent: 'space-between',
+                          alignItems: 'center',
+                          gap: 6,
+                          padding: '6px 8px',
+                          borderRadius: 8,
+                          background: 'rgba(255,255,255,0.08)',
+                        }}
+                      >
+                        <span style={{ fontSize: 12 }}>✋ {h.name}</span>
+                        {isAllowed ? (
+                          <button
+                            type="button"
+                            className="btn field-sm"
+                            style={{ color: '#FCA5A5' }}
+                            onClick={() => void meet.revokeStudentMic(h.studentId)}
+                          >
+                            Revoke Mic
+                          </button>
+                        ) : (
+                          <button
+                            type="button"
+                            className="btn btn-teal field-sm"
+                            onClick={() => void meet.allowStudentToSpeak(h.studentId)}
+                          >
+                            Allow to Speak
+                          </button>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+
+              {meet.studentStreams.size > 0 && (
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+                  <span className="mono" style={{ fontSize: 11, opacity: 0.75 }}>
+                    Student Cameras ({meet.studentStreams.size})
+                  </span>
+                  <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 6 }}>
+                    {Array.from(meet.studentStreams.entries()).map(([sid, sStream]) => {
+                      const prof = profileMap.get(sid);
+                      const isSpk = meet.allowedSpeakers.has(sid);
+                      return (
+                        <div
+                          key={sid}
+                          style={{
+                            borderRadius: 8,
+                            overflow: 'hidden',
+                            border: isSpk ? '2px solid #34D399' : '1px solid rgba(255,255,255,0.16)',
+                            background: '#000',
+                          }}
+                        >
+                          <video
+                            autoPlay
+                            playsInline
+                            muted={!isSpk}
+                            ref={(el) => {
+                              if (el && el.srcObject !== sStream) el.srcObject = sStream;
+                            }}
+                            style={{ width: '100%', height: 74, objectFit: 'cover', display: 'block' }}
+                          />
+                          <div
+                            style={{
+                              padding: '3px 6px',
+                              fontSize: 10,
+                              display: 'flex',
+                              justifyContent: 'space-between',
+                              alignItems: 'center',
+                              background: 'rgba(15,23,42,0.85)',
+                            }}
+                          >
+                            <span>{prof?.full_name ?? 'Student'}</span>
+                            {isSpk && (
+                              <button
+                                type="button"
+                                style={{ background: 'none', border: 'none', color: '#FCA5A5', cursor: 'pointer', fontSize: 10 }}
+                                onClick={() => void meet.revokeStudentMic(sid)}
+                              >
+                                Mute
+                              </button>
+                            )}
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
                 </div>
               )}
             </div>

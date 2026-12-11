@@ -23,6 +23,8 @@ export function useFacultyBroadcast(activityId: string | null, isLive: boolean) 
   const [localStream, setLocalStream] = useState<MediaStream | null>(null);
   const [peersCount, setPeersCount] = useState(0);
   const [raisedHands, setRaisedHands] = useState<RaisedHand[]>([]);
+  const [allowedSpeakers, setAllowedSpeakers] = useState<Set<string>>(() => new Set());
+  const [studentStreams, setStudentStreams] = useState<Map<string, MediaStream>>(() => new Map());
   const [presenterNote, setPresenterNote] = useState('');
   const [slideIndex, setSlideIndex] = useState(0);
   const [mediaError, setMediaError] = useState<string | null>(null);
@@ -30,6 +32,7 @@ export function useFacultyBroadcast(activityId: string | null, isLive: boolean) 
   const channelRef = useRef<RealtimeChannel | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
   const pcsRef = useRef<Map<string, RTCPeerConnection>>(new Map());
+  const studentRecvPcsRef = useRef<Map<string, RTCPeerConnection>>(new Map());
   const stateRef = useRef<PresenterState>({ micOn: false, camOn: false, note: '', slideIndex: 0 });
 
   useEffect(() => {
@@ -86,6 +89,7 @@ export function useFacultyBroadcast(activityId: string | null, isLive: boolean) 
   useEffect(() => {
     if (!activityId || !isLive) return;
     const pcs = pcsRef.current;
+    const recvPcs = studentRecvPcsRef.current;
     const ch = supabase.channel(`meet-${activityId}`, {
       config: { broadcast: { self: false } },
     });
@@ -113,6 +117,51 @@ export function useFacultyBroadcast(activityId: string | null, isLive: boolean) 
       }
     });
 
+    ch.on('broadcast', { event: 'student_offer' }, async ({ payload }) => {
+      const p = payload as { studentId?: string; sdp?: RTCSessionDescriptionInit };
+      if (!p.studentId || !p.sdp) return;
+      const sid = p.studentId;
+      recvPcs.get(sid)?.close();
+      const pc = new RTCPeerConnection({ iceServers: ICE_SERVERS });
+      recvPcs.set(sid, pc);
+
+      const remoteStream = new MediaStream();
+      pc.ontrack = (ev) => {
+        for (const t of ev.streams[0]?.getTracks() ?? [ev.track]) {
+          remoteStream.addTrack(t);
+        }
+        setStudentStreams((prev) => new Map(prev).set(sid, new MediaStream(remoteStream.getTracks())));
+      };
+
+      pc.onicecandidate = (ev) => {
+        if (ev.candidate) {
+          void ch.send({
+            type: 'broadcast',
+            event: 'student_ice',
+            payload: { target: sid, from: 'faculty', candidate: ev.candidate.toJSON() },
+          });
+        }
+      };
+
+      await pc.setRemoteDescription(new RTCSessionDescription(p.sdp));
+      const answer = await pc.createAnswer();
+      await pc.setLocalDescription(answer);
+      await ch.send({
+        type: 'broadcast',
+        event: 'faculty_answer',
+        payload: { target: sid, sdp: answer },
+      });
+    });
+
+    ch.on('broadcast', { event: 'student_ice' }, ({ payload }) => {
+      const p = payload as { target?: string; from?: string; candidate?: RTCIceCandidateInit };
+      if (p.target !== 'faculty' || !p.from || !p.candidate) return;
+      const pc = recvPcs.get(p.from);
+      if (pc && pc.signalingState !== 'closed') {
+        void pc.addIceCandidate(new RTCIceCandidate(p.candidate));
+      }
+    });
+
     ch.on('broadcast', { event: 'rtc_ice' }, ({ payload }) => {
       const p = payload as { target?: string; from?: string; candidate?: RTCIceCandidateInit };
       if (p.target !== 'faculty' || !p.from || !p.candidate) return;
@@ -127,7 +176,7 @@ export function useFacultyBroadcast(activityId: string | null, isLive: boolean) 
       if (!p.studentId) return;
       setRaisedHands((prev) => {
         const filtered = prev.filter((h) => h.studentId !== p.studentId);
-        return [{ studentId: p.studentId!, name: p.name || 'Student', ts: Date.now() }, ...filtered].slice(0, 12);
+        return [{ studentId: p.studentId!, name: p.name || 'Student', ts: Date.now() }, ...filtered].slice(0, 20);
       });
     });
 
@@ -135,8 +184,11 @@ export function useFacultyBroadcast(activityId: string | null, isLive: boolean) 
 
     return () => {
       for (const pc of pcs.values()) pc.close();
+      for (const pc of recvPcs.values()) pc.close();
       pcs.clear();
+      recvPcs.clear();
       setPeersCount(0);
+      setStudentStreams(new Map());
       channelRef.current = null;
       void supabase.removeChannel(ch);
     };
@@ -165,11 +217,9 @@ export function useFacultyBroadcast(activityId: string | null, isLive: boolean) 
       setMicOn(wantAudio);
       setCamOn(wantVideo);
 
-      // Re-negotiate with all connected students
       for (const sid of pcsRef.current.keys()) {
         void createOfferForStudent(sid);
       }
-      // Ask any listening students to re-join so they receive the new media tracks
       await channelRef.current?.send({
         type: 'broadcast',
         event: 'faculty_stream_ready',
@@ -191,6 +241,29 @@ export function useFacultyBroadcast(activityId: string | null, isLive: boolean) 
     setCamOn(false);
   }, []);
 
+  const allowStudentToSpeak = useCallback(async (studentId: string) => {
+    setAllowedSpeakers((prev) => new Set(prev).add(studentId));
+    await channelRef.current?.send({
+      type: 'broadcast',
+      event: 'mic_permission',
+      payload: { target: studentId, allowed: true },
+    });
+  }, []);
+
+  const revokeStudentMic = useCallback(async (studentId: string) => {
+    setAllowedSpeakers((prev) => {
+      const next = new Set(prev);
+      next.delete(studentId);
+      return next;
+    });
+    setRaisedHands((prev) => prev.filter((h) => h.studentId !== studentId));
+    await channelRef.current?.send({
+      type: 'broadcast',
+      event: 'mic_permission',
+      payload: { target: studentId, allowed: false },
+    });
+  }, []);
+
   const clearHand = useCallback((studentId: string) => {
     setRaisedHands((prev) => prev.filter((h) => h.studentId !== studentId));
   }, []);
@@ -201,6 +274,8 @@ export function useFacultyBroadcast(activityId: string | null, isLive: boolean) 
     localStream,
     peersCount,
     raisedHands,
+    allowedSpeakers,
+    studentStreams,
     presenterNote,
     setPresenterNote,
     slideIndex,
@@ -208,6 +283,8 @@ export function useFacultyBroadcast(activityId: string | null, isLive: boolean) 
     mediaError,
     startMedia,
     stopMedia,
+    allowStudentToSpeak,
+    revokeStudentMic,
     clearHand,
   };
 }
@@ -219,6 +296,10 @@ export function useStudentMeetViewer(
   studentName: string,
 ) {
   const [remoteStream, setRemoteStream] = useState<MediaStream | null>(null);
+  const [cameraStream, setCameraStream] = useState<MediaStream | null>(null);
+  const [cameraError, setCameraError] = useState<string | null>(null);
+  const [canSpeak, setCanSpeak] = useState(false);
+  const [studentMicOn, setStudentMicOn] = useState(false);
   const [presenterState, setPresenterState] = useState<PresenterState>({
     micOn: false,
     camOn: false,
@@ -228,6 +309,65 @@ export function useStudentMeetViewer(
   const [handRaised, setHandRaised] = useState(false);
   const channelRef = useRef<RealtimeChannel | null>(null);
   const pcRef = useRef<RTCPeerConnection | null>(null);
+  const sendPcRef = useRef<RTCPeerConnection | null>(null);
+  const camStreamRef = useRef<MediaStream | null>(null);
+
+  const sendStudentStreamToFaculty = useCallback(async (stream: MediaStream) => {
+    const ch = channelRef.current;
+    if (!ch || !studentId) return;
+    sendPcRef.current?.close();
+    const pc = new RTCPeerConnection({ iceServers: ICE_SERVERS });
+    sendPcRef.current = pc;
+    for (const track of stream.getTracks()) {
+      pc.addTrack(track, stream);
+    }
+    pc.onicecandidate = (ev) => {
+      if (ev.candidate) {
+        void ch.send({
+          type: 'broadcast',
+          event: 'student_ice',
+          payload: { target: 'faculty', from: studentId, candidate: ev.candidate.toJSON() },
+        });
+      }
+    };
+    const offer = await pc.createOffer({ offerToReceiveAudio: false, offerToReceiveVideo: false });
+    await pc.setLocalDescription(offer);
+    await ch.send({
+      type: 'broadcast',
+      event: 'student_offer',
+      payload: { studentId, sdp: offer },
+    });
+  }, [studentId]);
+
+  const startStudentCamera = useCallback(async () => {
+    setCameraError(null);
+    try {
+      const prev = camStreamRef.current;
+      if (prev) {
+        for (const t of prev.getTracks()) t.stop();
+      }
+      const stream = await navigator.mediaDevices.getUserMedia({
+        video: { width: 320, height: 240, facingMode: 'user' },
+        audio: true,
+      });
+      // Mic MUST start disabled; student cannot unmute until faculty allows
+      for (const aTrack of stream.getAudioTracks()) {
+        aTrack.enabled = false;
+      }
+      camStreamRef.current = stream;
+      setCameraStream(stream);
+      setStudentMicOn(false);
+      void sendStudentStreamToFaculty(stream);
+      return true;
+    } catch (err) {
+      setCameraError(
+        err instanceof Error
+          ? `${err.message} — Camera is compulsory to attend live engagements.`
+          : 'Camera permission is compulsory to attend live engagements.',
+      );
+      return false;
+    }
+  }, [sendStudentStreamToFaculty]);
 
   useEffect(() => {
     if (!activityId || !isLive || !studentId) return;
@@ -242,6 +382,9 @@ export function useStudentMeetViewer(
         event: 'student_join',
         payload: { studentId, name: studentName },
       });
+      if (camStreamRef.current) {
+        void sendStudentStreamToFaculty(camStreamRef.current);
+      }
     };
 
     ch.on('broadcast', { event: 'presenter_state' }, ({ payload }) => {
@@ -251,6 +394,20 @@ export function useStudentMeetViewer(
 
     ch.on('broadcast', { event: 'faculty_stream_ready' }, () => {
       announceJoin();
+    });
+
+    ch.on('broadcast', { event: 'mic_permission' }, ({ payload }) => {
+      const p = payload as { target?: string; allowed?: boolean };
+      if (p.target !== studentId) return;
+      const allowed = Boolean(p.allowed);
+      setCanSpeak(allowed);
+      if (!allowed) {
+        setStudentMicOn(false);
+        setHandRaised(false);
+        if (camStreamRef.current) {
+          for (const t of camStreamRef.current.getAudioTracks()) t.enabled = false;
+        }
+      }
     });
 
     ch.on('broadcast', { event: 'rtc_offer' }, async ({ payload }) => {
@@ -289,6 +446,22 @@ export function useStudentMeetViewer(
       });
     });
 
+    ch.on('broadcast', { event: 'faculty_answer' }, ({ payload }) => {
+      const p = payload as { target?: string; sdp?: RTCSessionDescriptionInit };
+      if (p.target !== studentId || !p.sdp) return;
+      if (sendPcRef.current && sendPcRef.current.signalingState !== 'closed') {
+        void sendPcRef.current.setRemoteDescription(new RTCSessionDescription(p.sdp));
+      }
+    });
+
+    ch.on('broadcast', { event: 'student_ice' }, ({ payload }) => {
+      const p = payload as { target?: string; candidate?: RTCIceCandidateInit };
+      if (p.target !== studentId || !p.candidate) return;
+      if (sendPcRef.current && sendPcRef.current.signalingState !== 'closed') {
+        void sendPcRef.current.addIceCandidate(new RTCIceCandidate(p.candidate));
+      }
+    });
+
     ch.on('broadcast', { event: 'rtc_ice' }, ({ payload }) => {
       const p = payload as { target?: string; candidate?: RTCIceCandidateInit };
       if (p.target !== studentId || !p.candidate) return;
@@ -306,11 +479,20 @@ export function useStudentMeetViewer(
     return () => {
       pcRef.current?.close();
       pcRef.current = null;
+      sendPcRef.current?.close();
+      sendPcRef.current = null;
+      if (camStreamRef.current) {
+        for (const t of camStreamRef.current.getTracks()) t.stop();
+        camStreamRef.current = null;
+      }
+      setCameraStream(null);
       setRemoteStream(null);
+      setCanSpeak(false);
+      setStudentMicOn(false);
       channelRef.current = null;
       void supabase.removeChannel(ch);
     };
-  }, [activityId, isLive, studentId, studentName]);
+  }, [activityId, isLive, studentId, studentName, sendStudentStreamToFaculty]);
 
   const raiseHand = useCallback(async () => {
     setHandRaised(true);
@@ -319,13 +501,27 @@ export function useStudentMeetViewer(
       event: 'raise_hand',
       payload: { studentId, name: studentName },
     });
-    window.setTimeout(() => setHandRaised(false), 8000);
   }, [studentId, studentName]);
+
+  const toggleStudentMic = useCallback(() => {
+    if (!canSpeak || !camStreamRef.current) return;
+    const next = !studentMicOn;
+    for (const aTrack of camStreamRef.current.getAudioTracks()) {
+      aTrack.enabled = next;
+    }
+    setStudentMicOn(next);
+  }, [canSpeak, studentMicOn]);
 
   return {
     remoteStream,
+    cameraStream,
+    cameraError,
+    canSpeak,
+    studentMicOn,
     presenterState,
     handRaised,
+    startStudentCamera,
+    toggleStudentMic,
     raiseHand,
   };
 }

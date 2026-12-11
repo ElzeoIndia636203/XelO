@@ -103,6 +103,7 @@ export function StudentEngagementsPage({ embeddedCourseId }: { embeddedCourseId?
     profile?.full_name || 'Student',
   );
   const remoteMediaRef = useRef<HTMLVideoElement | null>(null);
+  const myCamRef = useRef<HTMLVideoElement | null>(null);
 
   useEffect(() => {
     if (remoteMediaRef.current) {
@@ -114,6 +115,35 @@ export function StudentEngagementsPage({ embeddedCourseId }: { embeddedCourseId?
       }
     }
   }, [meet.remoteStream]);
+
+  useEffect(() => {
+    if (myCamRef.current) {
+      myCamRef.current.srcObject = meet.cameraStream;
+    }
+  }, [meet.cameraStream]);
+
+  // Mark student left_early (absent) if they close/leave before faculty marks completed/closed
+  useEffect(() => {
+    if (!liveActivity || liveActivity.status !== 'live' || !profile) return;
+    const markLeftEarly = () => {
+      void supabase.from('engagement_responses').upsert(
+        {
+          activity_id: liveActivity.id,
+          course_id: liveActivity.course_id,
+          student_id: profile.id,
+          question_index: -2,
+          answer_json: { kind: 'attendance', status: 'left_early', left_at: new Date().toISOString() },
+          is_correct: false,
+          points: 0,
+        },
+        { onConflict: 'activity_id,student_id,question_index' },
+      );
+    };
+    window.addEventListener('beforeunload', markLeftEarly);
+    return () => {
+      window.removeEventListener('beforeunload', markLeftEarly);
+    };
+  }, [liveActivity, profile]);
 
   const courseMap = useMemo(() => {
     const m = new Map<string, Course>();
@@ -249,6 +279,26 @@ export function StudentEngagementsPage({ embeddedCourseId }: { embeddedCourseId?
     setLiveActivity(act);
     setActiveId(act.id);
     if (act.status === 'live') {
+      const camOk = await meet.startStudentCamera();
+      if (camOk && profile) {
+        await supabase.from('engagement_responses').upsert(
+          {
+            activity_id: act.id,
+            course_id: act.course_id,
+            student_id: profile.id,
+            question_index: -1,
+            answer_json: {
+              kind: 'attendance',
+              status: 'present',
+              camera_on: true,
+              joined_at: new Date().toISOString(),
+            },
+            is_correct: true,
+            points: 0,
+          },
+          { onConflict: 'activity_id,student_id,question_index' },
+        );
+      }
       const res = await enterFullscreen();
       if (res === 'denied') setFsLost(true);
     }
@@ -439,13 +489,22 @@ export function StudentEngagementsPage({ embeddedCourseId }: { embeddedCourseId?
                 Exit View
               </button>
             ) : (
-              <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+              <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 8 }}>
                 <button
                   type="button"
                   className={`btn field-sm ${meet.handRaised ? 'btn-primary' : ''}`}
                   onClick={() => void meet.raiseHand()}
                 >
                   {meet.handRaised ? '✋ Hand Raised' : '✋ Raise Hand'}
+                </button>
+                <button
+                  type="button"
+                  className={`btn field-sm ${meet.studentMicOn ? 'btn-teal' : ''}`}
+                  disabled={!meet.canSpeak}
+                  title={meet.canSpeak ? 'Toggle your microphone' : 'Raise hand and wait for faculty approval to unmute'}
+                  onClick={() => meet.toggleStudentMic()}
+                >
+                  {meet.canSpeak ? (meet.studentMicOn ? '🎤 Mic On (Click to Mute)' : '🎤 Unmute Mic (Allowed)') : '🔒 Mic Locked'}
                 </button>
                 <Chip tone="warn">Locked until faculty closes</Chip>
               </div>
@@ -470,6 +529,37 @@ export function StudentEngagementsPage({ embeddedCourseId }: { embeddedCourseId?
             >
               <Chip tone="good">Faculty Live</Chip>
               <span>{meet.presenterState.note}</span>
+            </div>
+          )}
+
+          {liveActivity.status === 'live' && !meet.cameraStream && (
+            <div
+              style={{
+                position: 'fixed',
+                inset: 0,
+                zIndex: 9450,
+                background: 'rgba(15, 23, 42, 0.94)',
+                color: '#fff',
+                display: 'flex',
+                flexDirection: 'column',
+                alignItems: 'center',
+                justifyContent: 'center',
+                padding: 24,
+                textAlign: 'center',
+              }}
+            >
+              <h3 style={{ margin: 0, fontSize: 22 }}>Camera Required</h3>
+              <p style={{ maxWidth: 440, marginTop: 10, fontSize: 14, opacity: 0.85 }}>
+                {meet.cameraError || 'Your camera must be turned on to attend this live engagement.'}
+              </p>
+              <button
+                type="button"
+                className="btn btn-primary"
+                style={{ marginTop: 18 }}
+                onClick={() => void meet.startStudentCamera()}
+              >
+                Turn On Camera
+              </button>
             </div>
           )}
 
@@ -1049,6 +1139,36 @@ export function StudentEngagementsPage({ embeddedCourseId }: { embeddedCourseId?
               </Card>
             )}
           </div>
+
+          {liveActivity.status === 'live' && meet.cameraStream && (
+            <div
+              style={{
+                position: 'fixed',
+                left: 20,
+                bottom: 20,
+                zIndex: 9200,
+                width: 150,
+                borderRadius: 12,
+                background: '#1C1C1E',
+                color: '#FFFFFF',
+                border: '1px solid rgba(255,255,255,0.16)',
+                overflow: 'hidden',
+                boxShadow: '0 12px 28px rgba(0,0,0,0.35)',
+              }}
+            >
+              <video
+                ref={myCamRef}
+                muted
+                autoPlay
+                playsInline
+                style={{ width: '100%', height: 100, objectFit: 'cover', display: 'block', background: '#000' }}
+              />
+              <div className="mono" style={{ padding: '4px 8px', fontSize: 10, display: 'flex', justifyContent: 'space-between' }}>
+                <span>You</span>
+                <span style={{ color: '#34D399' }}>● Cam On</span>
+              </div>
+            </div>
+          )}
 
           {liveActivity.status === 'live' &&
             (meet.presenterState.micOn || meet.presenterState.camOn || meet.remoteStream) && (
