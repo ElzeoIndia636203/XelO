@@ -119,7 +119,7 @@ export function ConsoleShell({
           {topbarExtra}
           <ThemeToggle />
           <NotificationBell variant="light" />
-          <span className="mono" style={{ color: 'var(--muted)' }}>
+          <span className="mono console-topbar-email" style={{ color: 'var(--muted)' }}>
             {userEmail}
           </span>
           <button type="button" className="btn" onClick={onSignOut}>

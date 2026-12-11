@@ -1130,12 +1130,12 @@ export function SessionsStep({
               const isSelected = s.id === activeSession?.id;
               const bg =
                 s.status === 'conducted'
-                  ? 'var(--ink)'
+                  ? 'var(--teal)'
                   : isToday && ready
                     ? 'var(--assist-tint)'
                     : ready
                       ? 'var(--surface)'
-                      : 'var(--border-soft)';
+                      : 'var(--surface-alt)';
               const fg =
                 s.status === 'conducted'
                   ? '#FFFFFF'

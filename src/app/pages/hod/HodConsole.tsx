@@ -2725,10 +2725,11 @@ export default function HodConsole() {
                               style={{
                                 marginLeft: 8,
                                 fontSize: '0.7rem',
-                                padding: '2px 6px',
-                                borderRadius: 4,
-                                background: '#FCE8D5',
-                                color: '#9A3412',
+                                padding: '2px 7px',
+                                borderRadius: 999,
+                                background: 'rgba(249, 115, 22, 0.16)',
+                                border: '1px solid rgba(249, 115, 22, 0.35)',
+                                color: 'var(--assist, #C2410C)',
                               }}
                             >
                               No-attendance
@@ -2790,6 +2791,7 @@ export default function HodConsole() {
                   Category
                   <select
                     className="field"
+                    style={{ maxWidth: '100%' }}
                     value={calEvKind}
                     onChange={(e) => setCalEvKind(e.target.value as CalendarEventKind)}
                   >
@@ -2965,6 +2967,7 @@ export default function HodConsole() {
                 role="tab"
                 aria-selected={bankCourseFilter === c.id}
                 className={bankCourseFilter === c.id ? 'btn btn-primary field-sm' : 'btn field-sm'}
+                style={{ maxWidth: '100%', overflow: 'hidden', textOverflow: 'ellipsis' }}
                 onClick={() => setBankCourseFilter(c.id)}
               >
                 {c.code} · {c.title}

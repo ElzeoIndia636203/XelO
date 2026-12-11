@@ -177,14 +177,15 @@ th {
   text-transform: lowercase;
 }
 
-.btn {
+.btn,
+.btn-outline {
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: 6px;
   min-height: 32px;
   padding: 6px 12px;
-  border-radius: var(--radius);
+  border-radius: 999px;
   border: 1px solid var(--border);
   background: var(--surface);
   color: var(--ink);
@@ -197,11 +198,13 @@ th {
   transition: background-color 150ms ease, border-color 150ms ease;
 }
 
-.btn:hover:not(:disabled) {
+.btn:hover:not(:disabled),
+.btn-outline:hover:not(:disabled) {
   background: var(--surface-alt);
 }
 
-.btn:disabled {
+.btn:disabled,
+.btn-outline:disabled {
   opacity: 0.55;
   cursor: not-allowed;
 }
@@ -239,6 +242,7 @@ th {
 
 .card {
   min-width: 0;
+  max-width: 100%;
   background: var(--surface);
   border: 1px solid var(--border);
   border-radius: var(--radius);
@@ -261,10 +265,16 @@ th {
 
 .card-body {
   padding: 16px;
+  min-width: 0;
+  max-width: 100%;
+  overflow-x: auto;
 }
 
 .card-body-flush {
   padding: 0;
+  min-width: 0;
+  max-width: 100%;
+  overflow-x: auto;
 }
 
 .chip {
@@ -736,14 +746,22 @@ th {
 
 .console-topbar {
   display: flex;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   align-items: center;
   justify-content: flex-end;
-  gap: 10px 12px;
-  padding: 10px 24px;
+  gap: 8px 10px;
+  padding: 10px 20px;
   border-bottom: 1px solid var(--border);
   background: var(--surface);
   font-size: 13px;
+  min-width: 0;
+}
+
+.console-topbar-email {
+  max-width: 185px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .console-mobile-menu-btn {
@@ -753,15 +771,33 @@ th {
 
 .console-main {
   padding: 24px;
+  min-width: 0;
+  max-width: 100%;
   display: flex;
   flex-direction: column;
   gap: 16px;
+}
+
+.console-main > * {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.console-main table {
+  max-width: 100%;
 }
 
 .grid-2 {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
   gap: 12px;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.grid-2 > * {
+  min-width: 0;
+  max-width: 100%;
 }
 
 .timeline-row {
@@ -791,6 +827,21 @@ th {
 }
 
 @media (max-width: 720px) {
+  .console-topbar {
+    flex-wrap: wrap;
+    justify-content: space-between;
+    padding: 8px 12px;
+    gap: 6px 8px;
+  }
+
+  .console-topbar-email {
+    display: none;
+  }
+
+  .console-main {
+    padding: 14px;
+  }
+
   .console-mobile-menu-btn {
     display: inline-flex;
   }

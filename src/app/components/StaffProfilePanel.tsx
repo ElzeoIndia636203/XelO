@@ -67,6 +67,19 @@ function splitCsv(raw: string): string[] {
     .filter(Boolean);
 }
 
+function localProfileKey(userId: string): string {
+  return `xeio.staff_profile.${userId}`;
+}
+
+function readLocalStaffProfile(userId: string): StaffProfile | null {
+  try {
+    const raw = window.localStorage.getItem(localProfileKey(userId));
+    return raw ? (JSON.parse(raw) as StaffProfile) : null;
+  } catch {
+    return null;
+  }
+}
+
 export function StaffProfilePanel({
   portalLabel,
   courseBaseRoute = '/faculty/c',
@@ -77,17 +90,18 @@ export function StaffProfilePanel({
   const { profile, institution } = useSession();
 
   const { data, loading, error, reload } = useLoad(async () => {
+    const uid = profile?.id ?? '';
     const [{ data: sp, error: spErr }, courses, departments] = await Promise.all([
       supabase
         .from('staff_profiles')
         .select('*')
-        .eq('user_id', profile?.id ?? '')
+        .eq('user_id', uid)
         .maybeSingle(),
       fetchAll<Course>((from, to) =>
         supabase
           .from('courses')
           .select('*')
-          .eq('faculty_id', profile?.id ?? '')
+          .eq('faculty_id', uid)
           .order('created_at', { ascending: false })
           .range(from, to),
       ).catch(() => [] as Course[]),
@@ -95,13 +109,19 @@ export function StaffProfilePanel({
         supabase.from('departments').select('*').order('name').range(from, to),
       ).catch(() => [] as Department[]),
     ]);
-    if (spErr && !spErr.message.includes('does not exist')) throw spErr;
+    const tableMissing =
+      Boolean(spErr) &&
+      (spErr?.code === 'PGRST205' ||
+        spErr?.code === '42P01' ||
+        /schema cache|does not exist|not found/i.test(spErr?.message ?? ''));
+    if (spErr && !tableMissing) throw spErr;
     const dept =
       departments.find(
         (d) => d.id === (profile?.hod_department_id ?? profile?.department_id),
       ) ?? null;
     return {
-      staffProfile: (sp as StaffProfile | null) ?? null,
+      staffProfile: ((sp as StaffProfile | null) ?? (uid ? readLocalStaffProfile(uid) : null)),
+      tableMissing,
       courses,
       dept,
     };
@@ -119,6 +139,7 @@ export function StaffProfilePanel({
       courses={data?.courses ?? []}
       courseBaseRoute={courseBaseRoute}
       initial={data?.staffProfile ?? null}
+      tableMissing={data?.tableMissing ?? false}
       onSaved={reload}
     />
   );
@@ -131,6 +152,7 @@ function StaffProfileEditor({
   courses,
   courseBaseRoute,
   initial,
+  tableMissing,
   onSaved,
 }: {
   portalLabel: string;
@@ -139,6 +161,7 @@ function StaffProfileEditor({
   courses: Course[];
   courseBaseRoute: string;
   initial: StaffProfile | null;
+  tableMissing: boolean;
   onSaved: () => void;
 }) {
   const { profile } = useSession();
@@ -240,7 +263,23 @@ function StaffProfileEditor({
       const { error: upErr } = await supabase
         .from('staff_profiles')
         .upsert(payload, { onConflict: 'user_id' });
-      if (upErr) throw upErr;
+      if (upErr) {
+        const isMissing =
+          upErr.code === 'PGRST205' ||
+          upErr.code === '42P01' ||
+          /schema cache|does not exist|not found/i.test(upErr.message);
+        if (isMissing) {
+          window.localStorage.setItem(localProfileKey(profile.id), JSON.stringify(payload));
+          setMsg({
+            text: 'Saved locally in this browser (apply Supabase migration 0138_staff_profiles.sql to sync across devices).',
+            ok: true,
+          });
+          onSaved();
+          return;
+        }
+        throw upErr;
+      }
+      window.localStorage.setItem(localProfileKey(profile.id), JSON.stringify(payload));
       setMsg({ text: 'Academic profile saved.', ok: true });
       onSaved();
     } catch (err) {
@@ -278,6 +317,11 @@ function StaffProfileEditor({
         }
       />
 
+      {tableMissing && !msg && (
+        <Banner tone="info">
+          Database migration <code>0138_staff_profiles.sql</code> is not applied on Supabase yet — edits are safely saved locally in your browser until synced.
+        </Banner>
+      )}
       {msg && <Banner tone={msg.ok ? 'ok' : 'err'}>{msg.text}</Banner>}
 
       {/* Account Identity & Completeness Summary */}

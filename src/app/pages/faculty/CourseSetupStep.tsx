@@ -823,10 +823,11 @@ export function CourseSetupStep({
       <Card
         title="Course details"
         actions={
-          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, maxWidth: '100%' }}>
             <button
               type="button"
               className="btn btn-primary field-sm"
+              style={{ whiteSpace: 'normal', height: 'auto', minHeight: 32, maxWidth: '100%' }}
               disabled={locked}
               onClick={() => {
                 setSylErr(null);
@@ -838,6 +839,7 @@ export function CourseSetupStep({
             <button
               type="button"
               className="btn btn-teal field-sm"
+              style={{ whiteSpace: 'normal', height: 'auto', minHeight: 32, maxWidth: '100%' }}
               disabled={locked}
               onClick={() => setAssistOpen(true)}
             >
@@ -993,7 +995,7 @@ export function CourseSetupStep({
       ) : null}
 
       <div style={{ display: 'flex', flexWrap: 'wrap', gap: 16, alignItems: 'flex-start' }}>
-        <div style={{ flex: '3 1 420px' }}>
+        <div style={{ flex: '1 1 300px', minWidth: 0, maxWidth: '100%' }}>
           <Card title="Course outcomes and Bloom levels" flush>
             <div style={{ overflowX: 'auto' }}>
               <table>
@@ -1263,8 +1265,14 @@ export function CourseSetupStep({
                         </div>
                         {poColumns.map((po) => {
                           const lvl = levelLookup.get(`${co.id}:${po.code}`) ?? 0;
-                          const bg = ['#F4F3EF', '#DCEBE6', '#9CC7BB', '#0E5E52'][lvl] ?? '#F4F3EF';
-                          const fg = lvl === 3 ? '#FFFFFF' : '#141413';
+                          const bg =
+                            [
+                              'var(--surface-alt)',
+                              'rgba(14, 94, 82, 0.24)',
+                              'rgba(14, 94, 82, 0.56)',
+                              '#0E5E52',
+                            ][lvl] ?? 'var(--surface-alt)';
+                          const fg = lvl >= 2 ? '#FFFFFF' : 'var(--ink)';
                           return (
                             <button
                               key={`${co.id}-${po.code}`}
@@ -1301,7 +1309,7 @@ export function CourseSetupStep({
       </div>
 
       <div style={{ display: 'flex', flexWrap: 'wrap', gap: 16, alignItems: 'flex-start' }}>
-        <div style={{ flex: '3 1 420px' }}>
+        <div style={{ flex: '1 1 300px', minWidth: 0, maxWidth: '100%' }}>
           <Card
             title="Program Rubrics (50 marks per session)"
             actions={

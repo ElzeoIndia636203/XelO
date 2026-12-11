@@ -32,9 +32,9 @@ const TASK_TYPE_OPTIONS: Array<{ value: ClassTaskType; label: string }> = [
 ];
 
 const KIND_GLYPH: Record<ClassItemKind, { glyph: string; bg: string; fg: string }> = {
-  announcement: { glyph: 'A', bg: '#EAEFF7', fg: '#23436E' },
-  resource: { glyph: 'R', bg: '#F1EFE9', fg: '#6B6A63' },
-  task: { glyph: 'T', bg: '#FFF4EC', fg: '#9A3412' },
+  announcement: { glyph: 'A', bg: 'rgba(37, 99, 235, 0.16)', fg: 'var(--accent, #2563EB)' },
+  resource: { glyph: 'R', bg: 'var(--surface-alt)', fg: 'var(--ink)' },
+  task: { glyph: 'T', bg: 'rgba(249, 115, 22, 0.16)', fg: 'var(--assist, #C2410C)' },
 };
 
 function safeFileName(raw: string): string {

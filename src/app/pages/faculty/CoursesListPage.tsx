@@ -3,6 +3,7 @@ import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { GlassLayer } from '../../../components/liquid-glass/GlassSurface';
 import { NotificationBell } from '../../../components/NotificationBell';
 import { ThemeToggle } from '../../../components/ThemeToggle';
+import { useAppTheme } from '../../../lib/theme';
 import {
   Banner,
   Card,
@@ -41,6 +42,7 @@ type CourseCategory = (typeof COURSE_CATEGORIES)[number]['value'];
 
 export function CoursesListPage({ initialTab }: { initialTab?: FacultyPortalTab } = {}) {
   const { profile, institution, signOut } = useSession();
+  const [themeMode] = useAppTheme();
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
   const rawTab = initialTab ?? searchParams.get('tab');
@@ -255,23 +257,23 @@ export function CoursesListPage({ initialTab }: { initialTab?: FacultyPortalTab 
 
   return (
     <div className="student-shell-root" style={{ minHeight: '100vh' }}>
-      <header className="dark-surface no-print student-header st-header-bar">
+      <header className="no-print faculty-portal-header st-header-bar">
         <div className="student-header-row1 st-header-brand">
           <button
             type="button"
             onClick={() => setPortalTab('dashboard')}
             style={{ background: 'none', border: 0, padding: 0, cursor: 'pointer', color: 'inherit', font: 'inherit' }}
           >
-            <Wordmark dark sub="Assist" />
+            <Wordmark dark={themeMode === 'dark'} sub="Assist" />
           </button>
           <span className="student-elzeo-desktop">
-            <Elzeo dark />
+            <Elzeo dark={themeMode === 'dark'} />
           </span>
         </div>
 
         <nav
           aria-label="Faculty navigation"
-          className="no-print student-nav st-nav-list"
+          className="no-print faculty-portal-nav st-nav-list"
           data-glass-host=""
         >
           <GlassLayer material="clear" tint={0.14} blur={4} swell={false} pull={false} />
@@ -283,17 +285,10 @@ export function CoursesListPage({ initialTab }: { initialTab?: FacultyPortalTab 
                 type="button"
                 aria-current={active ? 'page' : undefined}
                 data-glass-host={active ? '' : undefined}
-                className={`st-nav-link${active ? ' active' : ''}`}
-                style={{
-                  border: 0,
-                  cursor: 'pointer',
-                  position: 'relative',
-                  zIndex: 1,
-                  overflow: 'hidden',
-                }}
+                className={`faculty-nav-pill${active ? ' active' : ''}`}
                 onClick={() => setPortalTab(t.id)}
               >
-                {active ? <GlassLayer material="tinted" tint={0.34} blur={3} swell={false} pull={false} /> : null}
+                {active ? <GlassLayer material="tinted" tint={0.32} blur={3} swell={false} pull={false} /> : null}
                 <span className="lg-content">
                   <span className="nav-label">{t.label}</span>
                 </span>
@@ -302,17 +297,19 @@ export function CoursesListPage({ initialTab }: { initialTab?: FacultyPortalTab 
           })}
         </nav>
 
-        <div className="student-header-actions st-row" style={{ gap: 10 }}>
-          <ThemeToggle darkHeader />
-          <NotificationBell variant="dark" align="right" />
-          {profile?.role === 'hod' ? <RolePortalToggle active="faculty" dark /> : null}
-          <span className="mono student-user-label" style={{ color: '#CFCDC5', fontSize: 12 }}>
+        <div className="faculty-portal-actions st-row" style={{ gap: 8 }}>
+          <ThemeToggle darkHeader={themeMode === 'dark'} />
+          <NotificationBell variant={themeMode === 'dark' ? 'dark' : 'light'} align="right" />
+          {profile?.role === 'hod' ? <RolePortalToggle active="faculty" dark={themeMode === 'dark'} /> : null}
+          <span
+            className="mono student-user-label"
+            style={{ color: themeMode === 'dark' ? '#E2E8F0' : 'var(--ink)', fontSize: 12, fontWeight: 500 }}
+          >
             {profile?.full_name || profile?.email}
           </span>
           <button
             type="button"
             className="btn field-sm"
-            style={{ background: '#2C2B28', color: '#FFFFFF', borderColor: '#3E3D39' }}
             onClick={() => void signOut()}
           >
             Sign out
@@ -365,7 +362,7 @@ export function CoursesListPage({ initialTab }: { initialTab?: FacultyPortalTab 
                     >
                       <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
                         <div className="mono" style={{ fontSize: 12, color: 'var(--muted)' }}>
-                          {c.section} · Sem {c.semester} · {c.academic_year} · L-T-P-C {c.ltpc}
+                          {c.section} · Sem {c.semester} · {c.academic_year} · <span style={{ whiteSpace: 'nowrap' }}>L-T-P-C {c.ltpc}</span>
                         </div>
                         <div className="mono" style={{ fontSize: 12 }}>
                           Students: <strong>{cEnrolled}</strong> · Sessions: <strong>{cConducted}/{cSessions.length}</strong> conducted
@@ -469,7 +466,7 @@ export function CoursesListPage({ initialTab }: { initialTab?: FacultyPortalTab 
             </div>
 
             {/* Today's Labs & Course Attention Queue */}
-            <div className="grid-2" style={{ alignItems: 'start', gap: 16 }}>
+            <div className="grid-2" style={{ alignItems: 'stretch', gap: 16 }}>
               <Card
                 title={`Today's lab schedule (${today})`}
                 actions={<Chip tone={todaySessions.length > 0 ? 'good' : 'neutral'}>{todaySessions.length} today</Chip>}

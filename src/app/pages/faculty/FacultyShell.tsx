@@ -525,8 +525,8 @@ export function FacultyShell({
             display: 'flex',
             flexWrap: 'wrap',
             alignItems: 'center',
-            gap: 12,
-            padding: '14px 24px',
+            gap: '8px 10px',
+            padding: '10px 20px',
             borderBottom: '1px solid var(--border)',
             background: 'var(--surface-alt)',
           }}
