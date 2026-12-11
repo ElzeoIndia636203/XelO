@@ -912,5 +912,44 @@ export interface StaffProfile {
   updated_at: string;
 }
 
+export interface ClassAttendanceSessionRow {
+  id: string;
+  institution_id: string;
+  course_id: string;
+  session_id: string;
+  batch_id: string;
+  planned_duration_seconds: number;
+  started_at: string | null;
+  ended_at: string | null;
+  status: 'draft' | 'live' | 'ended' | 'confirmed';
+  confirmed_at: string | null;
+  confirmed_by: string | null;
+  created_by: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface ClassAttendanceEntryRow {
+  id: string;
+  class_session_id: string;
+  institution_id: string;
+  course_id: string;
+  session_id: string;
+  batch_id: string;
+  student_id: string;
+  active_seconds: number;
+  auto_state: AttendanceState;
+  manual_override_state: AttendanceState | null;
+  manual_override_reason: string;
+  final_state: AttendanceState;
+  source: 'portal' | 'engagement' | 'lab' | 'manual';
+  first_seen_at: string | null;
+  last_heartbeat_at: string | null;
+  overridden_by: string | null;
+  overridden_at: string | null;
+  updated_at: string;
+}
+
+
 
 

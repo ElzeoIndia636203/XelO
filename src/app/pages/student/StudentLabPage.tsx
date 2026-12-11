@@ -9,6 +9,7 @@ import type { SupportedLang } from '../../../lib/logic/starters';
 import { queryClient, studentQueryKeys } from '../../../lib/queryClient';
 import { useSession } from '../../../lib/session';
 import { fetchAll, rpc, supabase } from '../../../lib/supabase';
+import { useClassLiveness } from '../../../lib/useClassLiveness';
 import { useTabLock } from '../../../lib/useTabLock';
 import type {
   Course,
@@ -182,6 +183,13 @@ export function StudentLabPage() {
   }, [paramSessionId, profile?.id]);
 
   // Live Realtime listener for incoming hint notifications
+  useClassLiveness({
+    sessionId: data?.session.id ?? null,
+    courseId: data?.course.id ?? null,
+    source: 'lab',
+    enabled: Boolean(data?.session.id),
+  });
+
   useEffect(() => {
     if (!profile?.id) return;
     const channel = supabase

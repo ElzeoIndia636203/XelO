@@ -51,8 +51,13 @@ const STEP_META: Record<FacultyStepId, { kicker: string; title: string; lead: st
     title: 'Sessions',
     lead: 'Attendance, pre-test & live monitor.',
   },
-  classroom: {
+  attendance: {
     kicker: 'Step 7 · Run',
+    title: 'Class Attendance',
+    lead: 'Live >80% portal liveness, manual overrides, PDF & <75% alerts.',
+  },
+  classroom: {
+    kicker: 'Step 8 · Run',
     title: 'Classroom',
     lead: 'Tasks, resources, engagements & evaluations.',
   },
@@ -67,12 +72,12 @@ const STEP_META: Record<FacultyStepId, { kicker: string; title: string; lead: st
     lead: 'Ungraded practice sets.',
   },
   assessments: {
-    kicker: 'Step 8 · Run',
+    kicker: 'Step 9 · Run',
     title: 'Assessments',
     lead: 'End-sem practical workflow.',
   },
   reports: {
-    kicker: 'Step 9 · Complete',
+    kicker: 'Step 10 · Complete',
     title: 'Reports',
     lead: 'Course file, attainment & lab files.',
   },
@@ -221,8 +226,18 @@ export function FacultyShell({
       meta: activeCount > 0 ? 'ready' : 'locked',
     },
     {
-      id: 'classroom',
+      id: 'attendance',
       num: 7,
+      label: 'Class Attendance',
+      phase: 'Run',
+      done: false,
+      locked: !planApproved || batches.length === 0,
+      lockReason: batchPlanLockReason,
+      meta: '>80% live',
+    },
+    {
+      id: 'classroom',
+      num: 8,
       label: 'Classroom',
       phase: 'Run',
       done: false,
@@ -232,7 +247,7 @@ export function FacultyShell({
     },
     {
       id: 'instant',
-      num: 8,
+      num: 9,
       label: 'Instant coding test',
       phase: 'Run',
       done: false,
@@ -241,7 +256,7 @@ export function FacultyShell({
     },
     {
       id: 'practice',
-      num: 9,
+      num: 10,
       label: 'Practice',
       phase: 'Run',
       done: false,
@@ -250,7 +265,7 @@ export function FacultyShell({
     },
     {
       id: 'assessments',
-      num: 10,
+      num: 11,
       label: 'Assessments',
       phase: 'Run',
       done: false,
@@ -260,7 +275,7 @@ export function FacultyShell({
     },
     {
       id: 'reports',
-      num: 11,
+      num: 12,
       label: 'Reports',
       phase: 'Complete',
       done: false,

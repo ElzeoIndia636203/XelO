@@ -26,6 +26,7 @@ import type {
   TestCaseRow,
 } from '../../../lib/types';
 import { BatchesStep } from './BatchesStep';
+import { ClassAttendanceStep } from './ClassAttendanceStep';
 import { ClassroomStep } from './ClassroomStep';
 import { CourseSetupStep } from './CourseSetupStep';
 import { FacultyShell } from './FacultyShell';
@@ -45,6 +46,7 @@ const VALID_STEPS: readonly FacultyStepId[] = [
   'questions',
   'banks',
   'sessions',
+  'attendance',
   'classroom',
   'instant',
   'practice',
@@ -422,6 +424,19 @@ export function FacultyWorkspace() {
           sessionQuestions={data.sessionQuestions}
           initialSessionNumber={initialSessionNum}
           initialInspectRoll={initialInspectRoll}
+          onNotify={(text, ok) => setNotice({ text, ok })}
+          onRefresh={reload}
+        />
+      ) : null}
+
+      {activeStep === 'attendance' ? (
+        <ClassAttendanceStep
+          course={data.course}
+          batches={data.batches}
+          sessions={data.sessions}
+          sessionRuns={data.sessionRuns}
+          enrollments={data.enrollments}
+          studentProfiles={data.studentProfiles}
           onNotify={(text, ok) => setNotice({ text, ok })}
           onRefresh={reload}
         />

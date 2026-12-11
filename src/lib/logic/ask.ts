@@ -5,6 +5,7 @@ export type FacultyStepId =
   | 'questions'
   | 'banks'
   | 'sessions'
+  | 'attendance'
   | 'classroom'
   | 'instant'
   | 'practice'
@@ -23,6 +24,7 @@ const ROUTES: Array<{ keys: readonly string[]; step: FacultyStepId; reply: strin
   { keys: ['practice', 'self practice'], step: 'practice', reply: 'Opened practice sets.' },
   { keys: ['instant', 'quick test', 'coding test'], step: 'instant', reply: 'Opened instant coding tests.' },
   { keys: ['end-sem', 'endsem', 'assessment', 'exam'], step: 'assessments', reply: 'Opened assessments.' },
+  { keys: ['class attendance', 'liveness'], step: 'attendance', reply: 'Opened class attendance.' },
   { keys: ['today', 'attendance', 'monitor', 'live'], step: 'sessions', reply: 'Opened sessions monitor.' },
   { keys: ['quiz', 'task', 'announce', 'resource', 'class', 'timeline'], step: 'classroom', reply: 'Opened classroom timeline.' },
   { keys: ['course file'], step: 'reports', reportTab: 'file', reply: 'Opened course file report.' },

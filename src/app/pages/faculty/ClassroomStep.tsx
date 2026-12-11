@@ -1,4 +1,5 @@
 import { useState, type ChangeEvent } from 'react';
+import { Link } from 'react-router-dom';
 import { Banner, Card, Chip, Empty, Loading, Modal, Seg } from '../../../components/ui';
 import { errorMessage } from '../../../lib/errors';
 import { formatDateIst, formatTimeIst } from '../../../lib/format';
@@ -359,6 +360,9 @@ export function ClassroomStep({
           </div>
 
           <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+            <Link to={`/faculty/c/${course.id}/attendance`} className="btn field-sm">
+              Class Attendance
+            </Link>
             {pendingEnrollments.length > 0 ? (
               <button
                 type="button"

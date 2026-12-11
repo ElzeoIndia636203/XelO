@@ -7,6 +7,7 @@ import { useLoad } from '../../../lib/hooks';
 import { renderAnnotationStrokes, useStudentMeetViewer } from '../../../lib/liveMeet';
 import { useSession } from '../../../lib/session';
 import { rpc, supabase } from '../../../lib/supabase';
+import { useClassLiveness } from '../../../lib/useClassLiveness';
 import type {
   Course,
   EngagementActivity,
@@ -160,6 +161,13 @@ export function StudentEngagementsPage({ embeddedCourseId }: { embeddedCourseId?
         }
       });
   }, [liveActivity, profile, meet.cameraStream]);
+
+  // Auto-update >80% portal liveness for live engagements tied to the course's active session
+  useClassLiveness({
+    courseId: liveActivity?.course_id ?? null,
+    source: 'engagement',
+    enabled: Boolean(liveActivity && liveActivity.status === 'live'),
+  });
 
   // Mark student left_early (absent) if they close/leave before faculty marks completed/closed
   useEffect(() => {
