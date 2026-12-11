@@ -1,7 +1,9 @@
 import { useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useSearchParams } from 'react-router-dom';
-import { Banner, Card, Chip, Empty, ErrorState, Skeleton } from '../../../components/ui';
+import { Banner, Card, Chip, Empty, ErrorState, Seg, Skeleton } from '../../../components/ui';
+import { StudentAssignmentsPage } from './StudentAssignmentsPage';
+import { StudentEngagementsPage } from './StudentEngagementsPage';
 import { errorMessage } from '../../../lib/errors';
 import { formatDateIst, formatTimeIst } from '../../../lib/format';
 import { isSafeHttpUrl } from '../../../lib/logic/domain';
@@ -74,6 +76,7 @@ export function StudentClassroomPage() {
   const { profile } = useSession();
   const [searchParams, setSearchParams] = useSearchParams();
   const selectedCourseId = searchParams.get('course') ?? '';
+  const [classroomTab, setClassroomTab] = useState<'timeline' | 'engagements' | 'assignments'>('timeline');
   const setSelectedCourseId = (courseId: string) => {
     if (courseId) {
       setSearchParams({ course: courseId });
@@ -354,16 +357,6 @@ export function StudentClassroomPage() {
                             Lab file
                           </Link>
                         ) : null}
-                        {!isPrevious ? (
-                          <>
-                            <Link className="btn field-sm" to="/student/engagements">
-                              Engagements
-                            </Link>
-                            <Link className="btn field-sm" to="/student/assignments">
-                              Assignments
-                            </Link>
-                          </>
-                        ) : null}
                       </div>
                     </div>
                   </Card>
@@ -541,6 +534,24 @@ export function StudentClassroomPage() {
                 ) : null}
               </div>
             </Card>
+
+            <Seg
+              label="Classroom section"
+              value={classroomTab}
+              onChange={setClassroomTab}
+              options={[
+                { value: 'timeline', label: 'Timeline & Labs' },
+                { value: 'engagements', label: 'Engagements' },
+                { value: 'assignments', label: 'Assignments & Assessments' },
+              ]}
+            />
+
+            {classroomTab === 'engagements' ? (
+              <StudentEngagementsPage embeddedCourseId={activeCourse.id} />
+            ) : classroomTab === 'assignments' ? (
+              <StudentAssignmentsPage embeddedCourseId={activeCourse.id} />
+            ) : (
+              <>
 
             {(() => {
               const pathSets = (data?.practiceSets ?? [])
@@ -880,6 +891,8 @@ export function StudentClassroomPage() {
                 );
               })}
             </div>
+              </>
+            )}
           </>
         ) : null}
       </div>

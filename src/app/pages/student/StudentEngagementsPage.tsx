@@ -27,15 +27,20 @@ const KIND_LABELS: Record<EngagementActivity['kind'], string> = {
   pdf: 'PDF Viewer',
 };
 
-export function StudentEngagementsPage() {
+export function StudentEngagementsPage({ embeddedCourseId }: { embeddedCourseId?: string } = {}) {
   const { profile } = useSession();
   const { data, loading, error, reload } = useLoad(async () => {
     if (!profile) return { courses: [] as Course[], activities: [] as EngagementActivity[] };
-    const { data: enrs } = await supabase
-      .from('enrollments')
-      .select('course_id')
-      .eq('student_id', profile.id);
-    const courseIds = (enrs ?? []).map((e) => (e as { course_id: string }).course_id);
+    let courseIds: string[];
+    if (embeddedCourseId) {
+      courseIds = [embeddedCourseId];
+    } else {
+      const { data: enrs } = await supabase
+        .from('enrollments')
+        .select('course_id')
+        .eq('student_id', profile.id);
+      courseIds = (enrs ?? []).map((e) => (e as { course_id: string }).course_id);
+    }
     if (courseIds.length === 0) return { courses: [] as Course[], activities: [] as EngagementActivity[] };
     const [{ data: courses }, { data: acts }] = await Promise.all([
       supabase.from('courses').select('*').in('id', courseIds),
@@ -290,32 +295,28 @@ export function StudentEngagementsPage() {
   }, [wcResponses]);
 
   if (loading && !data) {
-    return (
-      <StudentShell activeTab="acad">
-        <Loading label="Loading engagements…" />
-      </StudentShell>
-    );
+    const body = <Loading label="Loading engagements…" />;
+    return embeddedCourseId ? body : <StudentShell activeTab="acad">{body}</StudentShell>;
   }
 
   if (error) {
-    return (
-      <StudentShell activeTab="acad">
-        <Banner tone="err">{errorMessage(error)}</Banner>
-      </StudentShell>
-    );
+    const body = <Banner tone="err">{errorMessage(error)}</Banner>;
+    return embeddedCourseId ? body : <StudentShell activeTab="acad">{body}</StudentShell>;
   }
 
   const activities = data?.activities ?? [];
 
-  return (
-    <StudentShell activeTab="acad">
+  const mainContent = (
+    <>
       <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-        <div>
-          <h1 style={{ margin: 0, fontSize: 22 }}>Classroom Engagements</h1>
-          <p style={{ margin: '4px 0 0', fontSize: 13, color: 'var(--muted)' }}>
-            Interactive activities. Live engagements run in locked full-screen until your faculty marks them completed.
-          </p>
-        </div>
+        {!embeddedCourseId && (
+          <div>
+            <h1 style={{ margin: 0, fontSize: 22 }}>Classroom Engagements</h1>
+            <p style={{ margin: '4px 0 0', fontSize: 13, color: 'var(--muted)' }}>
+              Interactive activities. Live engagements run in locked full-screen until your faculty marks them completed.
+            </p>
+          </div>
+        )}
         {msg && <Banner tone={msg.ok ? 'ok' : 'err'}>{msg.text}</Banner>}
 
         {activities.length === 0 ? (
@@ -734,6 +735,8 @@ export function StudentEngagementsPage() {
           </div>
         </div>
       )}
-    </StudentShell>
+    </>
   );
+
+  return embeddedCourseId ? mainContent : <StudentShell activeTab="acad">{mainContent}</StudentShell>;
 }

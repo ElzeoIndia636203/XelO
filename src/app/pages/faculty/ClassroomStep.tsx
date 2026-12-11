@@ -13,11 +13,14 @@ import type {
   ClassResponseRow,
   ClassTaskType,
   Course,
+  CourseOutcome,
   Enrollment,
   PendingEnrollment,
   Profile,
   SessionRow,
 } from '../../../lib/types';
+import { AssignmentsEvalStep } from './AssignmentsEvalStep';
+import { EngagementsStep } from './EngagementsStep';
 
 const TASK_TYPE_OPTIONS: Array<{ value: ClassTaskType; label: string }> = [
   { value: 'quiz', label: 'MCQ quiz' },
@@ -40,6 +43,7 @@ function safeFileName(raw: string): string {
 
 export function ClassroomStep({
   course,
+  outcomes = [],
   batches,
   sessions,
   enrollments,
@@ -49,14 +53,16 @@ export function ClassroomStep({
   onRefresh,
 }: {
   course: Course;
+  outcomes?: CourseOutcome[];
   batches: readonly Batch[];
   sessions: readonly SessionRow[];
   enrollments: readonly Enrollment[];
   pendingEnrollments: readonly PendingEnrollment[];
-  studentProfiles: readonly Profile[];
+  studentProfiles: Profile[];
   onNotify: (msg: string, ok: boolean) => void;
   onRefresh: () => void;
 }) {
+  const [classroomTab, setClassroomTab] = useState<'timeline' | 'engagements' | 'evaluations'>('timeline');
   const { data, loading, error, reload } = useLoad(async () => {
     const items = await fetchAll<ClassItemRow>((from, to) =>
       supabase
@@ -331,6 +337,32 @@ export function ClassroomStep({
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+      <Seg
+        label="Classroom view"
+        value={classroomTab}
+        onChange={setClassroomTab}
+        options={[
+          { value: 'timeline', label: 'Timeline & Tasks' },
+          { value: 'engagements', label: 'Engagements' },
+          { value: 'evaluations', label: 'Assignments & Eval' },
+        ]}
+      />
+
+      {classroomTab === 'engagements' ? (
+        <EngagementsStep
+          course={course}
+          studentProfiles={studentProfiles}
+          onNotify={onNotify}
+        />
+      ) : classroomTab === 'evaluations' ? (
+        <AssignmentsEvalStep
+          course={course}
+          outcomes={outcomes}
+          studentProfiles={studentProfiles}
+          onNotify={onNotify}
+        />
+      ) : (
+        <>
       <Card>
         <div
           style={{
@@ -806,6 +838,8 @@ export function ClassroomStep({
           </div>
         )}
       </Modal>
+        </>
+      )}
     </div>
   );
 }

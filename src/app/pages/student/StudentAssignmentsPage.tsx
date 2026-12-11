@@ -27,7 +27,7 @@ function buildAssignmentPath(courseId: string, assignmentId: string, studentId: 
   return `${courseId}/assignments/${assignmentId}/${studentId}-${Date.now()}-${safeName}`;
 }
 
-export function StudentAssignmentsPage() {
+export function StudentAssignmentsPage({ embeddedCourseId }: { embeddedCourseId?: string } = {}) {
   const { profile } = useSession();
   const { data, loading, error, reload } = useLoad(async () => {
     if (!profile) {
@@ -37,11 +37,16 @@ export function StudentAssignmentsPage() {
         submissions: [] as PdfAssignmentSubmission[],
       };
     }
-    const { data: enrs } = await supabase
-      .from('enrollments')
-      .select('course_id')
-      .eq('student_id', profile.id);
-    const courseIds = (enrs ?? []).map((e) => (e as { course_id: string }).course_id);
+    let courseIds: string[];
+    if (embeddedCourseId) {
+      courseIds = [embeddedCourseId];
+    } else {
+      const { data: enrs } = await supabase
+        .from('enrollments')
+        .select('course_id')
+        .eq('student_id', profile.id);
+      courseIds = (enrs ?? []).map((e) => (e as { course_id: string }).course_id);
+    }
     if (courseIds.length === 0) {
       return {
         courses: [] as Course[],
@@ -123,32 +128,27 @@ export function StudentAssignmentsPage() {
   };
 
   if (loading && !data) {
-    return (
-      <StudentShell activeTab="acad">
-        <Loading label="Loading assignments…" />
-      </StudentShell>
-    );
+    const body = <Loading label="Loading assignments…" />;
+    return embeddedCourseId ? body : <StudentShell activeTab="acad">{body}</StudentShell>;
   }
 
   if (error) {
-    return (
-      <StudentShell activeTab="acad">
-        <Banner tone="err">{errorMessage(error)}</Banner>
-      </StudentShell>
-    );
+    const body = <Banner tone="err">{errorMessage(error)}</Banner>;
+    return embeddedCourseId ? body : <StudentShell activeTab="acad">{body}</StudentShell>;
   }
 
   const assignments = data?.assignments ?? [];
 
-  return (
-    <StudentShell activeTab="acad">
-      <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+  const mainContent = (
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+      {!embeddedCourseId && (
         <div>
           <h1 style={{ margin: 0, fontSize: 22 }}>Assignments & Assessments</h1>
           <p style={{ margin: '4px 0 0', fontSize: 13, color: 'var(--muted)' }}>
             Submit your PDF solutions and track per-question marks and faculty feedback.
           </p>
         </div>
+      )}
         {msg && <Banner tone={msg.ok ? 'ok' : 'err'}>{msg.text}</Banner>}
 
         {assignments.length === 0 ? (
@@ -259,6 +259,7 @@ export function StudentAssignmentsPage() {
           </div>
         )}
       </div>
-    </StudentShell>
   );
+
+  return embeddedCourseId ? mainContent : <StudentShell activeTab="acad">{mainContent}</StudentShell>;
 }

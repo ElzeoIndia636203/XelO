@@ -6,11 +6,9 @@ export type FacultyStepId =
   | 'banks'
   | 'sessions'
   | 'classroom'
-  | 'engagements'
   | 'instant'
   | 'practice'
   | 'assessments'
-  | 'evaluations'
   | 'reports';
 
 export interface AskResult {

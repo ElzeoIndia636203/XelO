@@ -28,12 +28,10 @@ import type {
 import { BatchesStep } from './BatchesStep';
 import { ClassroomStep } from './ClassroomStep';
 import { CourseSetupStep } from './CourseSetupStep';
-import { EngagementsStep } from './EngagementsStep';
 import { FacultyShell } from './FacultyShell';
 import { LabQuestionsStep } from './LabQuestionsStep';
 import { ReportsStep } from './ReportsStep';
 import { AssessmentsStep } from './AssessmentsStep';
-import { AssignmentsEvalStep } from './AssignmentsEvalStep';
 import { InstantTestStep } from './InstantTestStep';
 import { PracticeStep } from './PracticeStep';
 import { SessionPlanStep } from './SessionPlanStep';
@@ -48,11 +46,9 @@ const VALID_STEPS: readonly FacultyStepId[] = [
   'banks',
   'sessions',
   'classroom',
-  'engagements',
   'instant',
   'practice',
   'assessments',
-  'evaluations',
   'reports',
 ];
 
@@ -434,6 +430,7 @@ export function FacultyWorkspace() {
       {activeStep === 'classroom' ? (
         <ClassroomStep
           course={data.course}
+          outcomes={data.outcomes}
           batches={data.batches}
           sessions={data.sessions}
           enrollments={data.enrollments}
@@ -441,23 +438,6 @@ export function FacultyWorkspace() {
           studentProfiles={data.studentProfiles}
           onNotify={(text, ok) => setNotice({ text, ok })}
           onRefresh={reload}
-        />
-      ) : null}
-
-      {activeStep === 'engagements' ? (
-        <EngagementsStep
-          course={data.course}
-          studentProfiles={data.studentProfiles}
-          onNotify={(text, ok) => setNotice({ text, ok })}
-        />
-      ) : null}
-
-      {activeStep === 'evaluations' ? (
-        <AssignmentsEvalStep
-          course={data.course}
-          outcomes={data.outcomes}
-          studentProfiles={data.studentProfiles}
-          onNotify={(text, ok) => setNotice({ text, ok })}
         />
       ) : null}
 
