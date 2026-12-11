@@ -126,13 +126,48 @@ export function EngagementsStep({
   const [responses, setResponses] = useState<EngagementResponse[]>([]);
   const [leaderboard, setLeaderboard] = useState<EngagementLeaderboardRow[]>([]);
   const meet = useFacultyBroadcast(activeActivity?.id ?? null, activeActivity?.status === 'live');
+  const [presenterStageOpen, setPresenterStageOpen] = useState(false);
+  const [facultyPdfUrl, setFacultyPdfUrl] = useState('');
   const localVideoRef = useRef<HTMLVideoElement | null>(null);
+  const stageVideoRef = useRef<HTMLVideoElement | null>(null);
 
   useEffect(() => {
     if (localVideoRef.current) {
       localVideoRef.current.srcObject = meet.localStream;
     }
-  }, [meet.localStream]);
+    if (stageVideoRef.current) {
+      stageVideoRef.current.srcObject = meet.localStream;
+    }
+  }, [meet.localStream, presenterStageOpen]);
+
+  useEffect(() => {
+    let cancelled = false;
+    if (!activeActivity || activeActivity.kind !== 'pdf') {
+      Promise.resolve().then(() => {
+        if (!cancelled) setFacultyPdfUrl('');
+      });
+      return () => {
+        cancelled = true;
+      };
+    }
+    const sp = activeActivity.content.storage_path as string | null | undefined;
+    const direct = activeActivity.content.url as string | null | undefined;
+    if (sp) {
+      supabase.storage
+        .from('class-files')
+        .createSignedUrl(sp, 3600)
+        .then(({ data: signed }) => {
+          if (!cancelled) setFacultyPdfUrl(signed?.signedUrl ?? direct ?? '');
+        });
+    } else {
+      Promise.resolve().then(() => {
+        if (!cancelled) setFacultyPdfUrl(direct ?? '');
+      });
+    }
+    return () => {
+      cancelled = true;
+    };
+  }, [activeActivity]);
 
   useEffect(() => {
     if (!activeActivity) return;
@@ -748,15 +783,25 @@ export function EngagementsStep({
                     type="button"
                     className="btn btn-primary field-sm"
                     title="Launches live and locks student screens in fullscreen"
-                    onClick={() =>
+                    onClick={() => {
+                      setPresenterStageOpen(true);
                       void updateActivityStatus(activeActivity, {
                         status: 'live',
                         current_question_index: 0,
                         question_started_at: new Date().toISOString(),
-                      })
-                    }
+                      });
+                    }}
                   >
                     Launch Live
+                  </button>
+                )}
+                {activeActivity.status === 'live' && (
+                  <button
+                    type="button"
+                    className="btn btn-primary field-sm"
+                    onClick={() => setPresenterStageOpen(true)}
+                  >
+                    Open Presenter Stage
                   </button>
                 )}
                 {activeActivity.status === 'live' && activeActivity.kind === 'kahoot_quiz' && (
@@ -1040,6 +1085,43 @@ export function EngagementsStep({
                 </div>
               )}
 
+              {activeActivity.kind === 'ppt' && (
+                <div style={{ marginTop: 14 }}>
+                  <iframe
+                    title={activeActivity.title}
+                    style={{ width: '100%', height: 420, borderRadius: 8, border: '1px solid var(--line)', background: '#fff' }}
+                    src={toOfficeEmbedUrl(String(activeActivity.content.embed_url ?? activeActivity.content.url ?? ''))}
+                    allowFullScreen
+                  />
+                </div>
+              )}
+
+              {activeActivity.kind === 'pdf' && (
+                <div style={{ marginTop: 14 }}>
+                  {facultyPdfUrl ? (
+                    <iframe
+                      title={activeActivity.title}
+                      style={{ width: '100%', height: 420, borderRadius: 8, border: '1px solid var(--line)', background: '#fff' }}
+                      src={facultyPdfUrl}
+                    />
+                  ) : (
+                    <div style={{ padding: 24, textAlign: 'center', color: 'var(--muted)' }}>Loading PDF preview…</div>
+                  )}
+                </div>
+              )}
+
+              {activeActivity.kind === 'youtube' && (
+                <div style={{ marginTop: 14 }}>
+                  <iframe
+                    title={activeActivity.title}
+                    style={{ width: '100%', aspectRatio: '16 / 9', borderRadius: 8, border: '1px solid var(--line)' }}
+                    src={`https://www.youtube.com/embed/${String(activeActivity.content.video_id ?? '')}`}
+                    allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+                    allowFullScreen
+                  />
+                </div>
+              )}
+
               {(activeActivity.kind === 'flashcards' ||
                 activeActivity.kind === 'match_columns' ||
                 activeActivity.kind === 'youtube' ||
@@ -1051,6 +1133,204 @@ export function EngagementsStep({
               )}
             </Card>
           )}
+        </div>
+      )}
+
+      {presenterStageOpen && activeActivity && (
+        <div
+          style={{
+            position: 'fixed',
+            inset: 0,
+            zIndex: 9000,
+            background: '#0F172A',
+            color: '#F8FAFC',
+            display: 'flex',
+            flexDirection: 'column',
+            padding: 18,
+            gap: 14,
+            overflowY: 'auto',
+          }}
+        >
+          <div
+            style={{
+              display: 'flex',
+              flexWrap: 'wrap',
+              justifyContent: 'space-between',
+              alignItems: 'center',
+              gap: 10,
+              borderBottom: '1px solid rgba(255,255,255,0.14)',
+              paddingBottom: 12,
+            }}
+          >
+            <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+              <Chip tone={activeActivity.status === 'live' ? 'good' : 'neutral'}>
+                {activeActivity.status === 'live' ? '● LIVE PRESENTER' : activeActivity.status}
+              </Chip>
+              <strong style={{ fontSize: 17 }}>{activeActivity.title}</strong>
+              <span className="mono" style={{ fontSize: 12, opacity: 0.75 }}>
+                {meet.peersCount} connected
+              </span>
+            </div>
+
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+              <button
+                type="button"
+                className={`btn field-sm ${meet.micOn && !meet.camOn ? 'btn-teal' : ''}`}
+                onClick={() => void meet.startMedia(true, false)}
+              >
+                Speak (Mic Only)
+              </button>
+              <button
+                type="button"
+                className={`btn field-sm ${meet.camOn ? 'btn-teal' : ''}`}
+                onClick={() => void meet.startMedia(true, true)}
+              >
+                Camera + Mic
+              </button>
+              {(meet.micOn || meet.camOn) && (
+                <button
+                  type="button"
+                  className="btn field-sm"
+                  style={{ color: '#FCA5A5' }}
+                  onClick={() => meet.stopMedia()}
+                >
+                  Mute / Stop
+                </button>
+              )}
+              {activeActivity.status === 'live' && (
+                <>
+                  <button
+                    type="button"
+                    className="btn btn-primary field-sm"
+                    onClick={() => {
+                      setPresenterStageOpen(false);
+                      void updateActivityStatus(activeActivity, { status: 'completed' });
+                    }}
+                  >
+                    Mark Completed
+                  </button>
+                  <button
+                    type="button"
+                    className="btn field-sm"
+                    style={{ color: '#FCA5A5' }}
+                    onClick={() => {
+                      setPresenterStageOpen(false);
+                      void updateActivityStatus(activeActivity, { status: 'closed' });
+                    }}
+                  >
+                    Close Activity
+                  </button>
+                </>
+              )}
+              <button
+                type="button"
+                className="btn btn-ghost field-sm"
+                style={{ color: '#E2E8F0' }}
+                onClick={() => setPresenterStageOpen(false)}
+              >
+                Minimize
+              </button>
+            </div>
+          </div>
+
+          <div
+            style={{
+              flex: 1,
+              display: 'grid',
+              gridTemplateColumns: 'minmax(0, 1fr) 280px',
+              gap: 14,
+              minHeight: 0,
+            }}
+          >
+            <div style={{ minWidth: 0, display: 'flex', flexDirection: 'column', gap: 10 }}>
+              {activeActivity.kind === 'ppt' && (
+                <iframe
+                  title={activeActivity.title}
+                  style={{ width: '100%', flex: 1, minHeight: 540, borderRadius: 12, border: '1px solid rgba(255,255,255,0.16)', background: '#fff' }}
+                  src={toOfficeEmbedUrl(String(activeActivity.content.embed_url ?? activeActivity.content.url ?? ''))}
+                  allowFullScreen
+                />
+              )}
+              {activeActivity.kind === 'pdf' && (
+                facultyPdfUrl ? (
+                  <iframe
+                    title={activeActivity.title}
+                    style={{ width: '100%', flex: 1, minHeight: 540, borderRadius: 12, border: '1px solid rgba(255,255,255,0.16)', background: '#fff' }}
+                    src={facultyPdfUrl}
+                  />
+                ) : (
+                  <div style={{ padding: 40, textAlign: 'center' }}>Loading PDF…</div>
+                )
+              )}
+              {activeActivity.kind === 'youtube' && (
+                <iframe
+                  title={activeActivity.title}
+                  style={{ width: '100%', aspectRatio: '16 / 9', borderRadius: 12, border: '1px solid rgba(255,255,255,0.16)' }}
+                  src={`https://www.youtube.com/embed/${String(activeActivity.content.video_id ?? '')}`}
+                  allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+                  allowFullScreen
+                />
+              )}
+              {activeActivity.kind !== 'ppt' && activeActivity.kind !== 'pdf' && activeActivity.kind !== 'youtube' && (
+                <div style={{ padding: 24, borderRadius: 12, background: 'rgba(255,255,255,0.06)' }}>
+                  <div className="mono" style={{ fontSize: 12, opacity: 0.75 }}>
+                    {KIND_LABELS[activeActivity.kind]} · {responses.length} responses recorded
+                  </div>
+                </div>
+              )}
+            </div>
+
+            <div
+              style={{
+                display: 'flex',
+                flexDirection: 'column',
+                gap: 12,
+                background: 'rgba(255,255,255,0.06)',
+                borderRadius: 12,
+                padding: 14,
+                border: '1px solid rgba(255,255,255,0.12)',
+              }}
+            >
+              <strong style={{ fontSize: 13 }}>Presenter Controls</strong>
+              {meet.camOn && (
+                <video
+                  ref={stageVideoRef}
+                  muted
+                  autoPlay
+                  playsInline
+                  style={{ width: '100%', height: 160, borderRadius: 10, objectFit: 'cover', background: '#000' }}
+                />
+              )}
+              <div>
+                <label className="mono" style={{ fontSize: 11, opacity: 0.75, display: 'block', marginBottom: 6 }}>
+                  Live cue / slide note
+                </label>
+                <textarea
+                  rows={3}
+                  className="field field-sm"
+                  style={{ width: '100%', color: '#141413' }}
+                  placeholder="Type a note or slide number for students…"
+                  value={meet.presenterNote}
+                  onChange={(e) => meet.setPresenterNote(e.target.value)}
+                />
+              </div>
+              {meet.raisedHands.length > 0 && (
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+                  <span className="mono" style={{ fontSize: 11, opacity: 0.75 }}>Raised hands</span>
+                  {meet.raisedHands.map((h) => (
+                    <button
+                      key={h.studentId}
+                      type="button"
+                      className="btn field-sm"
+                      onClick={() => meet.clearHand(h.studentId)}
+                    >
+                      ✋ {h.name} ×
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+          </div>
         </div>
       )}
     </div>
