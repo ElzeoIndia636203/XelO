@@ -1141,7 +1141,14 @@ export function EngagementsStep({
                       >
                         Camera + Mic
                       </button>
-                      {(meet.micOn || meet.camOn) && (
+                      <button
+                        type="button"
+                        className={`btn field-sm ${meet.screenSharing ? 'btn-teal' : ''}`}
+                        onClick={() => void meet.startScreenShare()}
+                      >
+                        {meet.screenSharing ? 'Sharing Screen' : 'Share Screen'}
+                      </button>
+                      {(meet.micOn || meet.camOn || meet.screenSharing) && (
                         <button
                           type="button"
                           className="btn field-sm"
@@ -1176,19 +1183,57 @@ export function EngagementsStep({
                   </div>
 
                   {meet.raisedHands.length > 0 && (
-                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, alignItems: 'center' }}>
-                      <span className="mono" style={{ fontSize: 11, color: 'var(--muted)' }}>Raised hands:</span>
-                      {meet.raisedHands.map((h) => (
-                        <button
-                          key={h.studentId}
-                          type="button"
-                          className="btn field-sm"
-                          onClick={() => meet.clearHand(h.studentId)}
-                          title="Click to acknowledge"
-                        >
-                          ✋ {h.name} ×
-                        </button>
-                      ))}
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+                      <span className="mono" style={{ fontSize: 11, color: 'var(--muted)' }}>
+                        Raised hands ({meet.raisedHands.length}) — Allow mic to let a student speak:
+                      </span>
+                      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+                        {meet.raisedHands.map((h) => {
+                          const isAllowed = meet.allowedSpeakers.has(h.studentId);
+                          return (
+                            <div
+                              key={h.studentId}
+                              style={{
+                                display: 'inline-flex',
+                                alignItems: 'center',
+                                gap: 6,
+                                padding: '4px 8px',
+                                borderRadius: 8,
+                                border: '1px solid var(--line)',
+                                background: '#fff',
+                              }}
+                            >
+                              <span style={{ fontSize: 12, fontWeight: 500 }}>✋ {h.name}</span>
+                              {isAllowed ? (
+                                <button
+                                  type="button"
+                                  className="btn field-sm"
+                                  style={{ color: 'var(--bad)' }}
+                                  onClick={() => void meet.revokeStudentMic(h.studentId)}
+                                >
+                                  Revoke Mic
+                                </button>
+                              ) : (
+                                <button
+                                  type="button"
+                                  className="btn btn-teal field-sm"
+                                  onClick={() => void meet.allowStudentToSpeak(h.studentId)}
+                                >
+                                  Allow to Speak
+                                </button>
+                              )}
+                              <button
+                                type="button"
+                                className="btn btn-ghost field-sm"
+                                onClick={() => meet.clearHand(h.studentId)}
+                                title="Dismiss hand"
+                              >
+                                ×
+                              </button>
+                            </div>
+                          );
+                        })}
+                      </div>
                     </div>
                   )}
                 </div>
@@ -1745,9 +1790,10 @@ export function EngagementsStep({
               {activeActivity.kind === 'pdf' && (
                 facultyPdfUrl ? (
                   <iframe
+                    key={`${activeActivity.id}-pdf-p${meet.slideIndex + 1}`}
                     title={activeActivity.title}
                     style={{ width: '100%', flex: 1, minHeight: 540, borderRadius: 12, border: '1px solid rgba(255,255,255,0.16)', background: '#fff' }}
-                    src={facultyPdfUrl}
+                    src={`${facultyPdfUrl.split('#')[0]}#page=${meet.slideIndex + 1}`}
                   />
                 ) : (
                   <div style={{ padding: 40, textAlign: 'center' }}>Loading PDF…</div>
@@ -1783,6 +1829,56 @@ export function EngagementsStep({
               }}
             >
               <strong style={{ fontSize: 13 }}>Presenter Controls</strong>
+              {activeActivity.kind === 'pdf' && (
+                <div
+                  style={{
+                    padding: 10,
+                    borderRadius: 8,
+                    background: 'rgba(255,255,255,0.06)',
+                    border: '1px solid rgba(255,255,255,0.1)',
+                    display: 'flex',
+                    flexDirection: 'column',
+                    gap: 6,
+                  }}
+                >
+                  <span className="mono" style={{ fontSize: 11, opacity: 0.75 }}>
+                    Synced Student PDF Page: {meet.slideIndex + 1}
+                  </span>
+                  <div style={{ display: 'flex', gap: 6 }}>
+                    <button
+                      type="button"
+                      className="btn field-sm"
+                      disabled={meet.slideIndex <= 0}
+                      onClick={() => meet.setSlideIndex((p) => Math.max(0, p - 1))}
+                    >
+                      Prev Page
+                    </button>
+                    <button
+                      type="button"
+                      className="btn btn-teal field-sm"
+                      style={{ flex: 1 }}
+                      onClick={() => meet.setSlideIndex((p) => p + 1)}
+                    >
+                      Next Page
+                    </button>
+                  </div>
+                </div>
+              )}
+              {activeActivity.kind === 'ppt' && !meet.screenSharing && (
+                <div
+                  style={{
+                    padding: 10,
+                    borderRadius: 8,
+                    background: 'rgba(56, 189, 248, 0.12)',
+                    border: '1px solid rgba(56, 189, 248, 0.35)',
+                    fontSize: 11,
+                    lineHeight: 1.45,
+                    color: '#E0F2FE',
+                  }}
+                >
+                  Students are locked in view-only mode. Click <strong>Share Screen</strong> above to broadcast your exact live slide transitions.
+                </div>
+              )}
               {meet.camOn && (
                 <video
                   ref={stageVideoRef}

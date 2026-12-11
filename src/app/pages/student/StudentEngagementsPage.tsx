@@ -449,6 +449,8 @@ export function StudentEngagementsPage({ embeddedCourseId }: { embeddedCourseId?
   }
 
   const activities = data?.activities ?? [];
+  const liveNowActivities = activities.filter((a) => a.status === 'live');
+  const visibleActivities = liveNowActivities.length > 0 ? liveNowActivities : activities;
 
   const mainContent = (
     <>
@@ -463,14 +465,14 @@ export function StudentEngagementsPage({ embeddedCourseId }: { embeddedCourseId?
         )}
         {msg && <Banner tone={msg.ok ? 'ok' : 'err'}>{msg.text}</Banner>}
 
-        {activities.length === 0 ? (
+        {visibleActivities.length === 0 ? (
           <Empty
             title="No engagements available"
             body="When your faculty launches a live quiz, flashcards, brainstorm, or media activity, it will appear here."
           />
         ) : (
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(270px, 1fr))', gap: 14 }}>
-            {activities.map((a) => {
+            {visibleActivities.map((a) => {
               const c = courseMap.get(a.course_id);
               return (
                 <Card
@@ -550,7 +552,7 @@ export function StudentEngagementsPage({ embeddedCourseId }: { embeddedCourseId?
                   className={`btn field-sm ${meet.handRaised ? 'btn-primary' : ''}`}
                   onClick={() => void meet.raiseHand()}
                 >
-                  {meet.handRaised ? '✋ Hand Raised' : '✋ Raise Hand'}
+                  {meet.handRaised ? '✋ Hand Raised (Lower)' : '✋ Raise Hand'}
                 </button>
                 <button
                   type="button"
@@ -566,6 +568,29 @@ export function StudentEngagementsPage({ embeddedCourseId }: { embeddedCourseId?
               </div>
             )}
           </div>
+
+          {liveActivity.status === 'live' && meet.canSpeak && (
+            <div
+              style={{
+                maxWidth: 960,
+                width: '100%',
+                margin: '0 auto',
+                padding: '8px 14px',
+                borderRadius: 10,
+                background: '#ECFDF5',
+                border: '1px solid #10B981',
+                color: '#065F46',
+                fontSize: 13,
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                gap: 8,
+              }}
+            >
+              <span>Faculty allowed your microphone. Click Unmute Mic above when you are ready to speak.</span>
+              <Chip tone="good">{meet.studentMicOn ? 'Mic Live' : 'Mic Ready'}</Chip>
+            </div>
+          )}
 
           {meet.presenterState.note && liveActivity.status === 'live' && (
             <div
@@ -1185,45 +1210,131 @@ export function StudentEngagementsPage({ embeddedCourseId }: { embeddedCourseId?
               </div>
             )}
 
-            {liveActivity.kind === 'youtube' && (
-              <Card title={liveActivity.title}>
-                <iframe
-                  title={liveActivity.title}
-                  style={{ width: '100%', aspectRatio: '16 / 9', borderRadius: 8, border: '1px solid var(--line)' }}
-                  src={`https://www.youtube.com/embed/${String(liveActivity.content.video_id ?? '')}`}
-                  allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
-                  allowFullScreen
-                />
-              </Card>
-            )}
-
-            {liveActivity.kind === 'ppt' && (
-              <Card title={liveActivity.title}>
-                {pptEmbedUrl ? (
-                  <iframe
-                    title={liveActivity.title}
-                    style={{ width: '100%', height: 540, borderRadius: 8, border: '1px solid var(--line)', background: '#fff' }}
-                    src={pptEmbedUrl}
-                    allowFullScreen
+            {liveActivity.status === 'live' && meet.presenterState.screenSharing && meet.remoteStream ? (
+              <Card
+                title={`${liveActivity.title} — Faculty Live Screen`}
+                actions={<Chip tone="good">● Live · View Only</Chip>}
+              >
+                <div
+                  style={{ position: 'relative', width: '100%', borderRadius: 10, overflow: 'hidden', background: '#000' }}
+                  onContextMenu={(e) => e.preventDefault()}
+                >
+                  <video
+                    autoPlay
+                    playsInline
+                    muted={audioMuted}
+                    ref={(el) => {
+                      if (el && meet.remoteStream && el.srcObject !== meet.remoteStream) {
+                        el.srcObject = meet.remoteStream;
+                      }
+                    }}
+                    style={{
+                      width: '100%',
+                      aspectRatio: '16 / 9',
+                      maxHeight: 560,
+                      objectFit: 'contain',
+                      display: 'block',
+                      pointerEvents: 'none',
+                      userSelect: 'none',
+                    }}
                   />
-                ) : (
-                  <div style={{ padding: 40, textAlign: 'center', color: 'var(--muted)' }}>Loading presentation…</div>
-                )}
+                </div>
               </Card>
-            )}
-
-            {liveActivity.kind === 'pdf' && (
-              <Card title={liveActivity.title}>
-                {pdfUrl ? (
-                  <iframe
+            ) : (
+              <>
+                {liveActivity.kind === 'youtube' && (
+                  <Card
                     title={liveActivity.title}
-                    style={{ width: '100%', height: 600, borderRadius: 8, border: '1px solid var(--line)', background: '#fff' }}
-                    src={pdfUrl}
-                  />
-                ) : (
-                  <div style={{ padding: 40, textAlign: 'center', color: 'var(--muted)' }}>Loading PDF…</div>
+                    actions={liveActivity.status === 'live' ? <Chip tone="neutral">View Only</Chip> : undefined}
+                  >
+                    <div
+                      style={{ position: 'relative', width: '100%' }}
+                      onContextMenu={(e) => e.preventDefault()}
+                    >
+                      <iframe
+                        title={liveActivity.title}
+                        style={{ width: '100%', aspectRatio: '16 / 9', borderRadius: 8, border: '1px solid var(--line)' }}
+                        src={
+                          liveActivity.status === 'live'
+                            ? `https://www.youtube.com/embed/${String(liveActivity.content.video_id ?? '')}?controls=0&disablekb=1&modestbranding=1&rel=0&fs=0`
+                            : `https://www.youtube.com/embed/${String(liveActivity.content.video_id ?? '')}`
+                        }
+                        allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+                      />
+                      {liveActivity.status === 'live' && (
+                        <div
+                          aria-label="View-only presentation lock"
+                          style={{ position: 'absolute', inset: 0, zIndex: 25, pointerEvents: 'auto', userSelect: 'none' }}
+                          onContextMenu={(e) => e.preventDefault()}
+                        />
+                      )}
+                    </div>
+                  </Card>
                 )}
-              </Card>
+
+                {liveActivity.kind === 'ppt' && (
+                  <Card
+                    title={liveActivity.title}
+                    actions={liveActivity.status === 'live' ? <Chip tone="neutral">View Only · Watching Faculty</Chip> : undefined}
+                  >
+                    {pptEmbedUrl ? (
+                      <div
+                        style={{ position: 'relative', width: '100%' }}
+                        onContextMenu={(e) => e.preventDefault()}
+                      >
+                        <iframe
+                          title={liveActivity.title}
+                          style={{ width: '100%', height: 540, borderRadius: 8, border: '1px solid var(--line)', background: '#fff' }}
+                          src={pptEmbedUrl}
+                        />
+                        {liveActivity.status === 'live' && (
+                          <div
+                            aria-label="View-only slides lock"
+                            style={{ position: 'absolute', inset: 0, zIndex: 25, pointerEvents: 'auto', userSelect: 'none' }}
+                            onContextMenu={(e) => e.preventDefault()}
+                          />
+                        )}
+                      </div>
+                    ) : (
+                      <div style={{ padding: 40, textAlign: 'center', color: 'var(--muted)' }}>Loading presentation…</div>
+                    )}
+                  </Card>
+                )}
+
+                {liveActivity.kind === 'pdf' && (
+                  <Card
+                    title={liveActivity.title}
+                    actions={
+                      liveActivity.status === 'live' ? (
+                        <Chip tone="neutral">View Only · Page {(meet.presenterState.slideIndex || 0) + 1}</Chip>
+                      ) : undefined
+                    }
+                  >
+                    {pdfUrl ? (
+                      <div
+                        style={{ position: 'relative', width: '100%' }}
+                        onContextMenu={(e) => e.preventDefault()}
+                      >
+                        <iframe
+                          key={`${liveActivity.id}-pdf-p${(meet.presenterState.slideIndex || 0) + 1}`}
+                          title={liveActivity.title}
+                          style={{ width: '100%', height: 600, borderRadius: 8, border: '1px solid var(--line)', background: '#fff' }}
+                          src={`${pdfUrl.split('#')[0]}#page=${Math.max(1, (meet.presenterState.slideIndex || 0) + 1)}&toolbar=0&navpanes=0&scrollbar=0`}
+                        />
+                        {liveActivity.status === 'live' && (
+                          <div
+                            aria-label="View-only PDF lock"
+                            style={{ position: 'absolute', inset: 0, zIndex: 25, pointerEvents: 'auto', userSelect: 'none' }}
+                            onContextMenu={(e) => e.preventDefault()}
+                          />
+                        )}
+                      </div>
+                    ) : (
+                      <div style={{ padding: 40, textAlign: 'center', color: 'var(--muted)' }}>Loading PDF…</div>
+                    )}
+                  </Card>
+                )}
+              </>
             )}
           </div>
 
@@ -1284,7 +1395,7 @@ export function StudentEngagementsPage({ embeddedCourseId }: { embeddedCourseId?
                   right: 20,
                   bottom: 20,
                   zIndex: 9200,
-                  width: meet.presenterState.screenSharing ? 420 : 240,
+                  width: 240,
                   borderRadius: 14,
                   background: '#1C1C1E',
                   color: '#FFFFFF',
@@ -1293,20 +1404,22 @@ export function StudentEngagementsPage({ embeddedCourseId }: { embeddedCourseId?
                   overflow: 'hidden',
                 }}
               >
-                <video
-                  ref={remoteMediaRef}
-                  autoPlay
-                  playsInline
-                  muted={audioMuted}
-                  style={{
-                    width: '100%',
-                    height: meet.presenterState.screenSharing ? 240 : meet.presenterState.camOn ? 150 : 1,
-                    opacity: meet.presenterState.camOn || meet.presenterState.screenSharing ? 1 : 0,
-                    objectFit: meet.presenterState.screenSharing ? 'contain' : 'cover',
-                    background: '#000',
-                    display: 'block',
-                  }}
-                />
+                {!meet.presenterState.screenSharing && (
+                  <video
+                    ref={remoteMediaRef}
+                    autoPlay
+                    playsInline
+                    muted={audioMuted}
+                    style={{
+                      width: '100%',
+                      height: meet.presenterState.camOn ? 150 : 1,
+                      opacity: meet.presenterState.camOn ? 1 : 0,
+                      objectFit: 'cover',
+                      background: '#000',
+                      display: 'block',
+                    }}
+                  />
+                )}
                 {!meet.presenterState.camOn && (
                   <div style={{ padding: '16px 14px 8px', display: 'flex', alignItems: 'center', gap: 10 }}>
                     <span

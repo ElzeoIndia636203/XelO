@@ -201,6 +201,12 @@ export function useFacultyBroadcast(activityId: string | null, isLive: boolean) 
       });
     });
 
+    ch.on('broadcast', { event: 'lower_hand' }, ({ payload }) => {
+      const p = payload as { studentId?: string };
+      if (!p.studentId) return;
+      setRaisedHands((prev) => prev.filter((h) => h.studentId !== p.studentId));
+    });
+
     ch.on('broadcast', { event: 'quick_poll_vote' }, ({ payload }) => {
       const p = payload as { choice?: 'yes' | 'confused' };
       if (p.choice === 'yes' || p.choice === 'confused') {
@@ -430,6 +436,7 @@ export function useStudentMeetViewer(
   const pcRef = useRef<RTCPeerConnection | null>(null);
   const sendPcRef = useRef<RTCPeerConnection | null>(null);
   const camStreamRef = useRef<MediaStream | null>(null);
+  const handRaisedRef = useRef(false);
 
   const sendStudentStreamToFaculty = useCallback(async (stream: MediaStream) => {
     const ch = channelRef.current;
@@ -537,6 +544,13 @@ export function useStudentMeetViewer(
 
     ch.on('broadcast', { event: 'faculty_stream_ready' }, () => {
       announceJoin();
+      if (handRaisedRef.current) {
+        void ch.send({
+          type: 'broadcast',
+          event: 'raise_hand',
+          payload: { studentId, name: studentName },
+        });
+      }
     });
 
     ch.on('broadcast', { event: 'mic_permission' }, ({ payload }) => {
@@ -546,6 +560,7 @@ export function useStudentMeetViewer(
       setCanSpeak(allowed);
       if (!allowed) {
         setStudentMicOn(false);
+        handRaisedRef.current = false;
         setHandRaised(false);
         if (camStreamRef.current) {
           for (const t of camStreamRef.current.getAudioTracks()) t.enabled = false;
@@ -638,10 +653,12 @@ export function useStudentMeetViewer(
   }, [activityId, isLive, studentId, studentName, sendStudentStreamToFaculty]);
 
   const raiseHand = useCallback(async () => {
-    setHandRaised(true);
+    const next = !handRaisedRef.current;
+    handRaisedRef.current = next;
+    setHandRaised(next);
     await channelRef.current?.send({
       type: 'broadcast',
-      event: 'raise_hand',
+      event: next ? 'raise_hand' : 'lower_hand',
       payload: { studentId, name: studentName },
     });
   }, [studentId, studentName]);
