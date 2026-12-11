@@ -3,6 +3,7 @@ import { Link, useLocation } from 'react-router-dom';
 import { GlassLayer } from '../../../components/liquid-glass/GlassSurface';
 import { FeedbackGateModal } from '../../components/FeedbackGateModal';
 import { NotificationBell } from '../../../components/NotificationBell';
+import { TopbarClock } from '../../../components/TopbarClock';
 import { AppFooter, Elzeo, OfflineBanner, Wordmark } from '../../../components/ui';
 import { errorMessage } from '../../../lib/errors';
 import { enterFullscreen } from '../../../lib/fullscreen';
@@ -260,6 +261,7 @@ export function StudentShell({
                 </div>
               ) : null}
             </div>
+            <TopbarClock variant="dark" />
           </div>
         </header>
       ) : null}

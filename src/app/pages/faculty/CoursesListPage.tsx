@@ -2,6 +2,7 @@ import { useState, type FormEvent } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { NotificationBell } from '../../../components/NotificationBell';
 import { ThemeToggle } from '../../../components/ThemeToggle';
+import { TopbarClock } from '../../../components/TopbarClock';
 import { useAppTheme } from '../../../lib/theme';
 import {
   Banner,
@@ -307,6 +308,7 @@ export function CoursesListPage({ initialTab }: { initialTab?: FacultyPortalTab 
           >
             Sign out
           </button>
+          <TopbarClock variant={themeMode === 'dark' ? 'dark' : 'light'} />
         </div>
       </header>
 
@@ -404,16 +406,6 @@ export function CoursesListPage({ initialTab }: { initialTab?: FacultyPortalTab 
               kicker={`FACULTY DASHBOARD · ${institution?.name ?? 'XEIO'}`}
               title={`Welcome, ${profile?.full_name || 'Faculty'}`}
               lead="Live overview of your lab courses, today's sessions, pending actions, and academic schedule."
-              actions={
-                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
-                  <button type="button" className="btn" onClick={() => setPortalTab('profile')}>
-                    Academic Profile
-                  </button>
-                  <button type="button" className="btn btn-primary" onClick={openNewModal}>
-                    New course
-                  </button>
-                </div>
-              }
             />
 
             {/* KPI Summary Row */}

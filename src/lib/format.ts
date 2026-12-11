@@ -66,3 +66,8 @@ export function todayIso(now: Date = new Date()): string {
   const day = parts.find((p) => p.type === 'day')?.value ?? '01';
   return `${year}-${month}-${day}`;
 }
+
+export function formatTopbarDateTimeIst(input: Date = new Date()): string {
+  if (Number.isNaN(input.getTime())) return '—';
+  return `${formatDateIst(input)} · ${formatTimeIst(input)}`;
+}

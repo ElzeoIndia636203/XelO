@@ -1,3 +1,4 @@
+import { TopbarClock } from '../../../components/TopbarClock';
 import { Card, Chip, Elzeo, PageHead, Wordmark } from '../../../components/ui';
 import { useSession } from '../../../lib/session';
 
@@ -44,6 +45,7 @@ function PortalShell({
           >
             Sign out
           </button>
+          <TopbarClock variant="dark" />
         </div>
       </header>
       <main style={{ maxWidth: 1040, margin: '0 auto', padding: '28px 20px' }}>

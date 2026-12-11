@@ -2,6 +2,7 @@ import { useState, type ReactNode } from 'react';
 import { GlassLayer } from '../../components/liquid-glass/GlassSurface';
 import { NotificationBell } from '../../components/NotificationBell';
 import { ThemeToggle } from '../../components/ThemeToggle';
+import { TopbarClock } from '../../components/TopbarClock';
 import { AppFooter, Elzeo, Wordmark } from '../../components/ui';
 
 export interface NavItem {
@@ -125,6 +126,7 @@ export function ConsoleShell({
           <button type="button" className="btn" onClick={onSignOut}>
             Sign out
           </button>
+          <TopbarClock />
         </header>
         <main className="console-main">{children}</main>
         <AppFooter className="no-print" />

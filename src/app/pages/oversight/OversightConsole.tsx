@@ -5,6 +5,7 @@ import { useSession } from '../../../lib/session';
 import { HierarchyMeetingsCard } from '../../components/HierarchyMeetingsCard';
 import { InteractiveAcademicCalendar } from '../../components/InteractiveAcademicCalendar';
 import { RolePortalToggle } from '../../components/RolePortalToggle';
+import { TopbarClock } from '../../../components/TopbarClock';
 import { AppFooter } from '../../../components/ui';
 
 // ── types ──────────────────────────────────────────────────────────────────
@@ -428,6 +429,7 @@ export default function OversightConsole() {
         >
           Sign out
         </button>
+        <TopbarClock variant="dark" />
       </header>
 
       <main style={{ flex: 1, padding: 24, maxWidth: 1400, margin: '0 auto', width: '100%' }}>
