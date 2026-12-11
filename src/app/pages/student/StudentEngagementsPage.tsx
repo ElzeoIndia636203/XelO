@@ -123,28 +123,66 @@ export function StudentEngagementsPage({ embeddedCourseId }: { embeddedCourseId?
     }
   }, [meet.remoteStream]);
 
-  // Mark student left_early (absent) if they close/leave before faculty marks completed/closed
+  // Mark student present in engagement_attendance as soon as they are live with camera
   useEffect(() => {
-    if (!liveActivity || liveActivity.status !== 'live' || !profile) return;
-    const markLeftEarly = () => {
-      void supabase.from('engagement_responses').upsert(
+    if (!liveActivity || liveActivity.status !== 'live' || !profile || !meet.cameraStream) return;
+    void supabase
+      .from('engagement_attendance')
+      .upsert(
         {
           activity_id: liveActivity.id,
           course_id: liveActivity.course_id,
           student_id: profile.id,
-          question_index: -2,
-          answer_json: { kind: 'attendance', status: 'left_early', left_at: new Date().toISOString() },
-          is_correct: false,
-          points: 0,
+          status: 'present',
+          camera_on: true,
+          joined_at: new Date().toISOString(),
+          left_at: null,
+          updated_at: new Date().toISOString(),
         },
-        { onConflict: 'activity_id,student_id,question_index' },
+        { onConflict: 'activity_id,student_id' },
+      )
+      .then(({ error: attErr }) => {
+        if (attErr) {
+          void supabase.from('engagement_responses').insert({
+            activity_id: liveActivity.id,
+            course_id: liveActivity.course_id,
+            student_id: profile.id,
+            question_index: -1,
+            answer_json: {
+              kind: 'attendance',
+              status: 'present',
+              camera_on: true,
+              joined_at: new Date().toISOString(),
+            },
+            is_correct: true,
+            points: 0,
+          });
+        }
+      });
+  }, [liveActivity, profile, meet.cameraStream]);
+
+  // Mark student left_early (absent) if they close/leave before faculty marks completed/closed
+  useEffect(() => {
+    if (!liveActivity || liveActivity.status !== 'live' || !profile) return;
+    const markLeftEarly = () => {
+      void supabase.from('engagement_attendance').upsert(
+        {
+          activity_id: liveActivity.id,
+          course_id: liveActivity.course_id,
+          student_id: profile.id,
+          status: 'left_early',
+          camera_on: Boolean(meet.cameraStream),
+          left_at: new Date().toISOString(),
+          updated_at: new Date().toISOString(),
+        },
+        { onConflict: 'activity_id,student_id' },
       );
     };
     window.addEventListener('beforeunload', markLeftEarly);
     return () => {
       window.removeEventListener('beforeunload', markLeftEarly);
     };
-  }, [liveActivity, profile]);
+  }, [liveActivity, profile, meet.cameraStream]);
 
   const courseMap = useMemo(() => {
     const m = new Map<string, Course>();
@@ -317,23 +355,19 @@ export function StudentEngagementsPage({ embeddedCourseId }: { embeddedCourseId?
     setActiveId(act.id);
     if (act.status === 'live') {
       const camOk = await meet.startStudentCamera();
-      if (camOk && profile) {
-        await supabase.from('engagement_responses').upsert(
+      if (profile) {
+        await supabase.from('engagement_attendance').upsert(
           {
             activity_id: act.id,
             course_id: act.course_id,
             student_id: profile.id,
-            question_index: -1,
-            answer_json: {
-              kind: 'attendance',
-              status: 'present',
-              camera_on: true,
-              joined_at: new Date().toISOString(),
-            },
-            is_correct: true,
-            points: 0,
+            status: 'present',
+            camera_on: camOk,
+            joined_at: new Date().toISOString(),
+            left_at: null,
+            updated_at: new Date().toISOString(),
           },
-          { onConflict: 'activity_id,student_id,question_index' },
+          { onConflict: 'activity_id,student_id' },
         );
       }
       const res = await enterFullscreen();
@@ -346,18 +380,15 @@ export function StudentEngagementsPage({ embeddedCourseId }: { embeddedCourseId?
     const isCorrect = optIdx === q.correct_index;
     const pts = isCorrect ? 500 + secondsLeft * 25 : 0;
     try {
-      const { error: insErr } = await supabase.from('engagement_responses').upsert(
-        {
-          activity_id: liveActivity.id,
-          course_id: liveActivity.course_id,
-          student_id: profile.id,
-          question_index: qIdx,
-          answer_json: { selected_index: optIdx },
-          is_correct: isCorrect,
-          points: pts,
-        },
-        { onConflict: 'activity_id,student_id,question_index' },
-      );
+      const { error: insErr } = await supabase.from('engagement_responses').insert({
+        activity_id: liveActivity.id,
+        course_id: liveActivity.course_id,
+        student_id: profile.id,
+        question_index: qIdx,
+        answer_json: { selected_index: optIdx },
+        is_correct: isCorrect,
+        points: pts,
+      });
       if (insErr) throw insErr;
       setAnsweredQs(new Set([...answeredQs, qIdx]));
       setSelectedAnswers((prev) => new Map(prev).set(qIdx, optIdx));
@@ -390,18 +421,16 @@ export function StudentEngagementsPage({ embeddedCourseId }: { embeddedCourseId?
     if (!liveActivity || !profile) return;
     const correct = pairs.filter((p) => matchedMap[p.left] === p.right).length;
     try {
-      await supabase.from('engagement_responses').upsert(
-        {
-          activity_id: liveActivity.id,
-          course_id: liveActivity.course_id,
-          student_id: profile.id,
-          question_index: 0,
-          answer_json: { matched: matchedMap },
-          is_correct: correct === pairs.length,
-          points: correct * 100,
-        },
-        { onConflict: 'activity_id,student_id,question_index' },
-      );
+      const { error: insErr } = await supabase.from('engagement_responses').insert({
+        activity_id: liveActivity.id,
+        course_id: liveActivity.course_id,
+        student_id: profile.id,
+        question_index: 0,
+        answer_json: { matched: matchedMap },
+        is_correct: correct === pairs.length,
+        points: correct * 100,
+      });
+      if (insErr) throw insErr;
       setMsg({ text: `Submitted: ${correct}/${pairs.length} pairs matched.`, ok: true });
     } catch (e) {
       setMsg({ text: errorMessage(e), ok: false });

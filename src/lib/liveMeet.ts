@@ -63,6 +63,7 @@ export function useFacultyBroadcast(activityId: string | null, isLive: boolean) 
   const [screenSharing, setScreenSharing] = useState(false);
   const [localStream, setLocalStream] = useState<MediaStream | null>(null);
   const [peersCount, setPeersCount] = useState(0);
+  const [connectedStudentIds, setConnectedStudentIds] = useState<Set<string>>(() => new Set());
   const [raisedHands, setRaisedHands] = useState<RaisedHand[]>([]);
   const [allowedSpeakers, setAllowedSpeakers] = useState<Set<string>>(() => new Set());
   const [studentStreams, setStudentStreams] = useState<Map<string, MediaStream>>(() => new Map());
@@ -147,6 +148,12 @@ export function useFacultyBroadcast(activityId: string | null, isLive: boolean) 
     ch.on('broadcast', { event: 'student_join' }, ({ payload }) => {
       const sid = String((payload as { studentId?: string })?.studentId ?? '');
       if (!sid) return;
+      setConnectedStudentIds((prev) => {
+        if (prev.has(sid)) return prev;
+        const next = new Set(prev).add(sid);
+        setPeersCount((p) => Math.max(p, next.size));
+        return next;
+      });
       void ch.send({
         type: 'broadcast',
         event: 'presenter_state',
@@ -155,6 +162,19 @@ export function useFacultyBroadcast(activityId: string | null, isLive: boolean) 
       if (streamRef.current) {
         void createOfferForStudent(sid);
       }
+    });
+
+    ch.on('broadcast', { event: 'student_leave' }, ({ payload }) => {
+      const sid = String((payload as { studentId?: string })?.studentId ?? '');
+      if (!sid) return;
+      setConnectedStudentIds((prev) => {
+        if (!prev.has(sid)) return prev;
+        const next = new Set(prev);
+        next.delete(sid);
+        setPeersCount(Math.max(pcs.size, next.size));
+        return next;
+      });
+      setRaisedHands((prev) => prev.filter((h) => h.studentId !== sid));
     });
 
     ch.on('broadcast', { event: 'rtc_answer' }, ({ payload }) => {
@@ -223,6 +243,13 @@ export function useFacultyBroadcast(activityId: string | null, isLive: boolean) 
     ch.on('broadcast', { event: 'raise_hand' }, ({ payload }) => {
       const p = payload as { studentId?: string; name?: string };
       if (!p.studentId) return;
+      const sid = p.studentId;
+      setConnectedStudentIds((prev) => {
+        if (prev.has(sid)) return prev;
+        const next = new Set(prev).add(sid);
+        setPeersCount((c) => Math.max(c, next.size));
+        return next;
+      });
       setRaisedHands((prev) => {
         const filtered = prev.filter((h) => h.studentId !== p.studentId);
         return [{ studentId: p.studentId!, name: p.name || 'Student', ts: Date.now() }, ...filtered].slice(0, 20);
@@ -251,6 +278,7 @@ export function useFacultyBroadcast(activityId: string | null, isLive: boolean) 
       pcs.clear();
       recvPcs.clear();
       setPeersCount(0);
+      setConnectedStudentIds(new Set());
       setStudentStreams(new Map());
       channelRef.current = null;
       void supabase.removeChannel(ch);
@@ -421,6 +449,7 @@ export function useFacultyBroadcast(activityId: string | null, isLive: boolean) 
     screenSharing,
     localStream,
     peersCount,
+    connectedStudentIds,
     raisedHands,
     allowedSpeakers,
     studentStreams,
@@ -678,6 +707,13 @@ export function useStudentMeetViewer(
     });
 
     return () => {
+      if (studentId) {
+        void ch.send({
+          type: 'broadcast',
+          event: 'student_leave',
+          payload: { studentId },
+        });
+      }
       pcRef.current?.close();
       pcRef.current = null;
       sendPcRef.current?.close();

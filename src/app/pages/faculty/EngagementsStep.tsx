@@ -203,6 +203,14 @@ export function EngagementsStep({
     [activities, selectedId],
   );
   const [responses, setResponses] = useState<EngagementResponse[]>([]);
+  const [attRecords, setAttRecords] = useState<
+    Array<{
+      student_id: string;
+      status: 'present' | 'left_early' | 'absent';
+      joined_at: string;
+      left_at: string | null;
+    }>
+  >([]);
   const [leaderboard, setLeaderboard] = useState<EngagementLeaderboardRow[]>([]);
   const meet = useFacultyBroadcast(activeActivity?.id ?? null, activeActivity?.status === 'live');
   const [presenterStageOpen, setPresenterStageOpen] = useState(false);
@@ -266,18 +274,36 @@ export function EngagementsStep({
   }, [classTimerLeft]);
 
   const attendanceSummary = useMemo(() => {
+    const tableMap = new Map<
+      string,
+      { status: 'present' | 'left_early' | 'absent'; joined_at: string; left_at: string | null }
+    >();
+    for (const a of attRecords) {
+      tableMap.set(a.student_id, a);
+    }
     const joinedMap = new Map<string, string>();
     const leftEarlyMap = new Map<string, string>();
     for (const r of responses) {
       if (r.question_index === -1) joinedMap.set(r.student_id, r.created_at);
       if (r.question_index === -2) leftEarlyMap.set(r.student_id, r.created_at);
     }
+    const raisedSet = new Set(meet.raisedHands.map((h) => h.studentId));
     const rows = studentProfiles.map((p) => {
-      const joinedAt = joinedMap.get(p.id) ?? null;
-      const leftAt = leftEarlyMap.get(p.id) ?? null;
-      const status: 'Present' | 'Absent (Left early)' | 'Absent' | 'Not joined' = leftAt
+      const rec = tableMap.get(p.id);
+      const liveConnected =
+        activeActivity?.status === 'live' &&
+        (meet.connectedStudentIds.has(p.id) ||
+          raisedSet.has(p.id) ||
+          meet.studentStreams.has(p.id));
+      const joinedAt = rec?.joined_at ?? joinedMap.get(p.id) ?? null;
+      const leftAt = rec?.left_at ?? leftEarlyMap.get(p.id) ?? null;
+      const isLeftEarly = rec?.status === 'left_early' || Boolean(leftEarlyMap.get(p.id));
+      const isPresent =
+        !isLeftEarly &&
+        (rec?.status === 'present' || Boolean(joinedMap.get(p.id)) || liveConnected);
+      const status: 'Present' | 'Absent (Left early)' | 'Absent' | 'Not joined' = isLeftEarly
         ? 'Absent (Left early)'
-        : joinedAt
+        : isPresent
           ? 'Present'
           : activeActivity?.status === 'live'
             ? 'Not joined'
@@ -287,7 +313,15 @@ export function EngagementsStep({
     const presentCount = rows.filter((r) => r.status === 'Present').length;
     const absentCount = rows.filter((r) => r.status.startsWith('Absent')).length;
     return { rows, presentCount, absentCount };
-  }, [responses, studentProfiles, activeActivity?.status]);
+  }, [
+    attRecords,
+    responses,
+    studentProfiles,
+    activeActivity?.status,
+    meet.connectedStudentIds,
+    meet.raisedHands,
+    meet.studentStreams,
+  ]);
 
   useEffect(() => {
     if (localVideoRef.current) {
@@ -355,12 +389,16 @@ export function EngagementsStep({
     if (!activeActivity) return;
     let cancelled = false;
     const loadLive = async () => {
-      const [{ data: resp }, lb] = await Promise.all([
+      const [{ data: resp }, { data: att }, lb] = await Promise.all([
         supabase
           .from('engagement_responses')
           .select('*')
           .eq('activity_id', activeActivity.id)
           .order('created_at', { ascending: false }),
+        supabase
+          .from('engagement_attendance')
+          .select('student_id, status, joined_at, left_at')
+          .eq('activity_id', activeActivity.id),
         activeActivity.kind === 'kahoot_quiz'
           ? rpc<EngagementLeaderboardRow[]>('engagement_leaderboard', { p_activity_id: activeActivity.id }).catch(
               () => [] as EngagementLeaderboardRow[],
@@ -369,6 +407,14 @@ export function EngagementsStep({
       ]);
       if (!cancelled) {
         setResponses((resp ?? []) as EngagementResponse[]);
+        setAttRecords(
+          (att ?? []) as Array<{
+            student_id: string;
+            status: 'present' | 'left_early' | 'absent';
+            joined_at: string;
+            left_at: string | null;
+          }>,
+        );
         setLeaderboard(lb ?? []);
       }
     };
