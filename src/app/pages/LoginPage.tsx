@@ -1,7 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { Navigate, useLocation } from 'react-router-dom';
 import { TurnstileWidget } from '../../components/TurnstileWidget';
-import { AppFooter, Elzeo, Loading, Wordmark } from '../../components/ui';
+import { Loading } from '../../components/ui';
 import { errorMessage } from '../../lib/errors';
 import { isDomainAllowed } from '../../lib/logic/domain';
 import { resolvePostLoginRoute } from '../../lib/logic/routing';
@@ -37,7 +37,7 @@ export function LoginPage() {
       applyAppTheme(readAppTheme());
     };
   }, []);
-  const [busy, setBusy] = useState<null | 'google' | 'azure' | 'otp' | 'app_otp' | 'whatsapp_otp' | 'verify' | 'password'>(null);
+  const [busy, setBusy] = useState<null | 'google' | 'azure' | 'otp' | 'app_otp' | 'whatsapp_otp' | 'verify' | 'password' | 'reset'>(null);
   const [localError, setLocalError] = useState<string | null>(null);
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
   const [otpSentEmail, setOtpSentEmail] = useState<string | null>(null);
@@ -391,104 +391,169 @@ export function LoginPage() {
     }
   }
 
+  async function handleForgotPassword() {
+    setBusy('reset');
+    try {
+      const validEmail = await validateAndPreflight();
+      if (!validEmail) return;
+      const { error } = await supabase.auth.resetPasswordForEmail(validEmail, {
+        redirectTo: `${window.location.origin}/app/login`,
+      });
+      if (error) {
+        setLocalError(errorMessage(error.message));
+      } else {
+        setStatusMsg(`Password reset instructions sent to ${validEmail}. Or use a one-time code below.`);
+      }
+    } finally {
+      setBusy(null);
+    }
+  }
+
   return (
     <div
       style={{
+        position: 'relative',
         minHeight: '100vh',
+        overflow: 'hidden',
         display: 'flex',
-        flexWrap: 'wrap',
-        background: 'var(--paper)',
-        color: 'var(--ink)',
+        flexDirection: 'column',
+        alignItems: 'center',
+        justifyContent: 'space-between',
+        padding: '36px 20px 28px',
+        background: '#f5f7fb',
+        color: '#18243c',
+        fontFamily: 'Figtree, system-ui, sans-serif',
+        gap: 24,
       }}
     >
-      <section
-        className="dark-surface"
-        aria-label="About XeIO"
+      <svg
+        viewBox="0 0 1440 900"
+        preserveAspectRatio="xMidYMid slice"
+        aria-hidden="true"
+        style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', pointerEvents: 'none' }}
+      >
+        <path
+          d="M-40 720 C 220 640, 300 380, 520 420 S 860 700, 1040 520 S 1300 180, 1500 140"
+          fill="none"
+          stroke="#0a5ad4"
+          strokeOpacity=".22"
+          strokeWidth="1.5"
+        />
+        <path
+          d="M-40 780 C 260 720, 340 470, 560 500 S 900 780, 1080 600 S 1320 260, 1500 220"
+          fill="none"
+          stroke="#18243c"
+          strokeOpacity=".08"
+          strokeWidth="1"
+          strokeDasharray="4 8"
+        />
+        <circle cx="520" cy="420" r="5" fill="#0a5ad4" />
+        <circle cx="1040" cy="520" r="5" fill="#0a5ad4" />
+        <circle cx="1300" cy="230" r="5" fill="#0a5ad4" />
+      </svg>
+
+      <a
+        href="/"
+        aria-label="XeIO by Elzeo, overview"
         style={{
-          flex: '1 1 420px',
-          background: 'var(--rail)',
-          color: '#E8E6DF',
-          padding: '56px 48px',
+          position: 'relative',
           display: 'flex',
-          flexDirection: 'column',
-          gap: 20,
+          alignItems: 'center',
+          gap: 14,
+          textDecoration: 'none',
+          color: '#18243c',
         }}
       >
-        <div style={{ fontSize: 44, lineHeight: 1 }}>
-          <Wordmark dark />
-        </div>
-        <h1
-          style={{
-            marginTop: 48,
-            fontSize: 36,
-            fontWeight: 600,
-            lineHeight: 1.15,
-            maxWidth: 440,
-            color: '#FFFFFF',
-          }}
-        >
-          The AI faculty assistant that plans, runs and reports every lab.
-        </h1>
-        <p
-          style={{
-            fontSize: 15,
-            lineHeight: 1.6,
-            color: '#CFCDC5',
-            maxWidth: 440,
-          }}
-        >
-          One sign-in for faculty, students, HODs, deans, the CoE and the VC. Each role sees only its own scope.
-        </p>
-        <div
-          style={{
-            marginTop: 'auto',
-            display: 'flex',
-            flexDirection: 'column',
-            gap: 10,
-            paddingTop: 32,
-          }}
-        >
-          <div
-            style={{
-              fontSize: 11,
-              letterSpacing: '1px',
-              textTransform: 'uppercase',
-              color: '#A8A69E',
-            }}
-          >
-            Designed and maintained by
-          </div>
-          <div style={{ width: 200 }}>
-            <Elzeo dark />
-          </div>
-          <div style={{ fontSize: 12, color: '#A8A69E' }}>
-            Elzeo Future Technologies Pvt Ltd, India · For AI Enabled HEIs
-          </div>
-        </div>
-      </section>
+        <img
+          src="/assets/img/elzeo-logo-light.webp"
+          alt="Elzeo"
+          style={{ height: 32, width: 'auto', display: 'block' }}
+        />
+        <span aria-hidden="true" style={{ width: 1, height: 26, background: '#d5dce7' }} />
+        <span style={{ fontSize: 24, fontWeight: 700, letterSpacing: '-0.02em' }}>
+          Xe<span style={{ color: '#0a5ad4' }}>IO</span>
+        </span>
+      </a>
 
       <main
         style={{
-          flex: '1 1 420px',
-          padding: '56px 48px',
+          position: 'relative',
+          width: '100%',
+          maxWidth: 440,
+          background: '#FFFFFF',
+          border: '1px solid #e1e6ee',
+          borderRadius: 32,
+          boxShadow: '0 1px 2px rgba(24,36,60,.04), 0 24px 60px -20px rgba(24,36,60,.18)',
+          padding: '36px 38px',
           display: 'flex',
           flexDirection: 'column',
-          justifyContent: 'center',
           gap: 18,
-          maxWidth: 560,
         }}
       >
-        <div>
-          <h2 style={{ fontSize: 24, fontWeight: 600 }}>Sign in</h2>
-          <p style={{ marginTop: 6, fontSize: 14, lineHeight: 1.5, color: 'var(--muted)' }}>
-            Use your institutional account. Only emails created by the super admin, or invited by your faculty with a
-            class code, can sign in.
-          </p>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 6, textAlign: 'center' }}>
+          <h1 style={{ margin: 0, fontSize: 30, lineHeight: 1.2, fontWeight: 600, letterSpacing: '-0.02em', color: '#18243c' }}>
+            Welcome back
+          </h1>
+          <h2 style={{ margin: 0, fontSize: 15, fontWeight: 400, lineHeight: 1.55, color: '#4a5568' }}>
+            Sign in with your institutional account.
+          </h2>
         </div>
 
-        <form onSubmit={handleOtp} style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 10 }}>
+          <button
+            type="button"
+            disabled={busy !== null}
+            onClick={() => void handleOAuth('google')}
+            style={{
+              height: 48,
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              gap: 10,
+              border: '1px solid #d5dce7',
+              background: '#FFFFFF',
+              borderRadius: 999,
+              fontSize: 15,
+              fontWeight: 500,
+              color: '#18243c',
+              cursor: 'pointer',
+            }}
+          >
+            {busy === 'google' ? 'Redirecting…' : 'Continue with Google'}
+          </button>
+
+          <button
+            type="button"
+            disabled={busy !== null}
+            onClick={() => void handleOAuth('azure')}
+            style={{
+              height: 48,
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              gap: 10,
+              border: '1px solid #d5dce7',
+              background: '#FFFFFF',
+              borderRadius: 999,
+              fontSize: 15,
+              fontWeight: 500,
+              color: '#18243c',
+              cursor: 'pointer',
+            }}
+          >
+            {busy === 'azure' ? 'Redirecting…' : 'Continue with Microsoft'}
+          </button>
+        </div>
+
+        <div style={{ display: 'flex', alignItems: 'center', gap: 12, fontSize: 13, color: '#5f6b7d' }}>
+          <span style={{ flex: 1, height: 1, background: '#e1e6ee' }} />
+          <span>or with email</span>
+          <span style={{ flex: 1, height: 1, background: '#e1e6ee' }} />
+        </div>
+
+        <form onSubmit={handleOtp} style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
           <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-            <label htmlFor="email" style={{ fontSize: 13, fontWeight: 600 }}>
+            <label htmlFor="email" style={{ fontSize: 14, fontWeight: 500, color: '#18243c' }}>
               Institutional email
             </label>
             <input
@@ -503,22 +568,39 @@ export function LoginPage() {
               }}
               placeholder="name@sanjivani.edu.in"
               style={{
-                height: 46,
-                padding: '0 12px',
-                border: '1px solid #D6D3C9',
-                borderRadius: 6,
+                height: 50,
+                padding: '0 18px',
+                border: '1px solid #d5dce7',
+                borderRadius: 14,
                 fontSize: 15,
                 background: '#FFFFFF',
-                color: 'var(--ink)',
+                color: '#18243c',
               }}
             />
           </div>
 
           <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-            <label htmlFor="password" style={{ fontSize: 13, fontWeight: 600 }}>
-              Password (students: enter PRN)
-            </label>
-            <div style={{ display: 'flex', gap: 8 }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline' }}>
+              <label htmlFor="password" style={{ fontSize: 14, fontWeight: 500, color: '#18243c' }}>
+                Password (students: enter PRN)
+              </label>
+              <button
+                type="button"
+                disabled={busy !== null}
+                onClick={() => void handleForgotPassword()}
+                style={{
+                  border: 0,
+                  background: 'transparent',
+                  padding: 0,
+                  fontSize: 13,
+                  color: '#0a5ad4',
+                  cursor: 'pointer',
+                }}
+              >
+                {busy === 'reset' ? 'Sending…' : 'Forgot password?'}
+              </button>
+            </div>
+            <div style={{ position: 'relative' }}>
               <input
                 id="password"
                 type={showPassword ? 'text' : 'password'}
@@ -535,96 +617,74 @@ export function LoginPage() {
                     void handlePasswordLogin();
                   }
                 }}
-                placeholder="Password (students: enter PRN)"
+                placeholder="Enter password or student PRN"
                 style={{
-                  flex: 1,
-                  height: 44,
-                  padding: '0 12px',
-                  border: '1px solid #D6D3C9',
-                  borderRadius: 6,
+                  width: '100%',
+                  height: 50,
+                  padding: '0 72px 0 18px',
+                  border: '1px solid #d5dce7',
+                  borderRadius: 14,
                   fontSize: 15,
                   background: '#FFFFFF',
-                  color: 'var(--ink)',
+                  color: '#18243c',
                 }}
               />
               <button
                 type="button"
-                className="btn btn-ghost"
                 onClick={() => setShowPassword((v) => !v)}
+                aria-label={showPassword ? 'Hide password' : 'Show password'}
                 style={{
-                  height: 44,
-                  padding: '0 12px',
-                  border: '1px solid #D6D3C9',
-                  fontSize: 12.5,
+                  position: 'absolute',
+                  right: 5,
+                  top: 5,
+                  height: 40,
+                  padding: '0 14px',
+                  border: 0,
+                  background: 'transparent',
+                  fontSize: 13,
+                  fontWeight: 500,
+                  color: '#0a5ad4',
+                  cursor: 'pointer',
+                  borderRadius: 10,
                 }}
               >
                 {showPassword ? 'Hide' : 'Show'}
               </button>
             </div>
-            <button
-              type="button"
-              className="btn"
-              disabled={busy !== null}
-              onClick={() => void handlePasswordLogin()}
-              style={{
-                height: 44,
-                fontSize: 14.5,
-                fontWeight: 600,
-                background: '#111827',
-                color: '#FFFFFF',
-                borderColor: '#111827',
-              }}
-            >
-              {busy === 'password' ? 'Signing in…' : 'Sign in with password'}
-            </button>
           </div>
 
           <TurnstileWidget onToken={setTurnstileToken} />
 
-          <div
+          <button
+            type="button"
+            disabled={busy !== null}
+            onClick={() => void handlePasswordLogin()}
             style={{
-              display: 'flex',
-              alignItems: 'center',
-              gap: 10,
-              fontSize: 11.5,
-              color: 'var(--muted)',
-              margin: '2px 0',
+              height: 52,
+              border: 0,
+              borderRadius: 999,
+              background: '#0a5ad4',
+              color: '#FFFFFF',
+              fontSize: 16,
+              fontWeight: 600,
+              cursor: 'pointer',
             }}
           >
-            <span style={{ flex: 1, height: 1, background: 'var(--border)' }} />
-            <span>or continue with SSO / Email OTP</span>
-            <span style={{ flex: 1, height: 1, background: 'var(--border)' }} />
-          </div>
-
-          <button
-            type="button"
-            className="btn btn-primary"
-            disabled={busy !== null}
-            onClick={() => void handleOAuth('google')}
-            style={{ height: 46, fontSize: 15, fontWeight: 600 }}
-          >
-            {busy === 'google' ? 'Redirecting…' : 'Continue with Google'}
-          </button>
-
-          <button
-            type="button"
-            className="btn"
-            disabled={busy !== null}
-            onClick={() => void handleOAuth('azure')}
-            style={{ height: 44, fontSize: 14, fontWeight: 600 }}
-          >
-            {busy === 'azure' ? 'Redirecting…' : 'Continue with Microsoft'}
+            {busy === 'password' ? 'Signing in…' : 'Sign in'}
           </button>
 
           <button
             type="submit"
-            className="btn btn-ghost"
             disabled={busy !== null || emailCooldownSec > 0}
             style={{
-              height: 40,
-              fontSize: 13,
-              border: '1px solid var(--border)',
-              background: 'var(--surface-alt)',
+              height: 44,
+              borderRadius: 999,
+              border: '1px solid #d5dce7',
+              background: '#f5f7fb',
+              color: '#18243c',
+              fontSize: 14,
+              fontWeight: 500,
+              cursor: 'pointer',
             }}
           >
             {busy === 'otp'
@@ -827,19 +887,35 @@ export function LoginPage() {
           </div>
         ) : null}
 
-        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 12, fontSize: 12, color: 'var(--muted)' }}>
-          <a href="/" style={{ color: 'var(--teal)', fontWeight: 500 }}>
-            ← Back to XeIO overview
-          </a>
-          <a href="/privacy.html" style={{ color: 'var(--muted)' }}>
-            Privacy
-          </a>
-          <a href="/terms.html" style={{ color: 'var(--muted)' }}>
-            Terms
-          </a>
-        </div>
-        <AppFooter forceLight />
       </main>
+
+      <footer
+        style={{
+          position: 'relative',
+          textAlign: 'center',
+          fontSize: 12,
+          lineHeight: 1.6,
+          color: '#5f6b7d',
+        }}
+      >
+        Only institutional emails added by your super admin, or invited with a class code, can sign in.{' '}
+        <a href="/" style={{ color: '#0a5ad4', fontWeight: 500 }}>
+          Back to overview
+        </a>
+        <br />
+        © 2026 Elzeo Future Technologies Pvt Ltd ·{' '}
+        <a href="/privacy.html" style={{ color: '#4a5568' }}>
+          Privacy
+        </a>
+        {' · '}
+        <a href="/terms.html" style={{ color: '#4a5568' }}>
+          Terms
+        </a>
+        {' · '}
+        <a href="mailto:connect@flyy4.com" style={{ color: '#0a5ad4' }}>
+          connect@flyy4.com
+        </a>
+      </footer>
     </div>
   );
 }

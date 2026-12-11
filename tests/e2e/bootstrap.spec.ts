@@ -38,10 +38,8 @@ test('landing and app login serve expected security headers and pass axe', async
   expect(appHeaders['content-security-policy']).toContain("'wasm-unsafe-eval'");
   expect(appHeaders['permissions-policy']).toContain('camera=(self)');
 
-  await expect(page.getByRole('heading', { level: 1 })).toContainText(
-    'The AI faculty assistant that plans, runs and reports every lab.',
-  );
-  await expect(page.getByRole('heading', { level: 2 })).toContainText('Sign in');
+  await expect(page.getByRole('heading', { level: 1 })).toContainText('Welcome back');
+  await expect(page.getByRole('heading', { level: 2 })).toContainText('Sign in with your institutional account.');
   const appAxe = await new AxeBuilder({ page }).analyze();
   expect(appAxe.violations.filter((v) => v.impact === 'serious' || v.impact === 'critical')).toEqual([]);
 
