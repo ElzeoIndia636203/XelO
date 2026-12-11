@@ -27,8 +27,21 @@ import { FeedbackInsightsCard } from '../../components/FeedbackInsightsCard';
 import { HierarchyMeetingsCard } from '../../components/HierarchyMeetingsCard';
 import { InteractiveAcademicCalendar } from '../../components/InteractiveAcademicCalendar';
 import { RolePortalToggle } from '../../components/RolePortalToggle';
-import { StaffProfilePanel } from '../../components/StaffProfilePanel';
-import type { Course, Department, School, SessionRow } from '../../../lib/types';
+import {
+  StaffProfilePanel,
+  readLocalSectionTimetables,
+  readLocalStaffProfile,
+} from '../../components/StaffProfilePanel';
+import { TimetableGridCard } from '../../components/TimetableGridCard';
+import type { SectionTimetableRecord } from '../../../lib/logic/staffProfile';
+import type {
+  Course,
+  Department,
+  School,
+  SessionRow,
+  StaffTimetableEntry,
+  StaffTimetablePeriod,
+} from '../../../lib/types';
 
 export type FacultyPortalTab = 'dashboard' | 'courses' | 'profile';
 
@@ -46,15 +59,22 @@ export function CoursesListPage({ initialTab }: { initialTab?: FacultyPortalTab 
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
   const rawTab = initialTab ?? searchParams.get('tab');
+  const rawSub = searchParams.get('sub');
   const activeTab: FacultyPortalTab =
     rawTab === 'courses' || rawTab === 'profile' || rawTab === 'dashboard' ? rawTab : 'dashboard';
+  const profileInitialSection: 'profile' | 'timetable' =
+    rawSub === 'timetable' ? 'timetable' : 'profile';
 
-  const setPortalTab = (next: FacultyPortalTab) => {
+  const setPortalTab = (next: FacultyPortalTab, sub?: 'profile' | 'timetable') => {
     if (initialTab === 'profile') {
-      navigate(next === 'profile' ? '/faculty/profile' : `/faculty?tab=${next}`);
+      navigate(next === 'profile' ? `/faculty/profile${sub ? `?sub=${sub}` : ''}` : `/faculty?tab=${next}`);
       return;
     }
-    setSearchParams(next === 'dashboard' ? {} : { tab: next });
+    if (next === 'dashboard') {
+      setSearchParams({});
+      return;
+    }
+    setSearchParams(sub ? { tab: next, sub } : { tab: next });
   };
   const [modalOpen, setModalOpen] = useState(false);
   const [editingCourseId, setEditingCourseId] = useState<string | null>(null);
@@ -73,12 +93,13 @@ export function CoursesListPage({ initialTab }: { initialTab?: FacultyPortalTab 
   const [formErr, setFormErr] = useState<string | null>(null);
 
   const { data, loading, error, reload } = useLoad(async () => {
-    const [courses, schools, departments] = await Promise.all([
+    const uid = profile?.id ?? '';
+    const [courses, schools, departments, ttRes, spRes] = await Promise.all([
       fetchAll<Course>((from, to) =>
         supabase
           .from('courses')
           .select('*')
-          .eq('faculty_id', profile?.id ?? '')
+          .eq('faculty_id', uid)
           .order('created_at', { ascending: false })
           .range(from, to),
       ),
@@ -88,7 +109,84 @@ export function CoursesListPage({ initialTab }: { initialTab?: FacultyPortalTab 
       fetchAll<Department>((from, to) =>
         supabase.from('departments').select('*').order('name').range(from, to),
       ),
+      uid
+        ? (async (): Promise<SectionTimetableRecord[]> => {
+            try {
+              const r = await supabase
+                .from('section_timetables')
+                .select('*')
+                .eq('faculty_id', uid)
+                .order('updated_at', { ascending: false });
+              return !r.error && Array.isArray(r.data) ? (r.data as SectionTimetableRecord[]) : [];
+            } catch {
+              return [];
+            }
+          })()
+        : Promise.resolve([] as SectionTimetableRecord[]),
+      uid
+        ? (async () => {
+            try {
+              const r = await supabase
+                .from('staff_profiles')
+                .select('period_count, timetable_periods, timetable_entries, updated_at')
+                .eq('user_id', uid)
+                .maybeSingle();
+              return !r.error && r.data ? r.data : null;
+            } catch {
+              return null;
+            }
+          })()
+        : Promise.resolve(null),
     ]);
+
+    const localTts = uid ? readLocalSectionTimetables().filter((t) => t.faculty_id === uid) : [];
+    const mergedTimetables = ttRes.length > 0 ? ttRes : localTts;
+
+    let timetables: SectionTimetableRecord[] = mergedTimetables;
+    if (timetables.length === 0 && uid) {
+      const localSp = readLocalStaffProfile(uid);
+      const rawPeriods = (
+        (spRes?.timetable_periods as StaffTimetablePeriod[] | undefined)?.length
+          ? spRes?.timetable_periods
+          : localSp?.timetable_periods
+      ) as StaffTimetablePeriod[] | undefined;
+      const rawEntries = (
+        spRes?.timetable_entries && Object.keys(spRes.timetable_entries as Record<string, StaffTimetableEntry>).length > 0
+          ? spRes.timetable_entries
+          : localSp?.timetable_entries
+      ) as Record<string, StaffTimetableEntry> | undefined;
+
+      if (rawPeriods && rawPeriods.length > 0) {
+        const firstApproved = courses.find((c) => c.plan_status === 'approved') ?? courses[0];
+        timetables = [
+          {
+            id: `profile-tt-${uid}`,
+            institution_id: profile?.institution_id ?? '',
+            department_id: profile?.department_id ?? null,
+            faculty_id: uid,
+            faculty_name: profile?.full_name ?? '',
+            class_label: firstApproved
+              ? `${firstApproved.programme} · Sem ${firstApproved.semester} · ${firstApproved.section}`
+              : 'My Timetable',
+            semester: firstApproved?.semester ?? '',
+            section: firstApproved?.section ?? '',
+            period_count: rawPeriods.length,
+            periods: rawPeriods.map((p) => ({
+              periodNo: p.periodNo,
+              label: p.label,
+              startTime: p.startTime,
+              endTime: p.endTime,
+            })),
+            entries: rawEntries ?? {},
+            status: 'draft',
+            hod_remark: '',
+            submitted_at: null,
+            decided_at: null,
+            updated_at: String(spRes?.updated_at ?? new Date().toISOString()),
+          },
+        ];
+      }
+    }
 
     const courseIds = courses.map((c) => c.id);
     const [sessions, enrollments] = courseIds.length
@@ -111,7 +209,7 @@ export function CoursesListPage({ initialTab }: { initialTab?: FacultyPortalTab 
         ])
       : [[] as SessionRow[], [] as Array<{ course_id: string }>];
 
-    return { courses, schools, departments, sessions, enrollments };
+    return { courses, schools, departments, sessions, enrollments, timetables };
   }, [profile?.id]);
 
   const activeSchoolId =
@@ -317,7 +415,11 @@ export function CoursesListPage({ initialTab }: { initialTab?: FacultyPortalTab 
         {loading && !data ? <Loading label="Loading faculty workspace…" /> : null}
 
         {activeTab === 'profile' ? (
-          <StaffProfilePanel portalLabel="FACULTY PORTAL" />
+          <StaffProfilePanel
+            key={profileInitialSection}
+            portalLabel="FACULTY PORTAL"
+            initialSection={profileInitialSection}
+          />
         ) : activeTab === 'courses' ? (
           <>
             <PageHead
@@ -558,6 +660,22 @@ export function CoursesListPage({ initialTab }: { initialTab?: FacultyPortalTab 
                 )}
               </Card>
             </div>
+
+            <TimetableGridCard
+              id="faculty-dashboard-timetable"
+              title="My Weekly Timetable"
+              timetables={data?.timetables ?? []}
+              emptyMessage="No timetable saved yet. Feed your periods and assign HOD-approved courses under My profile -> Timetable, then submit to your HOD for approval."
+              actionsExtra={
+                <button
+                  type="button"
+                  className="btn field-sm"
+                  onClick={() => setPortalTab('profile', 'timetable')}
+                >
+                  {(data?.timetables?.length ?? 0) > 0 ? 'Manage / edit timetable' : 'Feed timetable'}
+                </button>
+              }
+            />
 
             <FeedbackInsightsCard />
             <div className="grid-2" style={{ alignItems: 'start', gap: 16 }}>

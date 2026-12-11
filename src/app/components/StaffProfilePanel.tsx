@@ -114,7 +114,7 @@ function localProfileKey(userId: string): string {
   return `xeio.staff_profile.${userId}`;
 }
 
-function readLocalStaffProfile(userId: string): StaffProfile | null {
+export function readLocalStaffProfile(userId: string): StaffProfile | null {
   try {
     const raw = window.localStorage.getItem(localProfileKey(userId));
     return raw ? (JSON.parse(raw) as StaffProfile) : null;
@@ -158,9 +158,11 @@ function isMissingSchemaError(err: unknown): boolean {
 export function StaffProfilePanel({
   portalLabel,
   courseBaseRoute = '/faculty/c',
+  initialSection = 'profile',
 }: {
   portalLabel: string;
   courseBaseRoute?: string;
+  initialSection?: 'profile' | 'timetable';
 }) {
   const { profile, institution } = useSession();
 
@@ -330,6 +332,7 @@ export function StaffProfilePanel({
       courseBaseRoute={courseBaseRoute}
       initial={data?.staffProfile ?? null}
       initialTimetables={data?.sectionTimetables ?? []}
+      initialSection={initialSection}
       tableMissing={data?.tableMissing ?? false}
       onSaved={reload}
     />
@@ -346,6 +349,7 @@ function StaffProfileEditor({
   courseBaseRoute,
   initial,
   initialTimetables,
+  initialSection,
   tableMissing,
   onSaved,
 }: {
@@ -358,13 +362,14 @@ function StaffProfileEditor({
   courseBaseRoute: string;
   initial: StaffProfile | null;
   initialTimetables: readonly SectionTimetableRecord[];
+  initialSection: 'profile' | 'timetable';
   tableMissing: boolean;
   onSaved: () => void;
 }) {
   const { profile } = useSession();
   const isHod = profile?.role === 'hod';
 
-  const [sectionTab, setSectionTab] = useState<'profile' | 'timetable'>('profile');
+  const [sectionTab, setSectionTab] = useState<'profile' | 'timetable'>(initialSection);
   const [previewMode, setPreviewMode] = useState(false);
 
   // Basic & Institutional Hierarchy fields
