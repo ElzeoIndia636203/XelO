@@ -549,7 +549,7 @@ Deno.serve(withHandler(async (req: Request, { origin }) => {
       const questions = await callLlmJson(
         {
           task: 'academic',
-          system: `You are XeIO Assist generating a Kahoot-style live classroom quiz. Return ONLY valid JSON {"questions":[{"prompt":"...","options":["A","B","C","D"],"correct_index":0,"timer_seconds":${defaultTimer}}]}. Generate exactly ${targetCount} crisp, unambiguous MCQs with 4 options each and 0-based correct_index.`,
+          system: `You are XeIO Assist generating a timed live classroom quiz. Return ONLY valid JSON {"questions":[{"prompt":"...","options":["A","B","C","D"],"correct_index":0,"timer_seconds":${defaultTimer}}]}. Generate exactly ${targetCount} crisp, unambiguous MCQs with 4 options each and 0-based correct_index.`,
           user: `Course: ${course.code} ${course.title}\nTopic: ${parsed.data.topic}\nDifficulty: ${parsed.data.difficulty}\nCount: ${targetCount}\nTimer per question: ${defaultTimer}s`,
           maxTokens: 4096,
         },

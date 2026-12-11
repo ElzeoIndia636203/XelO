@@ -18,7 +18,7 @@ import type {
 import { StudentShell } from './StudentShell';
 
 const KIND_LABELS: Record<EngagementActivity['kind'], string> = {
-  kahoot_quiz: 'Kahoot Quiz',
+  kahoot_quiz: 'Live Quiz',
   flashcards: 'Flashcards',
   match_columns: 'Match Columns',
   wordcloud: 'Brainstorm / Word Cloud',
@@ -322,7 +322,7 @@ export function StudentEngagementsPage({ embeddedCourseId }: { embeddedCourseId?
         {activities.length === 0 ? (
           <Empty
             title="No engagements available"
-            body="When your faculty launches a Kahoot quiz, flashcards, brainstorm, or media activity, it will appear here."
+            body="When your faculty launches a live quiz, flashcards, brainstorm, or media activity, it will appear here."
           />
         ) : (
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(270px, 1fr))', gap: 14 }}>

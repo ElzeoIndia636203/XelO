@@ -17,7 +17,7 @@ import type {
 } from '../../../lib/types';
 
 const KIND_LABELS: Record<EngagementKind, string> = {
-  kahoot_quiz: 'Kahoot Quiz',
+  kahoot_quiz: 'Live Quiz',
   flashcards: 'Flashcards',
   match_columns: 'Match Columns',
   wordcloud: 'Brainstorm / Word Cloud',
@@ -674,7 +674,7 @@ export function EngagementsStep({
       </Card>
 
       {list.length === 0 ? (
-        <Empty title="No engagements yet" body="Create a Kahoot quiz, flashcards, brainstorm, or media activity above." />
+        <Empty title="No engagements yet" body="Create a live quiz, flashcards, brainstorm, or media activity above." />
       ) : (
         <div style={{ display: 'grid', gridTemplateColumns: 'minmax(260px, 320px) 1fr', gap: 16, alignItems: 'start' }}>
           <Card title="Activities">
