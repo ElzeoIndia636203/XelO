@@ -89,7 +89,7 @@ export function ClassroomStep({
   }, [course.id]);
 
   const [composeWeek, setComposeWeek] = useState<number | null>(null);
-  const [addKind, setAddKind] = useState<ClassItemKind>('task');
+  const [addKind, setAddKind] = useState<ClassItemKind | 'engagements' | 'evaluations'>('task');
   const [taskType, setTaskType] = useState<ClassTaskType>('quiz');
   const [itemTitle, setItemTitle] = useState('');
   const [itemBody, setItemBody] = useState('');
@@ -569,10 +569,12 @@ export function ClassroomStep({
                         { value: 'task', label: 'Task' },
                         { value: 'resource', label: 'Resource' },
                         { value: 'announcement', label: 'Announcement' },
+                        { value: 'engagements', label: 'Engagements' },
+                        { value: 'evaluations', label: 'Assignments & Eval' },
                       ]}
                       value={addKind}
                       onChange={(k) => {
-                        setAddKind(k as ClassItemKind);
+                        setAddKind(k as ClassItemKind | 'engagements' | 'evaluations');
                         setAiPreviewKey(null);
                       }}
                     />
@@ -750,26 +752,41 @@ export function ClassroomStep({
                       </>
                     ) : null}
 
-                    <div style={{ display: 'flex', gap: 8 }}>
-                      <button
-                        type="button"
-                        className="btn btn-primary field-sm"
-                        disabled={busyKey === 'add-item'}
-                        onClick={() => void handleAddItem(wk.weekNum)}
-                      >
-                        {busyKey === 'add-item' ? 'Adding…' : 'Add to this week'}
-                      </button>
-                      <button
-                        type="button"
-                        className="btn field-sm"
-                        onClick={() => {
-                          setComposeWeek(null);
-                          resetComposer();
-                        }}
-                      >
-                        Cancel
-                      </button>
-                    </div>
+                    {addKind === 'engagements' ? (
+                      <EngagementsStep
+                        course={course}
+                        studentProfiles={studentProfiles}
+                        onNotify={onNotify}
+                      />
+                    ) : addKind === 'evaluations' ? (
+                      <AssignmentsEvalStep
+                        course={course}
+                        outcomes={outcomes}
+                        studentProfiles={studentProfiles}
+                        onNotify={onNotify}
+                      />
+                    ) : (
+                      <div style={{ display: 'flex', gap: 8 }}>
+                        <button
+                          type="button"
+                          className="btn btn-primary field-sm"
+                          disabled={busyKey === 'add-item'}
+                          onClick={() => void handleAddItem(wk.weekNum)}
+                        >
+                          {busyKey === 'add-item' ? 'Adding…' : 'Add to this week'}
+                        </button>
+                        <button
+                          type="button"
+                          className="btn field-sm"
+                          onClick={() => {
+                            setComposeWeek(null);
+                            resetComposer();
+                          }}
+                        >
+                          Cancel
+                        </button>
+                      </div>
+                    )}
                   </div>
                 ) : (
                   <div style={{ borderTop: '1px solid var(--border-soft)', paddingTop: 8 }}>
@@ -787,7 +804,7 @@ export function ClassroomStep({
                         cursor: 'pointer',
                       }}
                     >
-                      + Add task, resource or announcement
+                      + Add task, resource, announcement, engagement or assignment
                     </button>
                   </div>
                 )}
