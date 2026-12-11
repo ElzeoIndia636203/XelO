@@ -1547,7 +1547,9 @@ html .modal.modal-wide {
 :root.app-theme-dark .modal,
 .student-theme-dark .modal,
 :root.app-theme-dark .student-avatar-menu,
-.student-theme-dark .student-avatar-menu {
+.student-theme-dark .student-avatar-menu,
+:root.app-theme-dark .bell-popover,
+.student-theme-dark .bell-popover {
   background: #1c1c1e;
 }
 

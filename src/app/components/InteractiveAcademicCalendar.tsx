@@ -531,10 +531,10 @@ export function InteractiveAcademicCalendar({
                   <span className="cal-weekend-tag">{isSunday ? 'Sun' : 'Sat off'}</span>
                 )}
               </div>
-              {isFirst && <span className="cal-pill" data-tone="first">First day</span>}
-              {isLast && <span className="cal-pill" data-tone="first">Last day</span>}
-              {isEndsem && <span className="cal-pill" data-tone="endsem">End-sem</span>}
-              {cellEvents.map((ev, i) => {
+              {isFirst && <span className="cal-pill" data-tone="first" title="First day">First day</span>}
+              {isLast && <span className="cal-pill" data-tone="first" title="Last day">Last day</span>}
+              {isEndsem && <span className="cal-pill" data-tone="endsem" title="End-sem">End-sem</span>}
+              {cellEvents.slice(0, 2).map((ev, i) => {
                 const evTone = ev.no_attendance
                   ? 'noatt'
                   : ev.kind === 'internal_exam'
@@ -542,27 +542,34 @@ export function InteractiveAcademicCalendar({
                     : ev.kind === 'academic_event'
                       ? 'academic'
                       : 'holiday';
+                const fullText = `${ev.event_type ? `${ev.event_type}: ` : ''}${ev.label}${ev.no_attendance ? ' (No-att.)' : ''}`;
                 return (
-                  <span key={i} className="cal-pill calendar-cell-event" data-tone={evTone}>
-                    {ev.event_type ? `${ev.event_type}: ` : ''}
+                  <span key={i} className="cal-pill calendar-cell-event" data-tone={evTone} title={fullText}>
                     {ev.label}
-                    {ev.no_attendance ? ' (No-att.)' : ''}
                   </span>
                 );
               })}
-              {cellMeetings.map((mt) => (
-                <span key={mt.id} className="cal-pill" data-tone="meeting">
-                  {mt.title} ({mt.duration_minutes}m)
+              {cellMeetings.slice(0, cellEvents.length > 0 ? 1 : 2).map((mt) => {
+                const fullText = `${mt.title} (${mt.duration_minutes}m)`;
+                return (
+                  <span key={mt.id} className="cal-pill" data-tone="meeting" title={fullText}>
+                    {fullText}
+                  </span>
+                );
+              })}
+              {cellEvents.length + cellMeetings.length > (cellEvents.length > 0 ? 3 : 2) && (
+                <span className="mono" style={{ fontSize: 10, color: 'var(--muted)', paddingLeft: 4 }}>
+                  +{cellEvents.length + cellMeetings.length - (cellEvents.length > 0 ? 3 : 2)} more
                 </span>
-              ))}
+              )}
               {cellBusy && (
-                <span className="cal-pill" data-tone="busy">
+                <span className="cal-pill" data-tone="busy" title={`Blocked: ${cellBusy.reason}`}>
                   Blocked: {cellBusy.reason}
                 </span>
               )}
               {!cellBusy && cellRecBusy && (
-                <span className="cal-pill" data-tone="busy">
-                  Recipient busy: {cellRecBusy.reason}
+                <span className="cal-pill" data-tone="busy" title={`Recipient busy: ${cellRecBusy.reason}`}>
+                  Busy: {cellRecBusy.reason}
                 </span>
               )}
             </button>
