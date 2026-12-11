@@ -1724,7 +1724,7 @@ html .btn-teal {
 }
 
 /* ── Faculty Portal Header (Theme-Aware Light/Dark + Mobile 390px Clean Wrap) ──────────────── */
-.faculty-portal-header {
+html .faculty-portal-header {
   position: sticky;
   top: 0;
   z-index: 40;
@@ -1734,21 +1734,21 @@ html .btn-teal {
   justify-content: space-between;
   gap: 10px 14px;
   padding: 10px 20px;
-  background: rgba(255, 255, 255, 0.8);
-  color: var(--ink);
-  border-bottom: 1px solid var(--border);
+  background: rgba(255, 255, 255, 0.88);
+  color: #171614;
+  border-bottom: 1px solid rgba(15, 23, 42, 0.1);
   backdrop-filter: blur(22px) saturate(180%);
   -webkit-backdrop-filter: blur(22px) saturate(180%);
 }
 
 :root.app-theme-dark .faculty-portal-header,
 .student-theme-dark .faculty-portal-header {
-  background: rgba(18, 22, 32, 0.78);
+  background: rgba(18, 22, 32, 0.82);
   color: #F8FAFC;
   border-bottom-color: rgba(255, 255, 255, 0.14);
 }
 
-.faculty-portal-nav {
+html .faculty-portal-nav {
   display: flex;
   flex-wrap: nowrap;
   align-items: center;
@@ -1756,7 +1756,7 @@ html .btn-teal {
   padding: 4px;
   border-radius: 9999px;
   background: rgba(15, 23, 42, 0.06);
-  border: 1px solid rgba(15, 23, 42, 0.1);
+  border: 1px solid rgba(15, 23, 42, 0.12);
 }
 
 :root.app-theme-dark .faculty-portal-nav,
@@ -1765,12 +1765,12 @@ html .btn-teal {
   border-color: rgba(255, 255, 255, 0.16);
 }
 
-.faculty-nav-pill {
+html .faculty-nav-pill {
   position: relative;
   overflow: hidden;
   border: 0;
   background: transparent;
-  color: var(--muted);
+  color: #334155;
   font-family: var(--font-sans);
   font-size: 13px;
   font-weight: 500;
@@ -1781,8 +1781,13 @@ html .btn-teal {
   z-index: 1;
 }
 
-.faculty-nav-pill.active {
-  background: rgba(15, 23, 42, 0.9);
+html .faculty-nav-pill:hover {
+  color: #0F172A;
+  background: rgba(15, 23, 42, 0.06);
+}
+
+html .faculty-nav-pill.active {
+  background: #0F172A;
   color: #FFFFFF;
   font-weight: 600;
   box-shadow: 0 3px 10px rgba(15, 23, 42, 0.16);
@@ -1790,7 +1795,13 @@ html .btn-teal {
 
 :root.app-theme-dark .faculty-nav-pill,
 .student-theme-dark .faculty-nav-pill {
-  color: rgba(229, 229, 234, 0.78);
+  color: rgba(229, 229, 234, 0.84);
+}
+
+:root.app-theme-dark .faculty-nav-pill:hover,
+.student-theme-dark .faculty-nav-pill:hover {
+  color: #FFFFFF;
+  background: rgba(255, 255, 255, 0.1);
 }
 
 :root.app-theme-dark .faculty-nav-pill.active,

@@ -1,6 +1,5 @@
 import { useState, type FormEvent } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
-import { GlassLayer } from '../../../components/liquid-glass/GlassSurface';
 import { NotificationBell } from '../../../components/NotificationBell';
 import { ThemeToggle } from '../../../components/ThemeToggle';
 import { useAppTheme } from '../../../lib/theme';
@@ -257,7 +256,7 @@ export function CoursesListPage({ initialTab }: { initialTab?: FacultyPortalTab 
 
   return (
     <div className="student-shell-root" style={{ minHeight: '100vh' }}>
-      <header className="no-print faculty-portal-header st-header-bar">
+      <header className="no-print faculty-portal-header">
         <div className="student-header-row1 st-header-brand">
           <button
             type="button"
@@ -273,10 +272,8 @@ export function CoursesListPage({ initialTab }: { initialTab?: FacultyPortalTab 
 
         <nav
           aria-label="Faculty navigation"
-          className="no-print faculty-portal-nav st-nav-list"
-          data-glass-host=""
+          className="no-print faculty-portal-nav"
         >
-          <GlassLayer material="clear" tint={0.14} blur={4} swell={false} pull={false} />
           {navTabs.map((t) => {
             const active = activeTab === t.id;
             return (
@@ -284,14 +281,10 @@ export function CoursesListPage({ initialTab }: { initialTab?: FacultyPortalTab 
                 key={t.id}
                 type="button"
                 aria-current={active ? 'page' : undefined}
-                data-glass-host={active ? '' : undefined}
                 className={`faculty-nav-pill${active ? ' active' : ''}`}
                 onClick={() => setPortalTab(t.id)}
               >
-                {active ? <GlassLayer material="tinted" tint={0.32} blur={3} swell={false} pull={false} /> : null}
-                <span className="lg-content">
-                  <span className="nav-label">{t.label}</span>
-                </span>
+                <span className="nav-label">{t.label}</span>
               </button>
             );
           })}
