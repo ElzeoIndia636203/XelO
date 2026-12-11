@@ -283,8 +283,8 @@ export function HierarchyMeetingsCard({
         ) : null}
 
         {meetings.length > 0 ? (
-          <div style={{ overflowX: 'auto' }}>
-            <table>
+          <div style={{ overflowX: 'auto', maxWidth: '100%' }}>
+            <table style={{ minWidth: 520, width: '100%' }}>
               <thead>
                 <tr>
                   <th>Subject</th>

@@ -304,6 +304,12 @@ html:root.app-theme-light ::placeholder {
   opacity: 1;
 }
 
+html:root.app-theme-dark ::placeholder,
+html .student-theme-dark ::placeholder {
+  color: rgba(235, 235, 245, 0.58);
+  opacity: 1;
+}
+
 html .st-header-bar {
   position: sticky;
   top: 0;
@@ -1672,6 +1678,41 @@ html .lp-tile {
   box-shadow:
     inset 0 1px 0 rgba(255, 255, 255, 0.16),
     0 14px 36px rgba(0, 0, 0, 0.36);
+}
+
+.student-theme-dark .st-err-note,
+:root.app-theme-dark .st-err-note {
+  color: #FCA5A5;
+}
+
+@media (max-width: 640px) {
+  .st-courses-scroll {
+    flex-direction: column;
+    overflow-x: visible;
+    padding-bottom: 0;
+  }
+
+  .st-course-tile {
+    flex: 1 1 auto;
+    max-width: 100%;
+    width: 100%;
+  }
+
+  html .student-nav {
+    border-radius: 0;
+    padding: 4px 6px calc(4px + env(safe-area-inset-bottom));
+    justify-content: space-around;
+    gap: 4px;
+    overflow: visible;
+  }
+
+  html .st-nav-link {
+    flex: 1 1 0;
+    min-width: 0;
+    padding: 5px 4px;
+    font-size: 11px;
+    justify-content: center;
+  }
 }
 
 html .btn-primary,

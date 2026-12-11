@@ -58,7 +58,20 @@ function classifyCourseCategory(course: Course): CourseCategory {
 }
 
 function normalizeMcqOptions(rawOpts: string[]): string[] {
-  const cleaned = rawOpts.map((o) => o.trim()).filter(Boolean);
+  let cleaned = rawOpts.map((o) => o.trim()).filter(Boolean);
+  if (cleaned.length === 1) {
+    const single = cleaned[0] ?? '';
+    const byLine = single.split(/\r?\n/).map((s) => s.trim()).filter(Boolean);
+    if (byLine.length > 1) {
+      cleaned = byLine;
+    } else {
+      const byMarker = single
+        .split(/(?=(?:^|\s)[A-Da-d1-4][).:]\s+)/)
+        .map((s) => s.trim())
+        .filter(Boolean);
+      if (byMarker.length > 1) cleaned = byMarker;
+    }
+  }
   if (cleaned.length <= 5) return cleaned;
   const optStart = /^([A-Da-d1-4][).:]|-|\*)\s+/;
   const grouped: string[] = [];

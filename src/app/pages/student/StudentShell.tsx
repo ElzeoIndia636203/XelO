@@ -190,9 +190,9 @@ export function StudentShell({
                     data-glass-host={active ? '' : undefined}
                     onClick={item.id === 'lab' ? enterFullscreen : undefined}
                     className={`st-nav-link${active ? ' active' : ''}`}
-                    style={{ position: 'relative', zIndex: 1 }}
+                    style={{ position: 'relative', zIndex: 1, overflow: 'hidden' }}
                   >
-                    {active ? <GlassLayer material="tinted" tint={0.36} blur={3} pull={true} /> : null}
+                    {active ? <GlassLayer material="tinted" tint={0.34} blur={3} swell={false} pull={false} /> : null}
                     <span className="lg-content">
                       <span className="nav-icon st-nav-icon">{NAV_ICONS[item.id] ?? null}</span>
                       <span className="nav-label">{item.label}</span>
