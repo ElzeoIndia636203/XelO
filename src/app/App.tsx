@@ -96,6 +96,16 @@ const StudentNewsApp = lazyRetry(() =>
     default: m.StudentNewsAppPage,
   })),
 );
+const StudentEngagements = lazyRetry(() =>
+  import('./pages/student/StudentEngagementsPage').then((m) => ({
+    default: m.StudentEngagementsPage,
+  })),
+);
+const StudentAssignments = lazyRetry(() =>
+  import('./pages/student/StudentAssignmentsPage').then((m) => ({
+    default: m.StudentAssignmentsPage,
+  })),
+);
 const StudentProfile = lazyRetry(() =>
   import('./pages/student/StudentProfilePage').then((m) => ({
     default: m.StudentProfilePage,
@@ -367,6 +377,34 @@ const router = createBrowserRouter(
           ) : (
             <LazyWrap>
               <StudentNewsApp />
+            </LazyWrap>
+          )}
+        </RequireRole>
+      ),
+    },
+    {
+      path: '/student/engagements',
+      element: (
+        <RequireRole allow={['student']}>
+          {STUDENT_ASSESSMENT_ONLY ? (
+            <Navigate to="/student/endsem" replace />
+          ) : (
+            <LazyWrap>
+              <StudentEngagements />
+            </LazyWrap>
+          )}
+        </RequireRole>
+      ),
+    },
+    {
+      path: '/student/assignments',
+      element: (
+        <RequireRole allow={['student']}>
+          {STUDENT_ASSESSMENT_ONLY ? (
+            <Navigate to="/student/endsem" replace />
+          ) : (
+            <LazyWrap>
+              <StudentAssignments />
             </LazyWrap>
           )}
         </RequireRole>

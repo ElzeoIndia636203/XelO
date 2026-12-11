@@ -37,6 +37,18 @@ export function StudentAcadPage() {
       to: '/student/endsem',
       cta: 'Open End-sem',
     },
+    {
+      title: 'Classroom Engagements',
+      desc: 'Live Kahoot quizzes, flashcards, match columns, brainstorming & media.',
+      to: '/student/engagements',
+      cta: 'Open Engagements',
+    },
+    {
+      title: 'Assignments & Assessments',
+      desc: 'Upload PDF submissions and view per-question evaluated marks & feedback.',
+      to: '/student/assignments',
+      cta: 'Open Assignments',
+    },
   ];
 
   return (

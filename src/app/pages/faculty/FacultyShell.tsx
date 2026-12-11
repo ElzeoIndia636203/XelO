@@ -56,6 +56,11 @@ const STEP_META: Record<FacultyStepId, { kicker: string; title: string; lead: st
     title: 'Classroom',
     lead: 'Tasks, resources & announcements.',
   },
+  engagements: {
+    kicker: 'Engagements',
+    title: 'Engagements',
+    lead: 'Kahoot quiz, flashcards, match, brainstorm, YouTube, PPT & PDF.',
+  },
   instant: {
     kicker: 'Instant test',
     title: 'Instant coding test',
@@ -70,6 +75,11 @@ const STEP_META: Record<FacultyStepId, { kicker: string; title: string; lead: st
     kicker: 'Step 8 · Run',
     title: 'Assessments',
     lead: 'End-sem practical workflow.',
+  },
+  evaluations: {
+    kicker: 'Evaluations',
+    title: 'Assignments & Evaluations',
+    lead: 'PDF assignments, online evaluation tiles & AI/plag check.',
   },
   reports: {
     kicker: 'Step 9 · Complete',
@@ -231,8 +241,17 @@ export function FacultyShell({
       meta: batches.length > 0 ? `${batches.length} batches` : 'locked',
     },
     {
-      id: 'instant',
+      id: 'engagements',
       num: 8,
+      label: 'Engagements',
+      phase: 'Run',
+      done: false,
+      locked: false,
+      meta: 'live',
+    },
+    {
+      id: 'instant',
+      num: 9,
       label: 'Instant coding test',
       phase: 'Run',
       done: false,
@@ -241,7 +260,7 @@ export function FacultyShell({
     },
     {
       id: 'practice',
-      num: 9,
+      num: 10,
       label: 'Practice',
       phase: 'Run',
       done: false,
@@ -250,7 +269,7 @@ export function FacultyShell({
     },
     {
       id: 'assessments',
-      num: 10,
+      num: 11,
       label: 'Assessments',
       phase: 'Run',
       done: false,
@@ -259,8 +278,17 @@ export function FacultyShell({
       meta: 'end-sem',
     },
     {
+      id: 'evaluations',
+      num: 12,
+      label: 'Assignments & Eval',
+      phase: 'Run',
+      done: false,
+      locked: false,
+      meta: 'PDF',
+    },
+    {
       id: 'reports',
-      num: 11,
+      num: 13,
       label: 'Reports',
       phase: 'Complete',
       done: false,

@@ -339,6 +339,16 @@ export function StudentClassroomPage() {
                             Lab file
                           </Link>
                         ) : null}
+                        {!isPrevious ? (
+                          <>
+                            <Link className="btn btn-ghost field-sm" to="/student/engagements">
+                              Engagements
+                            </Link>
+                            <Link className="btn btn-ghost field-sm" to="/student/assignments">
+                              Assignments
+                            </Link>
+                          </>
+                        ) : null}
                       </div>
                     </div>
                   </Card>

@@ -94,6 +94,20 @@ const BodySchema = z.discriminatedUnion('kind', [
     kind: z.literal('course_plan_review'),
     course_id: z.string().uuid(),
   }),
+  z.object({
+    kind: z.literal('engagement_quiz'),
+    course_id: z.string().uuid(),
+    topic: z.string().min(2).max(200),
+    difficulty: z.enum(['easy', 'medium', 'hard']),
+    count: z.number().int().min(1).max(25),
+    timer_seconds: z.number().int().min(10).max(120).default(20),
+  }),
+  z.object({
+    kind: z.literal('ai_plag_check'),
+    course_id: z.string().uuid(),
+    assignment_id: z.string().uuid(),
+    submission_id: z.string().uuid(),
+  }),
 ]);
 
 Deno.serve(withHandler(async (req: Request, { origin }) => {
@@ -527,6 +541,157 @@ Deno.serve(withHandler(async (req: Request, { origin }) => {
         p_actor_id: authData.user.id,
       });
       return json({ review, run_id: runId }, 200, origin);
+    }
+
+    if (parsed.data.kind === 'engagement_quiz') {
+      const targetCount = parsed.data.count;
+      const defaultTimer = parsed.data.timer_seconds ?? 20;
+      const questions = await callLlmJson(
+        {
+          task: 'academic',
+          system: `You are XeIO Assist generating a Kahoot-style live classroom quiz. Return ONLY valid JSON {"questions":[{"prompt":"...","options":["A","B","C","D"],"correct_index":0,"timer_seconds":${defaultTimer}}]}. Generate exactly ${targetCount} crisp, unambiguous MCQs with 4 options each and 0-based correct_index.`,
+          user: `Course: ${course.code} ${course.title}\nTopic: ${parsed.data.topic}\nDifficulty: ${parsed.data.difficulty}\nCount: ${targetCount}\nTimer per question: ${defaultTimer}s`,
+          maxTokens: 4096,
+        },
+        (raw) => {
+          const obj = raw as { questions?: unknown[] };
+          if (!obj || !Array.isArray(obj.questions) || obj.questions.length === 0) {
+            throw new Error('invalid_quiz_questions');
+          }
+          return obj.questions.slice(0, targetCount).map((q) => {
+            const item = q as {
+              prompt?: string;
+              options?: unknown[];
+              correct_index?: number;
+              timer_seconds?: number;
+            };
+            const opts = Array.isArray(item.options)
+              ? item.options.map((o) => String(o)).slice(0, 4)
+              : [];
+            if (!item.prompt || opts.length < 2) {
+              throw new Error('invalid_quiz_item');
+            }
+            const idx = Math.max(
+              0,
+              Math.min(opts.length - 1, Math.round(Number(item.correct_index ?? 0))),
+            );
+            return {
+              prompt: String(item.prompt).trim(),
+              options: opts,
+              correct_index: idx,
+              timer_seconds: Math.max(10, Math.min(120, Math.round(Number(item.timer_seconds ?? defaultTimer)))),
+            };
+          });
+        },
+      );
+
+      await admin.from('ai_runs').update({ status: 'completed' }).eq('id', runId);
+      return json({ questions, run_id: runId }, 200, origin);
+    }
+
+    if (parsed.data.kind === 'ai_plag_check') {
+      const { data: targetSub } = await admin
+        .from('pdf_assignment_submissions')
+        .select('id, assignment_id, course_id, student_id, file_name, extracted_text')
+        .eq('id', parsed.data.submission_id)
+        .eq('assignment_id', parsed.data.assignment_id)
+        .eq('course_id', course.id)
+        .single();
+
+      if (!targetSub) {
+        throw new Error('not_found');
+      }
+
+      const { data: peerSubs } = await admin
+        .from('pdf_assignment_submissions')
+        .select('id, student_id, file_name, extracted_text')
+        .eq('assignment_id', parsed.data.assignment_id)
+        .neq('id', targetSub.id);
+
+      const shingles = (txt: string): Set<string> => {
+        const words = txt
+          .toLowerCase()
+          .replace(/[^a-z0-9\s]/g, ' ')
+          .split(/\s+/)
+          .filter(Boolean);
+        const set = new Set<string>();
+        for (let i = 0; i <= words.length - 4; i++) {
+          set.add(words.slice(i, i + 4).join(' '));
+        }
+        return set;
+      };
+
+      const targetText = String(targetSub.extracted_text ?? '').trim();
+      const targetSet = shingles(targetText);
+      let maxSim = 0;
+      const matchedPeers: Array<{ submission_id: string; student_id: string; similarity: number }> = [];
+
+      for (const peer of peerSubs ?? []) {
+        const pSet = shingles(String(peer.extracted_text ?? ''));
+        if (targetSet.size === 0 || pSet.size === 0) continue;
+        let overlap = 0;
+        for (const s of targetSet) {
+          if (pSet.has(s)) overlap++;
+        }
+        const union = targetSet.size + pSet.size - overlap;
+        const sim = union > 0 ? Math.round((overlap / union) * 100) : 0;
+        if (sim > maxSim) maxSim = sim;
+        if (sim >= 15) {
+          matchedPeers.push({
+            submission_id: String(peer.id),
+            student_id: String(peer.student_id),
+            similarity: sim,
+          });
+        }
+      }
+
+      let aiScore = 0;
+      let aiSignals: string[] = [];
+      let summary = 'Insufficient extracted text in PDF to run AI writing analysis.';
+
+      if (targetText.length >= 40) {
+        const aiAnalysis = await callLlmJson(
+          {
+            task: 'academic',
+            system:
+              'You are an academic integrity reviewer. Analyze the student submission excerpt and estimate the likelihood (0 to 100) that it was generated by an LLM/AI rather than written by a student. Return ONLY valid JSON {"ai_score":0,"signals":["..."],"summary":"..."}.',
+            user: `File: ${targetSub.file_name}\n\nExcerpt:\n${targetText.slice(0, 6000)}`,
+            maxTokens: 512,
+          },
+          (raw) => {
+            const o = raw as { ai_score?: number; signals?: unknown[]; summary?: string };
+            const score = Math.max(0, Math.min(100, Math.round(Number(o?.ai_score ?? 0))));
+            return {
+              ai_score: score,
+              signals: Array.isArray(o?.signals) ? o.signals.map(String).slice(0, 5) : [],
+              summary: typeof o?.summary === 'string' ? o.summary.slice(0, 400) : 'Analysis completed.',
+            };
+          },
+        );
+        aiScore = aiAnalysis.ai_score;
+        aiSignals = aiAnalysis.signals;
+        summary = aiAnalysis.summary;
+      }
+
+      const plagReport = {
+        checked_at: new Date().toISOString(),
+        text_length: targetText.length,
+        matched_peers: matchedPeers.sort((a, b) => b.similarity - a.similarity).slice(0, 5),
+        ai_signals: aiSignals,
+        summary,
+      };
+
+      await admin
+        .from('pdf_assignment_submissions')
+        .update({
+          ai_score: aiScore,
+          plag_score: maxSim,
+          plag_report: plagReport,
+        })
+        .eq('id', targetSub.id);
+
+      await admin.from('ai_runs').update({ status: 'completed' }).eq('id', runId);
+      return json({ ai_score: aiScore, plag_score: maxSim, plag_report: plagReport, run_id: runId }, 200, origin);
     }
 
     const sessionId = parsed.data.session_id;

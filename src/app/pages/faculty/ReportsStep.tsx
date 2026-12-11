@@ -58,6 +58,32 @@ export function ReportsStep({
     };
   }, [course.id]);
 
+  const { data: gradedPdfSummary } = useLoad(async () => {
+    const { data: assigns } = await supabase
+      .from('pdf_assignments')
+      .select('id, title, kind, total_marks, co_code, graded')
+      .eq('course_id', course.id)
+      .eq('graded', true)
+      .order('created_at', { ascending: false });
+    const list = (assigns ?? []) as Array<{
+      id: string;
+      title: string;
+      kind: string;
+      total_marks: number;
+      co_code: string | null;
+      graded: boolean;
+    }>;
+    if (list.length === 0) return { assigns: list, subs: [] as Array<{ assignment_id: string; total_awarded: number | null; evaluated_at: string | null }> };
+    const { data: subs } = await supabase
+      .from('pdf_assignment_submissions')
+      .select('assignment_id, total_awarded, evaluated_at')
+      .in('assignment_id', list.map((a) => a.id));
+    return {
+      assigns: list,
+      subs: (subs ?? []) as Array<{ assignment_id: string; total_awarded: number | null; evaluated_at: string | null }>,
+    };
+  }, [course.id]);
+
   const [tab, setTab] = useState<ReportsTabId>('file');
   const [selectedCoKey, setSelectedCoKey] = useState<string>('overall');
   const [selectedStudentId, setSelectedStudentId] = useState<string>('');
@@ -818,6 +844,52 @@ export function ReportsStep({
                     </div>
                   </Card>
                 ) : null}
+                {(gradedPdfSummary?.assigns ?? []).length > 0 ? (
+                  <Card title="Graded PDF assignments & assessments (Included in CO attainment)" flush>
+                    <div style={{ overflowX: 'auto' }}>
+                      <table>
+                        <thead>
+                          <tr>
+                            <th>Type</th>
+                            <th>Title</th>
+                            <th>CO</th>
+                            <th style={{ textAlign: 'right' }}>Evaluated</th>
+                            <th style={{ textAlign: 'right' }}>Mean score</th>
+                            <th style={{ textAlign: 'right' }}>≥ 60%</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {(gradedPdfSummary?.assigns ?? []).map((a) => {
+                            const evSubs = (gradedPdfSummary?.subs ?? []).filter(
+                              (s) => s.assignment_id === a.id && s.evaluated_at !== null,
+                            );
+                            const avg =
+                              evSubs.length > 0
+                                ? Math.round(
+                                    (evSubs.reduce((sum, s) => sum + Number(s.total_awarded ?? 0), 0) /
+                                      evSubs.length) *
+                                      10,
+                                  ) / 10
+                                : 0;
+                            const pass = evSubs.filter(
+                              (s) => a.total_marks > 0 && (Number(s.total_awarded ?? 0) / a.total_marks) * 100 >= 60,
+                            ).length;
+                            return (
+                              <tr key={a.id}>
+                                <td><Chip tone="neutral">{a.kind}</Chip></td>
+                                <td>{a.title}</td>
+                                <td className="mono">{a.co_code || 'CO1'}</td>
+                                <td className="mono" style={{ textAlign: 'right' }}>{evSubs.length}</td>
+                                <td className="mono" style={{ textAlign: 'right' }}>{avg} / {a.total_marks}</td>
+                                <td className="mono" style={{ textAlign: 'right' }}>{pass} / {evSubs.length}</td>
+                              </tr>
+                            );
+                          })}
+                        </tbody>
+                      </table>
+                    </div>
+                  </Card>
+                ) : null}
 
                 <Card
                   title="Additional exams & analysis (Excluded from CO attainment)"
@@ -1069,6 +1141,52 @@ export function ReportsStep({
                                 <td className="mono" style={{ textAlign: 'right' }}>{st.avgMarks} / {t.total_marks}</td>
                                 <td className="mono" style={{ textAlign: 'right' }}>{st.passCount} / {st.attsCount}</td>
                                 <td><Chip tone={t.status === 'finalized' ? 'good' : 'neutral'}>{t.status}</Chip></td>
+                              </tr>
+                            );
+                          })}
+                        </tbody>
+                      </table>
+                    </div>
+                  </Card>
+                ) : null}
+                {(gradedPdfSummary?.assigns ?? []).length > 0 ? (
+                  <Card title="Graded PDF assignments & assessments (Included in CO attainment)" flush>
+                    <div style={{ overflowX: 'auto' }}>
+                      <table>
+                        <thead>
+                          <tr>
+                            <th>Type</th>
+                            <th>Title</th>
+                            <th>CO</th>
+                            <th style={{ textAlign: 'right' }}>Evaluated</th>
+                            <th style={{ textAlign: 'right' }}>Mean score</th>
+                            <th style={{ textAlign: 'right' }}>≥ 60%</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {(gradedPdfSummary?.assigns ?? []).map((a) => {
+                            const evSubs = (gradedPdfSummary?.subs ?? []).filter(
+                              (s) => s.assignment_id === a.id && s.evaluated_at !== null,
+                            );
+                            const avg =
+                              evSubs.length > 0
+                                ? Math.round(
+                                    (evSubs.reduce((sum, s) => sum + Number(s.total_awarded ?? 0), 0) /
+                                      evSubs.length) *
+                                      10,
+                                  ) / 10
+                                : 0;
+                            const pass = evSubs.filter(
+                              (s) => a.total_marks > 0 && (Number(s.total_awarded ?? 0) / a.total_marks) * 100 >= 60,
+                            ).length;
+                            return (
+                              <tr key={a.id}>
+                                <td><Chip tone="neutral">{a.kind}</Chip></td>
+                                <td>{a.title}</td>
+                                <td className="mono">{a.co_code || 'CO1'}</td>
+                                <td className="mono" style={{ textAlign: 'right' }}>{evSubs.length}</td>
+                                <td className="mono" style={{ textAlign: 'right' }}>{avg} / {a.total_marks}</td>
+                                <td className="mono" style={{ textAlign: 'right' }}>{pass} / {evSubs.length}</td>
                               </tr>
                             );
                           })}

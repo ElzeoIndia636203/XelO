@@ -760,4 +760,108 @@ export interface CompanyCareerSource {
   created_at: string;
 }
 
+export type EngagementKind =
+  | 'kahoot_quiz'
+  | 'flashcards'
+  | 'match_columns'
+  | 'wordcloud'
+  | 'youtube'
+  | 'ppt'
+  | 'pdf';
+
+export type EngagementStatus = 'draft' | 'live' | 'completed' | 'closed';
+
+export interface KahootQuestionItem {
+  prompt: string;
+  options: string[];
+  correct_index: number;
+  timer_seconds?: number;
+}
+
+export interface FlashcardItem {
+  front: string;
+  back: string;
+}
+
+export interface MatchPairItem {
+  left: string;
+  right: string;
+}
+
+export interface EngagementActivity {
+  id: string;
+  course_id: string;
+  created_by: string;
+  title: string;
+  kind: EngagementKind;
+  status: EngagementStatus;
+  current_question_index: number;
+  question_started_at: string | null;
+  timer_seconds: number;
+  content: Record<string, unknown>;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface EngagementResponse {
+  id: string;
+  activity_id: string;
+  course_id: string;
+  student_id: string;
+  question_index: number;
+  answer_json: Record<string, unknown>;
+  is_correct: boolean | null;
+  points: number;
+  created_at: string;
+}
+
+export interface EngagementLeaderboardRow {
+  student_id: string;
+  full_name: string;
+  roll_no: string;
+  total_points: number;
+  correct_count: number;
+}
+
+export interface PdfAssignmentQuestion {
+  id: string;
+  prompt: string;
+  max_marks: number;
+}
+
+export interface PdfAssignment {
+  id: string;
+  course_id: string;
+  created_by: string;
+  title: string;
+  kind: 'assignment' | 'assessment';
+  instructions: string;
+  due_at: string | null;
+  graded: boolean;
+  co_code: string | null;
+  questions: PdfAssignmentQuestion[];
+  total_marks: number;
+  active: boolean;
+  created_at: string;
+}
+
+export interface PdfAssignmentSubmission {
+  id: string;
+  assignment_id: string;
+  course_id: string;
+  student_id: string;
+  storage_path: string;
+  file_name: string;
+  extracted_text: string;
+  question_marks: Record<string, number>;
+  total_awarded: number | null;
+  feedback: string;
+  evaluated_at: string | null;
+  evaluated_by: string | null;
+  ai_score: number | null;
+  plag_score: number | null;
+  plag_report: Record<string, unknown>;
+  submitted_at: string;
+}
+
 
