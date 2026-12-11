@@ -22,6 +22,34 @@ export interface AnnotationStroke {
   color: string;
   width: number;
   points: Array<{ x: number; y: number }>;
+  composite?: 'source-over' | 'destination-out';
+}
+
+export function renderAnnotationStrokes(
+  canvas: HTMLCanvasElement,
+  strokes: readonly AnnotationStroke[],
+): void {
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return;
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+  for (const stroke of strokes) {
+    if (stroke.points.length < 2) continue;
+    ctx.save();
+    ctx.globalCompositeOperation = stroke.composite ?? 'source-over';
+    ctx.strokeStyle = stroke.color;
+    ctx.lineWidth = stroke.width;
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    ctx.beginPath();
+    const first = stroke.points[0]!;
+    ctx.moveTo(first.x * canvas.width, first.y * canvas.height);
+    for (let i = 1; i < stroke.points.length; i++) {
+      const pt = stroke.points[i]!;
+      ctx.lineTo(pt.x * canvas.width, pt.y * canvas.height);
+    }
+    ctx.stroke();
+    ctx.restore();
+  }
 }
 
 export interface QuickPollState {
@@ -324,6 +352,14 @@ export function useFacultyBroadcast(activityId: string | null, isLive: boolean) 
     });
   }, []);
 
+  const syncAnnotations = useCallback((strokes: AnnotationStroke[]) => {
+    void channelRef.current?.send({
+      type: 'broadcast',
+      event: 'annotation_sync',
+      payload: strokes,
+    });
+  }, []);
+
   const sendLaser = useCallback((pos: { x: number; y: number } | null) => {
     void channelRef.current?.send({
       type: 'broadcast',
@@ -403,6 +439,7 @@ export function useFacultyBroadcast(activityId: string | null, isLive: boolean) 
     clearHand,
     sendAnnotationStroke,
     clearAnnotations,
+    syncAnnotations,
     sendLaser,
     launchQuickPoll,
     closeQuickPoll,
@@ -525,6 +562,12 @@ export function useStudentMeetViewer(
 
     ch.on('broadcast', { event: 'annotation_clear' }, () => {
       setRemoteStrokes([]);
+    });
+
+    ch.on('broadcast', { event: 'annotation_sync' }, ({ payload }) => {
+      if (Array.isArray(payload)) {
+        setRemoteStrokes(payload as AnnotationStroke[]);
+      }
     });
 
     ch.on('broadcast', { event: 'laser_pos' }, ({ payload }) => {

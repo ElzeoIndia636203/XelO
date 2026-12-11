@@ -4,7 +4,7 @@ import { downloadCsv } from '../../../lib/csv';
 import { errorMessage } from '../../../lib/errors';
 import { formatDateTimeIst } from '../../../lib/format';
 import { useLoad } from '../../../lib/hooks';
-import { useFacultyBroadcast } from '../../../lib/liveMeet';
+import { renderAnnotationStrokes, useFacultyBroadcast, type AnnotationStroke } from '../../../lib/liveMeet';
 import { fn, rpc, supabase } from '../../../lib/supabase';
 import type {
   Course,
@@ -215,8 +215,10 @@ export function EngagementsStep({
   const [editPrompt, setEditPrompt] = useState('');
   const [editTimer, setEditTimer] = useState(20);
   const [savingEdit, setSavingEdit] = useState(false);
-  const [drawTool, setDrawTool] = useState<'none' | 'pen' | 'highlighter' | 'laser'>('none');
+  const [drawTool, setDrawTool] = useState<'none' | 'pen' | 'highlighter' | 'eraser' | 'laser'>('none');
   const [drawColor, setDrawColor] = useState('#EF4444');
+  const [strokesHistory, setStrokesHistory] = useState<AnnotationStroke[]>([]);
+  const [redoStack, setRedoStack] = useState<AnnotationStroke[]>([]);
   const [whiteboardOpen, setWhiteboardOpen] = useState(false);
   const [stageTab, setStageTab] = useState<'controls' | 'people' | 'attendance'>('controls');
   const [classTimerLeft, setClassTimerLeft] = useState<number | null>(null);
@@ -226,6 +228,34 @@ export function EngagementsStep({
   const isDrawingRef = useRef(false);
   const localVideoRef = useRef<HTMLVideoElement | null>(null);
   const stageVideoRef = useRef<HTMLVideoElement | null>(null);
+
+  const handleUndo = () => {
+    if (strokesHistory.length === 0) return;
+    const popped = strokesHistory[strokesHistory.length - 1]!;
+    const next = strokesHistory.slice(0, -1);
+    setStrokesHistory(next);
+    setRedoStack((r) => [...r, popped]);
+    if (drawCanvasRef.current) renderAnnotationStrokes(drawCanvasRef.current, next);
+    meet.syncAnnotations(next);
+  };
+
+  const handleRedo = () => {
+    if (redoStack.length === 0) return;
+    const popped = redoStack[redoStack.length - 1]!;
+    const next = [...strokesHistory, popped];
+    setRedoStack((r) => r.slice(0, -1));
+    setStrokesHistory(next);
+    if (drawCanvasRef.current) renderAnnotationStrokes(drawCanvasRef.current, next);
+    meet.syncAnnotations(next);
+  };
+
+  const handleClearInk = () => {
+    setStrokesHistory([]);
+    setRedoStack([]);
+    const c = drawCanvasRef.current;
+    if (c) c.getContext('2d')?.clearRect(0, 0, c.width, c.height);
+    meet.clearAnnotations();
+  };
 
   useEffect(() => {
     if (classTimerLeft === null || classTimerLeft <= 0) return;
@@ -1274,7 +1304,22 @@ export function EngagementsStep({
                     </div>
                   </div>
 
-                  {meet.mediaError && <Banner tone="err">{meet.mediaError}</Banner>}
+                  {meet.mediaError && (
+                    <div
+                      role="alert"
+                      style={{
+                        padding: '8px 10px',
+                        borderRadius: 10,
+                        background: 'rgba(153, 27, 27, 0.28)',
+                        border: '1px solid rgba(248, 113, 113, 0.45)',
+                        color: '#FECACA',
+                        fontSize: 12,
+                        lineHeight: 1.4,
+                      }}
+                    >
+                      {meet.mediaError}
+                    </div>
+                  )}
 
                   <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10, alignItems: 'center' }}>
                     <input
@@ -1903,10 +1948,12 @@ export function EngagementsStep({
                     pts.push({ x: nx, y: ny });
                     if (ctx && prev) {
                       ctx.save();
-                      ctx.strokeStyle = drawColor;
-                      ctx.lineWidth = effectiveTool === 'highlighter' ? 14 : 3;
+                      ctx.globalCompositeOperation = effectiveTool === 'eraser' ? 'destination-out' : 'source-over';
+                      ctx.strokeStyle = effectiveTool === 'eraser' ? '#000000' : drawColor;
+                      ctx.lineWidth = effectiveTool === 'eraser' ? 22 : effectiveTool === 'highlighter' ? 14 : 3;
                       ctx.globalAlpha = effectiveTool === 'highlighter' ? 0.35 : 1;
                       ctx.lineCap = 'round';
+                      ctx.lineJoin = 'round';
                       ctx.beginPath();
                       ctx.moveTo(prev.x * e.currentTarget.width, prev.y * e.currentTarget.height);
                       ctx.lineTo(nx * e.currentTarget.width, ny * e.currentTarget.height);
@@ -1919,11 +1966,23 @@ export function EngagementsStep({
                     isDrawingRef.current = false;
                     const effectiveTool = drawTool === 'none' && whiteboardOpen ? 'pen' : drawTool;
                     if (activePointsRef.current.length > 1) {
-                      meet.sendAnnotationStroke({
-                        color: effectiveTool === 'highlighter' ? `${drawColor}59` : drawColor,
-                        width: effectiveTool === 'highlighter' ? 14 : 3,
-                        points: activePointsRef.current,
-                      });
+                      const stroke: AnnotationStroke =
+                        effectiveTool === 'eraser'
+                          ? {
+                              color: '#000000',
+                              width: 22,
+                              points: activePointsRef.current,
+                              composite: 'destination-out',
+                            }
+                          : {
+                              color: effectiveTool === 'highlighter' ? `${drawColor}59` : drawColor,
+                              width: effectiveTool === 'highlighter' ? 14 : 3,
+                              points: activePointsRef.current,
+                              composite: 'source-over',
+                            };
+                      setStrokesHistory((prev) => [...prev, stroke]);
+                      setRedoStack([]);
+                      meet.sendAnnotationStroke(stroke);
                     }
                     activePointsRef.current = [];
                   }}
@@ -2042,6 +2101,13 @@ export function EngagementsStep({
                   </button>
                   <button
                     type="button"
+                    style={stageBtn(drawTool === 'eraser', drawTool === 'eraser' ? 'primary' : 'default')}
+                    onClick={() => setDrawTool((t) => (t === 'eraser' ? 'none' : 'eraser'))}
+                  >
+                    Eraser
+                  </button>
+                  <button
+                    type="button"
                     style={stageBtn(drawTool === 'laser', drawTool === 'laser' ? 'primary' : 'default')}
                     onClick={() => {
                       const next = drawTool === 'laser' ? 'none' : 'laser';
@@ -2085,15 +2151,39 @@ export function EngagementsStep({
                     </div>
                   )}
 
-                  {(drawTool !== 'none' || whiteboardOpen) && (
+                  <span style={{ width: 1, height: 20, background: 'rgba(255,255,255,0.14)', margin: '0 2px' }} />
+
+                  <button
+                    type="button"
+                    disabled={strokesHistory.length === 0}
+                    style={{
+                      ...stageBtn(false, 'default'),
+                      opacity: strokesHistory.length === 0 ? 0.4 : 1,
+                      cursor: strokesHistory.length === 0 ? 'not-allowed' : 'pointer',
+                    }}
+                    onClick={handleUndo}
+                    title="Undo last stroke or erase"
+                  >
+                    Undo
+                  </button>
+                  <button
+                    type="button"
+                    disabled={redoStack.length === 0}
+                    style={{
+                      ...stageBtn(false, 'default'),
+                      opacity: redoStack.length === 0 ? 0.4 : 1,
+                      cursor: redoStack.length === 0 ? 'not-allowed' : 'pointer',
+                    }}
+                    onClick={handleRedo}
+                    title="Redo stroke or erase"
+                  >
+                    Redo
+                  </button>
+                  {strokesHistory.length > 0 && (
                     <button
                       type="button"
                       style={stageBtn(false, 'default')}
-                      onClick={() => {
-                        const c = drawCanvasRef.current;
-                        if (c) c.getContext('2d')?.clearRect(0, 0, c.width, c.height);
-                        meet.clearAnnotations();
-                      }}
+                      onClick={handleClearInk}
                     >
                       Clear Ink
                     </button>
@@ -2220,7 +2310,22 @@ export function EngagementsStep({
 
               {stageTab === 'controls' && (
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-                  {meet.mediaError && <Banner tone="err">{meet.mediaError}</Banner>}
+                  {meet.mediaError && (
+                    <div
+                      role="alert"
+                      style={{
+                        padding: '8px 10px',
+                        borderRadius: 10,
+                        background: 'rgba(153, 27, 27, 0.28)',
+                        border: '1px solid rgba(248, 113, 113, 0.45)',
+                        color: '#FECACA',
+                        fontSize: 12,
+                        lineHeight: 1.4,
+                      }}
+                    >
+                      {meet.mediaError}
+                    </div>
+                  )}
 
                   {meet.camOn && (
                     <video
@@ -2284,6 +2389,7 @@ export function EngagementsStep({
                     </div>
                     <textarea
                       rows={3}
+                      className="presenter-stage-input"
                       style={{ ...stageInputStyle, resize: 'vertical', minHeight: 74 }}
                       placeholder="Type a key takeaway or slide note for students…"
                       value={meet.presenterNote}
@@ -2297,6 +2403,7 @@ export function EngagementsStep({
                       QUICK COMPREHENSION CHECK
                     </span>
                     <input
+                      className="presenter-stage-input"
                       style={stageInputStyle}
                       value={pollPrompt}
                       onChange={(e) => setPollPrompt(e.target.value)}

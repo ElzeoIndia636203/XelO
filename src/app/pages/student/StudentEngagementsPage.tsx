@@ -4,7 +4,7 @@ import { errorMessage } from '../../../lib/errors';
 import { formatDateTimeIst } from '../../../lib/format';
 import { enterFullscreen, exitFullscreen } from '../../../lib/fullscreen';
 import { useLoad } from '../../../lib/hooks';
-import { useStudentMeetViewer } from '../../../lib/liveMeet';
+import { renderAnnotationStrokes, useStudentMeetViewer } from '../../../lib/liveMeet';
 import { useSession } from '../../../lib/session';
 import { rpc, supabase } from '../../../lib/supabase';
 import type {
@@ -109,25 +109,7 @@ export function StudentEngagementsPage({ embeddedCourseId }: { embeddedCourseId?
   useEffect(() => {
     const c = studentCanvasRef.current;
     if (!c) return;
-    const ctx = c.getContext('2d');
-    if (!ctx) return;
-    ctx.clearRect(0, 0, c.width, c.height);
-    for (const stroke of meet.remoteStrokes) {
-      if (stroke.points.length < 2) continue;
-      ctx.save();
-      ctx.strokeStyle = stroke.color;
-      ctx.lineWidth = stroke.width;
-      ctx.lineCap = 'round';
-      ctx.beginPath();
-      const first = stroke.points[0]!;
-      ctx.moveTo(first.x * c.width, first.y * c.height);
-      for (let i = 1; i < stroke.points.length; i++) {
-        const pt = stroke.points[i]!;
-        ctx.lineTo(pt.x * c.width, pt.y * c.height);
-      }
-      ctx.stroke();
-      ctx.restore();
-    }
+    renderAnnotationStrokes(c, meet.remoteStrokes);
   }, [meet.remoteStrokes]);
 
   useEffect(() => {
