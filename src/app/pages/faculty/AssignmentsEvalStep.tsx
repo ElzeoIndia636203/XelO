@@ -136,13 +136,14 @@ export function AssignmentsEvalStep({
       const { data: userRes } = await supabase.auth.getUser();
       const { error: insErr } = await supabase.from('pdf_assignments').insert({
         course_id: course.id,
+        institution_id: course.institution_id,
         created_by: userRes.user?.id,
         title: title.trim(),
         kind,
         instructions: instructions.trim(),
         due_at: dueAt ? new Date(dueAt).toISOString() : null,
         graded,
-        co_code: graded ? coCode || outcomes[0]?.code || 'CO1' : null,
+        co_code: graded ? coCode || outcomes[0]?.code || 'CO1' : '',
         questions: cleanQs,
         total_marks: cleanQs.reduce((s, q) => s + Number(q.max_marks), 0),
         active: true,

@@ -261,6 +261,7 @@ export function EngagementsStep({
         .from('engagement_activities')
         .insert({
           course_id: course.id,
+          institution_id: course.institution_id,
           created_by: userRes.user?.id,
           title: title.trim(),
           kind,
