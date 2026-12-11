@@ -117,6 +117,11 @@ const BodySchema = z.discriminatedUnion('kind', [
     graded: z.boolean().default(true),
     count: z.number().int().min(1).max(12).default(4),
   }),
+  z.object({
+    kind: z.literal('repair_lab_question'),
+    course_id: z.string().uuid(),
+    question_id: z.string().uuid(),
+  }),
 ]);
 
 Deno.serve(withHandler(async (req: Request, { origin }) => {
@@ -744,6 +749,221 @@ Deno.serve(withHandler(async (req: Request, { origin }) => {
       return json({ ai_score: aiScore, plag_score: maxSim, plag_report: plagReport, run_id: runId }, 200, origin);
     }
 
+    if (parsed.data.kind === 'repair_lab_question') {
+      const { data: qRow } = await admin
+        .from('questions')
+        .select('id, course_id, session_id, title, statement, input_spec, output_spec, constraints, difficulty, co_code, valid, validation_note')
+        .eq('id', parsed.data.question_id)
+        .eq('course_id', course.id)
+        .single();
+
+      if (!qRow) {
+        throw new Error('not_found');
+      }
+
+      const judgeUrl = Deno.env.get('JUDGE0_URL');
+      if (!judgeUrl) {
+        throw new Error('runner_not_configured');
+      }
+
+      const langIds = resolveLanguageIds(Deno.env.get('JUDGE0_LANG_IDS'));
+      const judgeKey = Deno.env.get('JUDGE0_API_KEY') ?? undefined;
+      const judgeHeader = Deno.env.get('JUDGE0_AUTH_HEADER') ?? 'X-Auth-Token';
+      const allowedLangs = ((course.allowed_langs as AllowedLang[] | null) ?? ['c']);
+      const primaryLang = allowedLangs[0] ?? 'c';
+
+      const [{ data: tcRows }, { data: refRows }] = await Promise.all([
+        admin
+          .from('test_cases')
+          .select('ord, input, expected, hidden')
+          .eq('question_id', qRow.id)
+          .order('ord'),
+        admin
+          .from('reference_solutions')
+          .select('lang, code')
+          .eq('question_id', qRow.id),
+      ]);
+
+      const vis = (tcRows ?? []).filter((t) => !t.hidden).map((t) => ({
+        input: String(t.input ?? ''),
+        expected: String(t.expected ?? ''),
+      }));
+      const hid = (tcRows ?? []).filter((t) => t.hidden).map((t) => ({
+        input: String(t.input ?? ''),
+        expected: String(t.expected ?? ''),
+      }));
+      const refsMap = new Map<AllowedLang, string>();
+      for (const r of refRows ?? []) {
+        const l = String(r.lang ?? '').toLowerCase() as AllowedLang;
+        if (l) refsMap.set(l, String(r.code ?? ''));
+      }
+      const refsObj = Object.fromEntries(refsMap.entries()) as Partial<Record<AllowedLang, string>>;
+
+      let currentCand = {
+        title: String(qRow.title ?? 'Lab Question'),
+        statement: String(qRow.statement ?? ''),
+        input_spec: String(qRow.input_spec ?? ''),
+        output_spec: String(qRow.output_spec ?? ''),
+        constraints: String(qRow.constraints ?? ''),
+        difficulty: (String(qRow.difficulty ?? 'medium') as 'easy' | 'medium' | 'hard'),
+        co_code: String(qRow.co_code ?? 'CO1'),
+        visible_tests: vis.length === 2 ? vis : [...vis, { input: '0', expected: '0' }, { input: '1', expected: '1' }].slice(0, 2),
+        hidden_tests: hid.length === 3 ? hid : [...hid, { input: '2', expected: '2' }, { input: '3', expected: '3' }, { input: '4', expected: '4' }].slice(0, 3),
+        references: refsObj as Record<string, string>,
+      };
+
+      const runCheck = async (cand: typeof currentCand) => {
+        const refLangs = Object.entries(cand.references)
+          .filter(([, code]) => Boolean(code?.trim()))
+          .map(([lang]) => lang as AllowedLang);
+        const testsSpec = [
+          ...cand.visible_tests.map((tc, i) => ({ ord: i + 1, input: tc.input, expected: tc.expected, hidden: false })),
+          ...cand.hidden_tests.map((tc, i) => ({ ord: i + 3, input: tc.input, expected: tc.expected, hidden: true })),
+        ];
+        return validateQuestionWithRunner({
+          allowedLangs: refLangs.length > 0 ? refLangs : allowedLangs,
+          tests: testsSpec,
+          references: cand.references as Partial<Record<AllowedLang, string>>,
+          delayBetweenCasesMs: 350,
+          runTest: (lang, code, tc) =>
+            runOnJudge0({ baseUrl: judgeUrl, apiKey: judgeKey, authHeader: judgeHeader, langIds }, lang, code, tc),
+        });
+      };
+
+      let valRes = await runCheck(currentCand);
+      if (!valRes.valid && valRes.failure_detail?.is_transient) {
+        await new Promise((r) => setTimeout(r, 1500));
+        valRes = await runCheck(currentCand);
+      }
+
+      if (valRes.valid || valRes.failure_detail?.is_transient) {
+        await admin
+          .from('questions')
+          .update({ valid: valRes.valid, validation_note: valRes.validation_note })
+          .eq('id', qRow.id);
+        let sessionStatus: string | null = null;
+        if (qRow.session_id) {
+          const { data: refreshed } = await admin.rpc('refresh_session_status', { p_session_id: qRow.session_id });
+          sessionStatus = (refreshed as string | null) ?? null;
+        }
+        await admin.rpc('refund_ai_credit', {
+          p_run_id: runId,
+          p_reason: valRes.valid ? 'passed_without_ai_repair' : 'transient_runner_limit',
+        });
+        return json({
+          question_id: qRow.id,
+          valid: valRes.valid,
+          validation_note: valRes.validation_note,
+          session_status: sessionStatus,
+          repaired: false,
+        }, 200, origin);
+      }
+
+      // Inspect code + test cases + actual Judge0 diff and correct up to 2 passes
+      let didModify = false;
+      for (let attempt = 0; attempt < 2 && !valRes.valid && !valRes.failure_detail?.is_transient; attempt += 1) {
+        const failDetail = valRes.failure_detail
+          ? JSON.stringify(valRes.failure_detail)
+          : valRes.validation_note;
+        const repairedList = await callLlmJson(
+          {
+            task: 'coding',
+            system:
+              'You are XeIO Assist debugging and fixing a programming lab question. Carefully reinspect the problem statement, all 2 visible + 3 hidden test cases, the reference code, and the exact execution failure. Fix logical bugs in the reference solution, fix wrong expected outputs in test cases, and clarify the statement/input/output specs if ambiguous. Return ONLY valid JSON {"candidates":[...]} with 1 fixed candidate preserving exact keys: title, statement, input_spec, output_spec, constraints, difficulty, co_code, visible_tests (2 items), hidden_tests (3 items), references.',
+            user: `Failure note: ${valRes.validation_note}\nExact failing case detail: ${failDetail}\nPrimary language: ${primaryLang}\nTarget CO: ${currentCand.co_code}\nExisting question JSON:\n${JSON.stringify(currentCand)}`,
+            maxTokens: 3000,
+          },
+          (raw) => validateLabCandidatesDraft(raw, [primaryLang], [], 1),
+        );
+        if (repairedList[0]) {
+          currentCand = {
+            ...currentCand,
+            ...repairedList[0],
+            co_code: currentCand.co_code,
+            difficulty: currentCand.difficulty,
+          };
+          didModify = true;
+          valRes = await runCheck(currentCand);
+        }
+      }
+
+      if (didModify) {
+        await admin
+          .from('questions')
+          .update({
+            title: currentCand.title,
+            statement: currentCand.statement,
+            input_spec: currentCand.input_spec,
+            output_spec: currentCand.output_spec,
+            constraints: currentCand.constraints,
+            valid: valRes.valid,
+            validation_note: valRes.validation_note,
+          })
+          .eq('id', qRow.id);
+
+        await admin.from('test_cases').delete().eq('question_id', qRow.id);
+        await admin.from('test_cases').insert([
+          ...currentCand.visible_tests.map((tc, i) => ({
+            institution_id: course.institution_id,
+            question_id: qRow.id,
+            ord: i + 1,
+            input: tc.input,
+            expected: tc.expected,
+            hidden: false,
+            marks: 5,
+          })),
+          ...currentCand.hidden_tests.map((tc, i) => ({
+            institution_id: course.institution_id,
+            question_id: qRow.id,
+            ord: i + 3,
+            input: tc.input,
+            expected: tc.expected,
+            hidden: true,
+            marks: 5,
+          })),
+        ]);
+
+        await admin.from('reference_solutions').delete().eq('question_id', qRow.id);
+        await admin.from('reference_solutions').insert(
+          Object.entries(currentCand.references).map(([lang, code]) => ({
+            institution_id: course.institution_id,
+            question_id: qRow.id,
+            lang,
+            code,
+          })),
+        );
+      } else {
+        await admin
+          .from('questions')
+          .update({ valid: valRes.valid, validation_note: valRes.validation_note })
+          .eq('id', qRow.id);
+      }
+
+      let sessionStatus: string | null = null;
+      if (qRow.session_id) {
+        const { data: refreshed } = await admin.rpc('refresh_session_status', { p_session_id: qRow.session_id });
+        sessionStatus = (refreshed as string | null) ?? null;
+      }
+
+      await admin.from('ai_runs').update({ status: 'completed' }).eq('id', runId);
+      await admin.rpc('audit', {
+        p_action: 'ai_repair_lab_question',
+        p_object_type: 'question',
+        p_object_id: qRow.id,
+        p_detail: { run_id: runId, valid: valRes.valid, repaired: didModify },
+        p_institution_id: course.institution_id,
+        p_actor_id: authData.user.id,
+      });
+
+      return json({
+        question_id: qRow.id,
+        valid: valRes.valid,
+        validation_note: valRes.validation_note,
+        session_status: sessionStatus,
+        repaired: didModify,
+      }, 200, origin);
+    }
+
     const sessionId = parsed.data.session_id;
     const { data: session } = await admin
       .from('sessions')
@@ -822,7 +1042,7 @@ Deno.serve(withHandler(async (req: Request, { origin }) => {
               allowedLangs: refLangs.length > 0 ? refLangs : allowedLangs,
               tests: testsSpec,
               references: c.references,
-              delayBetweenCasesMs: 140,
+              delayBetweenCasesMs: 350,
               runTest: (lang, code, tc) =>
                 runOnJudge0(
                   { baseUrl: judgeUrl, apiKey: judgeKey, authHeader: judgeHeader, langIds },
@@ -835,31 +1055,36 @@ Deno.serve(withHandler(async (req: Request, { origin }) => {
 
           let valRes = await runCandidateValidation(activeCand);
 
-          // If failed with rate-limit/transient error, pause briefly and retry once;
-          // if failed due to output/compile mismatch, run 1 AI self-repair pass then re-validate.
-          if (!valRes.valid) {
-            if (/429|judge_unavailable|timeout/i.test(valRes.validation_note)) {
-              await new Promise((r) => setTimeout(r, 1500));
-              valRes = await runCandidateValidation(activeCand);
-            } else {
-              try {
-                const repaired = await callLlmJson(
-                  {
-                    task: 'coding',
-                    system:
-                      'You are XeIO Assist. Return ONLY valid JSON {"candidates":[...]} with 1 fixed programming lab question. Fix the reference solution and/or test expected outputs so every visible (2) and hidden (3) test case matches 100% exactly.',
-                    user: `Original question failed validation with: ${valRes.validation_note}\nFix this question for ${primaryLang}:\n${JSON.stringify(activeCand)}`,
-                    maxTokens: 2500,
-                  },
-                  (raw) => validateLabCandidatesDraft(raw, [primaryLang], existingTitles, 1),
-                );
-                if (repaired[0]) {
-                  activeCand = repaired[0];
-                  valRes = await runCandidateValidation(activeCand);
-                }
-              } catch {
-                // Keep original failure note
+          // Pause briefly and retry once on transient rate limit;
+          // if test cases actually failed, inspect exact failure_detail and run up to 2 AI repair passes.
+          if (!valRes.valid && valRes.failure_detail?.is_transient) {
+            await new Promise((r) => setTimeout(r, 1500));
+            valRes = await runCandidateValidation(activeCand);
+          }
+
+          for (let repairPass = 0; repairPass < 2 && !valRes.valid && !valRes.failure_detail?.is_transient; repairPass += 1) {
+            try {
+              const failInfo = valRes.failure_detail
+                ? JSON.stringify(valRes.failure_detail)
+                : valRes.validation_note;
+              const repaired = await callLlmJson(
+                {
+                  task: 'coding',
+                  system:
+                    'You are XeIO Assist debugging a lab programming question. Reinspect the problem statement, all 2 visible + 3 hidden test cases, reference code, and exact Judge0 failure output. Correct the code and/or test case expected outputs so every single case passes 100%. Return ONLY valid JSON {"candidates":[...]} with 1 fixed candidate.',
+                  user: `Failure: ${valRes.validation_note}\nExact failure detail: ${failInfo}\nPrimary language: ${primaryLang}\nQuestion JSON:\n${JSON.stringify(activeCand)}`,
+                  maxTokens: 2800,
+                },
+                (raw) => validateLabCandidatesDraft(raw, [primaryLang], existingTitles, 1),
+              );
+              if (repaired[0]) {
+                activeCand = repaired[0];
+                valRes = await runCandidateValidation(activeCand);
+              } else {
+                break;
               }
+            } catch {
+              break;
             }
           }
 

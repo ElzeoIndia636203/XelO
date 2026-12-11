@@ -668,3 +668,73 @@ export function weekOf(dateIso: string): string {
   d.setUTCDate(d.getUTCDate() + offset);
   return d.toISOString().slice(0, 10);
 }
+
+export interface PrepSessionLike {
+  id: string;
+  n: number;
+  status?: string;
+}
+
+export interface PrepQuestionLike {
+  id: string;
+  session_id: string | null;
+  kind?: string;
+  valid: boolean | null;
+}
+
+export interface PrepSelectionLike {
+  session_id: string;
+  question_id: string;
+}
+
+export interface SessionDraftGate {
+  locked: boolean;
+  blockingSessionN: number | null;
+  reason: string | null;
+}
+
+export function isSessionCompletedForPrep(
+  session: PrepSessionLike,
+  questions: readonly PrepQuestionLike[],
+  sessionQuestions: readonly PrepSelectionLike[],
+): boolean {
+  const pickedIds = sessionQuestions
+    .filter((sq) => sq.session_id === session.id)
+    .map((sq) => sq.question_id);
+  if (pickedIds.length < 2) return false;
+  const qById = new Map(questions.map((q) => [q.id, q]));
+  return pickedIds.every((qid) => qById.get(qid)?.valid === true);
+}
+
+/**
+ * Faculty may draft or add questions for session S_n only once the immediately preceding session S_{n-1}
+ * has completed picking 2 validated questions.
+ */
+export function getSessionDraftGate(
+  target: PrepSessionLike,
+  allSessions: readonly PrepSessionLike[],
+  questions: readonly PrepQuestionLike[],
+  sessionQuestions: readonly PrepSelectionLike[],
+): SessionDraftGate {
+  const ordered = [...allSessions].sort((a, b) => a.n - b.n);
+  const idx = ordered.findIndex((s) => s.id === target.id);
+  if (idx <= 0) {
+    return { locked: false, blockingSessionN: null, reason: null };
+  }
+  const prev = ordered.at(idx - 1);
+  if (!prev) {
+    return { locked: false, blockingSessionN: null, reason: null };
+  }
+  if (isSessionCompletedForPrep(prev, questions, sessionQuestions)) {
+    return { locked: false, blockingSessionN: null, reason: null };
+  }
+  return {
+    locked: true,
+    blockingSessionN: prev.n,
+    reason: `Complete S${prev.n} (select 2 validated questions) before drafting S${target.n}.`,
+  };
+}
+
+export function isTransientJudgeFailure(note: string | null | undefined): boolean {
+  return /429|judge_unavailable|timeout|timed out|circuit/i.test(note ?? '');
+}

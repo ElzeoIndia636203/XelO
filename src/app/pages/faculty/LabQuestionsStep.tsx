@@ -2,7 +2,13 @@ import { useState, type FormEvent } from 'react';
 import { Banner, Card, Chip, Empty, Modal } from '../../../components/ui';
 import { errorMessage } from '../../../lib/errors';
 import { formatDateIst } from '../../../lib/format';
-import { parseQuestionsJson, pickTwo, type ParsedLabQuestion } from '../../../lib/logic/flows';
+import {
+  getSessionDraftGate,
+  isTransientJudgeFailure,
+  parseQuestionsJson,
+  pickTwo,
+  type ParsedLabQuestion,
+} from '../../../lib/logic/flows';
 import { fn, rpc } from '../../../lib/supabase';
 import type {
   Course,
@@ -138,10 +144,16 @@ export function LabQuestionsStep({
   );
 
   const autoPickableSessions = sessions.filter((s) => {
+    const gate = getSessionDraftGate(s, sessions, questions, sessionQuestions);
+    if (gate.locked) return false;
     const existing = sessionQuestions.filter((sq) => sq.session_id === s.id);
     if (existing.length === 2) return false;
     return pickTwo(questionsForSession(s.id)).length === 2;
   });
+
+  const unlockedMissingSessions = sessionsMissingCandidates.filter(
+    (s) => !getSessionDraftGate(s, sessions, questions, sessionQuestions).locked,
+  );
 
   async function savePicked(session: SessionRow, ids: string[]) {
     if (ids.length !== 2) return;
@@ -197,6 +209,11 @@ export function LabQuestionsStep({
   }
 
   async function draftForSession(session: SessionRow) {
+    const gate = getSessionDraftGate(session, sessions, questions, sessionQuestions);
+    if (gate.locked) {
+      onNotify(gate.reason ?? `Complete previous session before drafting S${session.n}.`, false);
+      return;
+    }
     setBusyKey(`gen-${session.id}`);
     try {
       const res = await fn<{ question_ids?: string[]; validated_count?: number }>('ai-generate', {
@@ -215,7 +232,46 @@ export function LabQuestionsStep({
     }
   }
 
+  async function repairQuestionWithAssist(qId: string): Promise<{ valid: boolean; validation_note: string }> {
+    setValidatingIds((prev) => ({ ...prev, [qId]: true }));
+    if (previewItem?.question.id === qId) {
+      setPreviewValMsg(null);
+    }
+    try {
+      const res = await fn<{ valid: boolean; validation_note: string; repaired: boolean }>('ai-generate', {
+        kind: 'repair_lab_question',
+        course_id: course.id,
+        question_id: qId,
+      });
+      const msg = res.valid
+        ? res.repaired
+          ? `Reinspected code & test cases — fixed and passed all checks (${res.validation_note}).`
+          : res.validation_note || 'Passed all checks on re-validation.'
+        : res.validation_note || 'Reinspection could not pass all test cases yet.';
+      if (previewItem?.question.id === qId) {
+        setPreviewValMsg({ text: msg, ok: res.valid });
+      }
+      onNotify(msg, res.valid);
+      onRefresh();
+      return { valid: res.valid, validation_note: res.validation_note };
+    } catch (err) {
+      const msg = errorMessage(err);
+      if (previewItem?.question.id === qId) {
+        setPreviewValMsg({ text: msg, ok: false });
+      }
+      onNotify(msg, false);
+      return { valid: false, validation_note: msg };
+    } finally {
+      setValidatingIds((prev) => ({ ...prev, [qId]: false }));
+    }
+  }
+
   async function revalidateUncheckedForSession(session: SessionRow, cands: readonly QuestionRow[]) {
+    const gate = getSessionDraftGate(session, sessions, questions, sessionQuestions);
+    if (gate.locked) {
+      onNotify(gate.reason ?? `Complete previous session before validating S${session.n}.`, false);
+      return;
+    }
     const pending = cands.filter((q) => q.valid !== true);
     if (pending.length === 0) return;
     setBusyKey(`val-all-${session.id}`);
@@ -224,9 +280,18 @@ export function LabQuestionsStep({
       for (const q of pending) {
         setValidatingIds((prev) => ({ ...prev, [q.id]: true }));
         try {
-          const res = await fn<{ valid: boolean; validation_note: string }>('validate-question', {
+          let res = await fn<{ valid: boolean; validation_note: string }>('validate-question', {
             question_id: q.id,
           });
+          if (!res.valid && !isTransientJudgeFailure(res.validation_note)) {
+            onNotify(`"${q.title}" failed tests (${res.validation_note}). Reinspecting code & test cases…`, false);
+            const fixed = await fn<{ valid: boolean; validation_note: string }>('ai-generate', {
+              kind: 'repair_lab_question',
+              course_id: course.id,
+              question_id: q.id,
+            });
+            res = { valid: fixed.valid, validation_note: fixed.validation_note };
+          }
           if (res.valid) {
             passedCount += 1;
           } else {
@@ -260,6 +325,11 @@ export function LabQuestionsStep({
       const res = await fn<{ valid: boolean; validation_note: string }>('validate-question', {
         question_id: qId,
       });
+      if (!res.valid && !isTransientJudgeFailure(res.validation_note)) {
+        onNotify(`Test case failure (${res.validation_note}). Reinspecting code & test cases…`, false);
+        await repairQuestionWithAssist(qId);
+        return;
+      }
       const msg = res.valid
         ? res.validation_note || 'Question validated against all enabled languages.'
         : res.validation_note || 'Validation failed.';
@@ -328,11 +398,18 @@ export function LabQuestionsStep({
   }
 
   async function draftRemainingSequential() {
-    if (sessionsMissingCandidates.length === 0) return;
+    if (unlockedMissingSessions.length === 0) {
+      const firstLocked = sessionsMissingCandidates[0];
+      if (firstLocked) {
+        const g = getSessionDraftGate(firstLocked, sessions, questions, sessionQuestions);
+        onNotify(g.reason ?? `Complete previous session before drafting S${firstLocked.n}.`, false);
+      }
+      return;
+    }
     setBusyKey('bulk-gen');
     let generated = 0;
     try {
-      for (const s of sessionsMissingCandidates) {
+      for (const s of unlockedMissingSessions) {
         await fn('ai-generate', {
           kind: 'lab_candidates',
           course_id: course.id,
@@ -340,7 +417,7 @@ export function LabQuestionsStep({
         });
         generated++;
       }
-      onNotify(`Drafted candidates for ${generated} session(s).`, true);
+      onNotify(`Drafted candidates for ${generated} unlocked session(s). Complete selection before drafting the next session.`, true);
       onRefresh();
     } catch (err) {
       const msg = errorMessage(err);
@@ -490,6 +567,7 @@ export function LabQuestionsStep({
         const selIds = getSelectedIds(s.id);
         const co = s.co_id ? coById.get(s.co_id) : undefined;
         const pickedCount = sessionQuestions.filter((sq) => sq.session_id === s.id).length;
+        const gate = getSessionDraftGate(s, sessions, questions, sessionQuestions);
 
         return (
           <Card
@@ -500,20 +578,37 @@ export function LabQuestionsStep({
                 <span className="mono" style={{ fontSize: 12, color: 'var(--muted)' }}>
                   {s.scheduled_date ? formatDateIst(s.scheduled_date) : 'Unscheduled'} · {co?.code ?? 'CO1'} · L{s.btl}
                 </span>
+                {gate.locked ? (
+                  <Chip tone="warn">Locked · complete S{gate.blockingSessionN} first</Chip>
+                ) : null}
                 <Chip tone={selIds.length === 2 && pickedCount === 2 ? 'good' : 'neutral'}>
                   {selIds.length} of 2 selected
                 </Chip>
               </div>
             }
           >
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 12, opacity: gate.locked ? 0.65 : 1 }}>
+              {gate.locked ? (
+                <div
+                  style={{
+                    fontSize: 12.5,
+                    color: 'var(--warn-fg, #92400e)',
+                    background: 'rgba(217, 119, 6, 0.08)',
+                    border: '1px solid rgba(217, 119, 6, 0.28)',
+                    borderRadius: 6,
+                    padding: '6px 10px',
+                  }}
+                >
+                  {gate.reason}
+                </div>
+              ) : null}
               {cands.length === 0 ? (
                 <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10, alignItems: 'center', fontSize: 13, color: 'var(--muted)' }}>
                   <span>No candidates yet.</span>
                   <button
                     type="button"
                     className="btn btn-assist field-sm"
-                    disabled={busyKey !== null}
+                    disabled={gate.locked || busyKey !== null}
                     onClick={() => void draftForSession(s)}
                   >
                     {busyKey === `gen-${s.id}` ? 'Drafting…' : 'Draft 4 candidates'}
@@ -569,7 +664,7 @@ export function LabQuestionsStep({
 
                         <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, alignItems: 'center' }}>
                           {isValidating ? (
-                            <Chip tone="neutral">Validating…</Chip>
+                            <Chip tone="neutral">Reinspecting &amp; validating…</Chip>
                           ) : q.valid === true ? (
                             <Chip tone="good">Checks passed</Chip>
                           ) : q.valid === false ? (
@@ -583,6 +678,16 @@ export function LabQuestionsStep({
                               >
                                 Re-validate
                               </button>
+                              {!isTransientJudgeFailure(q.validation_note) ? (
+                                <button
+                                  type="button"
+                                  className="btn btn-assist field-sm"
+                                  disabled={busyKey !== null}
+                                  onClick={() => void repairQuestionWithAssist(q.id)}
+                                >
+                                  Reinspect &amp; Fix
+                                </button>
+                              ) : null}
                             </>
                           ) : (
                             <>
@@ -648,7 +753,7 @@ export function LabQuestionsStep({
                 <button
                   type="button"
                   className="btn field-sm"
-                  disabled={busyKey !== null || cands.length === 0}
+                  disabled={gate.locked || busyKey !== null || cands.length === 0}
                   onClick={() => void assistPickOne(s)}
                 >
                   Assist pick best 2
@@ -657,7 +762,7 @@ export function LabQuestionsStep({
                   <button
                     type="button"
                     className="btn btn-teal field-sm"
-                    disabled={busyKey !== null}
+                    disabled={gate.locked || busyKey !== null}
                     onClick={() => void revalidateUncheckedForSession(s, cands)}
                   >
                     {busyKey === `val-all-${s.id}` ? 'Validating sequentially…' : 'Validate pending sequentially'}
@@ -666,7 +771,7 @@ export function LabQuestionsStep({
                 <button
                   type="button"
                   className="btn field-sm"
-                  disabled={busyKey !== null}
+                  disabled={gate.locked || busyKey !== null}
                   onClick={() => {
                     setOwnErr(null);
                     setOwnForm(emptyQuestionDraft(course, outcomes));
@@ -675,12 +780,19 @@ export function LabQuestionsStep({
                 >
                   Write own question
                 </button>
-                <label className="btn field-sm" style={{ cursor: busyKey !== null ? 'not-allowed' : 'pointer' }}>
+                <label
+                  className="btn field-sm"
+                  style={{
+                    cursor: gate.locked || busyKey !== null ? 'not-allowed' : 'pointer',
+                    opacity: gate.locked ? 0.5 : 1,
+                    pointerEvents: gate.locked ? 'none' : 'auto',
+                  }}
+                >
                   Upload own
                   <input
                     type="file"
                     accept=".json"
-                    disabled={busyKey !== null}
+                    disabled={gate.locked || busyKey !== null}
                     onChange={(e) => {
                       const f = e.target.files?.[0] ?? null;
                       e.target.value = '';
@@ -709,12 +821,14 @@ export function LabQuestionsStep({
         <button
           type="button"
           className="btn"
-          disabled={busyKey !== null || sessionsMissingCandidates.length === 0}
+          disabled={busyKey !== null || unlockedMissingSessions.length === 0}
           onClick={() => void draftRemainingSequential()}
         >
           {busyKey === 'bulk-gen'
             ? 'Drafting…'
-            : `Draft candidates for ${sessionsMissingCandidates.length} remaining sessions`}
+            : unlockedMissingSessions.length > 0
+              ? `Draft candidates for ${unlockedMissingSessions.length} unlocked session(s)`
+              : 'Complete current session (2/2) to unlock next'}
         </button>
       </div>
 
@@ -1059,14 +1173,26 @@ export function LabQuestionsStep({
               </div>
               <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, paddingTop: 8, borderTop: '1px solid var(--border)' }}>
                 {!pValid ? (
-                  <button
-                    type="button"
-                    className="btn"
-                    disabled={validatingIds[pq.id] === true}
-                    onClick={() => void validateOne(pq.id)}
-                  >
-                    {validatingIds[pq.id] ? 'Validating…' : 'Validate'}
-                  </button>
+                  <>
+                    <button
+                      type="button"
+                      className="btn"
+                      disabled={validatingIds[pq.id] === true}
+                      onClick={() => void validateOne(pq.id)}
+                    >
+                      {validatingIds[pq.id] ? 'Validating…' : 'Validate'}
+                    </button>
+                    {pq.valid === false && !isTransientJudgeFailure(pq.validation_note) ? (
+                      <button
+                        type="button"
+                        className="btn btn-assist"
+                        disabled={validatingIds[pq.id] === true}
+                        onClick={() => void repairQuestionWithAssist(pq.id)}
+                      >
+                        {validatingIds[pq.id] ? 'Reinspecting…' : 'Reinspect & Fix with Assist'}
+                      </button>
+                    ) : null}
+                  </>
                 ) : null}
                 <button
                   type="button"

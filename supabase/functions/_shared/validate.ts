@@ -7,9 +7,26 @@ export interface ValidateTestSpec {
   hidden: boolean;
 }
 
+export interface ValidationFailureDetail {
+  lang: AllowedLang;
+  hidden: boolean;
+  ord: number;
+  status: string;
+  input: string;
+  expected: string;
+  actual: string;
+  compile_error?: string;
+  is_transient: boolean;
+}
+
 export interface ValidationResult {
   valid: boolean;
   validation_note: string;
+  failure_detail?: ValidationFailureDetail;
+}
+
+function isTransientMsg(text: string): boolean {
+  return /429|judge_unavailable|timeout|timed out|circuit/i.test(text);
 }
 
 export async function validateQuestionWithRunner(params: {
@@ -53,12 +70,34 @@ export async function validateQuestionWithRunner(params: {
         return {
           valid: false,
           validation_note: `${lang} failed ${tc.hidden ? 'hidden ' : ''}case ${tc.ord}: ${errMsg}`,
+          failure_detail: {
+            lang,
+            hidden: tc.hidden,
+            ord: tc.ord,
+            status: errMsg,
+            input: tc.input,
+            expected: tc.expected,
+            actual: '',
+            is_transient: isTransientMsg(errMsg),
+          },
         };
       }
       if (!outcome || !outcome.passed) {
+        const statusText = outcome?.status ?? 'wrong_answer';
         return {
           valid: false,
-          validation_note: `${lang} failed ${tc.hidden ? 'hidden ' : ''}case ${tc.ord}: ${outcome?.status ?? 'wrong_answer'}`,
+          validation_note: `${lang} failed ${tc.hidden ? 'hidden ' : ''}case ${tc.ord}: ${statusText}`,
+          failure_detail: {
+            lang,
+            hidden: tc.hidden,
+            ord: tc.ord,
+            status: statusText,
+            input: tc.input,
+            expected: tc.expected,
+            actual: outcome?.actual ?? '',
+            compile_error: outcome?.compile_error,
+            is_transient: isTransientMsg(statusText),
+          },
         };
       }
 

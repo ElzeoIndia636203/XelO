@@ -90,6 +90,7 @@ Deno.serve(withHandler(async (req: Request, { origin }) => {
       allowedLangs: draftRefLangs.length > 0 ? draftRefLangs : draftLangs,
       tests,
       references,
+      delayBetweenCasesMs: 350,
       runTest: (lang, code, tc) =>
         runOnJudge0(
           { baseUrl: judgeUrl, apiKey: judgeKey, authHeader: judgeHeader, langIds },
@@ -153,18 +154,26 @@ Deno.serve(withHandler(async (req: Request, { origin }) => {
   const courseLangs = (course.allowed_langs ?? ['c']) as AllowedLang[];
   const availableRefLangs = courseLangs.filter((l) => Boolean(refMap.get(l)?.trim()));
 
-  const result = await validateQuestionWithRunner({
-    allowedLangs: availableRefLangs.length > 0 ? availableRefLangs : courseLangs,
-    tests: (testRows ?? []) as Array<{ ord: number; input: string; expected: string; hidden: boolean }>,
-    references,
-    runTest: (lang, code, tc) =>
-      runOnJudge0(
-        { baseUrl: judgeUrl, apiKey: judgeKey, authHeader: judgeHeader, langIds },
-        lang,
-        code,
-        tc,
-      ),
-  });
+  const runValidation = () =>
+    validateQuestionWithRunner({
+      allowedLangs: availableRefLangs.length > 0 ? availableRefLangs : courseLangs,
+      tests: (testRows ?? []) as Array<{ ord: number; input: string; expected: string; hidden: boolean }>,
+      references,
+      delayBetweenCasesMs: 350,
+      runTest: (lang, code, tc) =>
+        runOnJudge0(
+          { baseUrl: judgeUrl, apiKey: judgeKey, authHeader: judgeHeader, langIds },
+          lang,
+          code,
+          tc,
+        ),
+    });
+
+  let result = await runValidation();
+  if (!result.valid && result.failure_detail?.is_transient) {
+    await new Promise((r) => setTimeout(r, 1500));
+    result = await runValidation();
+  }
 
   const updatePatch: { valid: boolean; validation_note: string; status?: 'candidate' } = {
     valid: result.valid,
