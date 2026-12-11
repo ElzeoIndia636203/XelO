@@ -1,8 +1,9 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Banner, Card, Chip, Empty, Kpis, Loading } from '../../../components/ui';
 import { errorMessage } from '../../../lib/errors';
 import { formatDateTimeIst } from '../../../lib/format';
 import { useLoad } from '../../../lib/hooks';
+import { useFacultyBroadcast } from '../../../lib/liveMeet';
 import { fn, rpc, supabase } from '../../../lib/supabase';
 import type {
   Course,
@@ -120,6 +121,14 @@ export function EngagementsStep({
   );
   const [responses, setResponses] = useState<EngagementResponse[]>([]);
   const [leaderboard, setLeaderboard] = useState<EngagementLeaderboardRow[]>([]);
+  const meet = useFacultyBroadcast(activeActivity?.id ?? null, activeActivity?.status === 'live');
+  const localVideoRef = useRef<HTMLVideoElement | null>(null);
+
+  useEffect(() => {
+    if (localVideoRef.current) {
+      localVideoRef.current.srcObject = meet.localStream;
+    }
+  }, [meet.localStream]);
 
   useEffect(() => {
     if (!activeActivity) return;
@@ -784,6 +793,97 @@ export function EngagementsStep({
                   </>
                 )}
               </div>
+
+              {activeActivity.status === 'live' && (
+                <div
+                  style={{
+                    marginTop: 14,
+                    padding: 14,
+                    borderRadius: 10,
+                    border: '1px solid var(--line)',
+                    background: 'var(--surface-2, #f8fafc)',
+                    display: 'flex',
+                    flexDirection: 'column',
+                    gap: 10,
+                  }}
+                >
+                  <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                      <strong style={{ fontSize: 13 }}>Live Meet Presenter Mode</strong>
+                      <Chip tone={meet.micOn || meet.camOn ? 'good' : 'neutral'}>
+                        {meet.camOn ? 'Camera + Mic Live' : meet.micOn ? 'Mic Live' : 'Audio Off'}
+                      </Chip>
+                      <span className="mono" style={{ fontSize: 11, color: 'var(--muted)' }}>
+                        {meet.peersCount} connected
+                      </span>
+                    </div>
+                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+                      <button
+                        type="button"
+                        className={`btn field-sm ${meet.micOn && !meet.camOn ? 'btn-teal' : ''}`}
+                        onClick={() => void meet.startMedia(true, false)}
+                      >
+                        Speak (Mic Only)
+                      </button>
+                      <button
+                        type="button"
+                        className={`btn field-sm ${meet.camOn ? 'btn-teal' : ''}`}
+                        onClick={() => void meet.startMedia(true, true)}
+                      >
+                        Camera + Mic
+                      </button>
+                      {(meet.micOn || meet.camOn) && (
+                        <button
+                          type="button"
+                          className="btn field-sm"
+                          style={{ color: 'var(--bad)' }}
+                          onClick={() => meet.stopMedia()}
+                        >
+                          Mute / Stop
+                        </button>
+                      )}
+                    </div>
+                  </div>
+
+                  {meet.mediaError && <Banner tone="err">{meet.mediaError}</Banner>}
+
+                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10, alignItems: 'center' }}>
+                    <input
+                      className="field field-sm"
+                      style={{ flex: '1 1 240px' }}
+                      placeholder="Live presenter cue / slide note (shows on student screens)…"
+                      value={meet.presenterNote}
+                      onChange={(e) => meet.setPresenterNote(e.target.value)}
+                    />
+                    {meet.camOn && (
+                      <video
+                        ref={localVideoRef}
+                        muted
+                        autoPlay
+                        playsInline
+                        style={{ width: 120, height: 80, borderRadius: 8, objectFit: 'cover', background: '#000' }}
+                      />
+                    )}
+                  </div>
+
+                  {meet.raisedHands.length > 0 && (
+                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, alignItems: 'center' }}>
+                      <span className="mono" style={{ fontSize: 11, color: 'var(--muted)' }}>Raised hands:</span>
+                      {meet.raisedHands.map((h) => (
+                        <button
+                          key={h.studentId}
+                          type="button"
+                          className="btn field-sm"
+                          onClick={() => meet.clearHand(h.studentId)}
+                          title="Click to acknowledge"
+                        >
+                          ✋ {h.name} ×
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              )}
 
               {activeActivity.kind === 'kahoot_quiz' && (() => {
                 const qs = (activeActivity.content.questions as KahootQuestionItem[] | undefined) ?? [];

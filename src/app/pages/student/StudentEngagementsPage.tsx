@@ -1,9 +1,10 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Banner, Card, Chip, Empty, Loading } from '../../../components/ui';
 import { errorMessage } from '../../../lib/errors';
 import { formatDateTimeIst } from '../../../lib/format';
 import { enterFullscreen, exitFullscreen } from '../../../lib/fullscreen';
 import { useLoad } from '../../../lib/hooks';
+import { useStudentMeetViewer } from '../../../lib/liveMeet';
 import { useSession } from '../../../lib/session';
 import { rpc, supabase } from '../../../lib/supabase';
 import type {
@@ -93,6 +94,26 @@ export function StudentEngagementsPage({ embeddedCourseId }: { embeddedCourseId?
 
   // PDF signed URL
   const [pdfUrl, setPdfUrl] = useState('');
+  const [audioMuted, setAudioMuted] = useState(false);
+
+  const meet = useStudentMeetViewer(
+    liveActivity?.id ?? null,
+    liveActivity?.status === 'live',
+    profile?.id ?? '',
+    profile?.full_name || 'Student',
+  );
+  const remoteMediaRef = useRef<HTMLVideoElement | null>(null);
+
+  useEffect(() => {
+    if (remoteMediaRef.current) {
+      remoteMediaRef.current.srcObject = meet.remoteStream;
+      if (meet.remoteStream) {
+        void remoteMediaRef.current.play().catch(() => {
+          // Browser may require a click to unmute
+        });
+      }
+    }
+  }, [meet.remoteStream]);
 
   const courseMap = useMemo(() => {
     const m = new Map<string, Course>();
@@ -418,9 +439,39 @@ export function StudentEngagementsPage({ embeddedCourseId }: { embeddedCourseId?
                 Exit View
               </button>
             ) : (
-              <Chip tone="warn">Locked until faculty closes</Chip>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                <button
+                  type="button"
+                  className={`btn field-sm ${meet.handRaised ? 'btn-primary' : ''}`}
+                  onClick={() => void meet.raiseHand()}
+                >
+                  {meet.handRaised ? '✋ Hand Raised' : '✋ Raise Hand'}
+                </button>
+                <Chip tone="warn">Locked until faculty closes</Chip>
+              </div>
             )}
           </div>
+
+          {meet.presenterState.note && liveActivity.status === 'live' && (
+            <div
+              style={{
+                maxWidth: 960,
+                width: '100%',
+                margin: '0 auto',
+                padding: '10px 14px',
+                borderRadius: 10,
+                background: '#1E293B',
+                color: '#F8FAFC',
+                fontSize: 13,
+                display: 'flex',
+                alignItems: 'center',
+                gap: 8,
+              }}
+            >
+              <Chip tone="good">Faculty Live</Chip>
+              <span>{meet.presenterState.note}</span>
+            </div>
+          )}
 
           {fsLost && liveActivity.status === 'live' && (
             <div
@@ -991,6 +1042,85 @@ export function StudentEngagementsPage({ embeddedCourseId }: { embeddedCourseId?
               </Card>
             )}
           </div>
+
+          {liveActivity.status === 'live' &&
+            (meet.presenterState.micOn || meet.presenterState.camOn || meet.remoteStream) && (
+              <div
+                style={{
+                  position: 'fixed',
+                  right: 20,
+                  bottom: 20,
+                  zIndex: 9200,
+                  width: 240,
+                  borderRadius: 14,
+                  background: '#1C1C1E',
+                  color: '#FFFFFF',
+                  border: '1px solid rgba(255,255,255,0.16)',
+                  boxShadow: '0 16px 40px rgba(0,0,0,0.45)',
+                  overflow: 'hidden',
+                }}
+              >
+                <video
+                  ref={remoteMediaRef}
+                  autoPlay
+                  playsInline
+                  muted={audioMuted}
+                  style={{
+                    width: '100%',
+                    height: meet.presenterState.camOn ? 150 : 1,
+                    opacity: meet.presenterState.camOn ? 1 : 0,
+                    objectFit: 'cover',
+                    background: '#000',
+                    display: 'block',
+                  }}
+                />
+                {!meet.presenterState.camOn && (
+                  <div style={{ padding: '16px 14px 8px', display: 'flex', alignItems: 'center', gap: 10 }}>
+                    <span
+                      style={{
+                        width: 36,
+                        height: 36,
+                        borderRadius: 999,
+                        background: '#0E5E52',
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        fontWeight: 700,
+                      }}
+                    >
+                      F
+                    </span>
+                    <div>
+                      <div style={{ fontSize: 13, fontWeight: 600 }}>Faculty Presenting</div>
+                      <div className="mono" style={{ fontSize: 11, color: '#34D399' }}>● Live Audio</div>
+                    </div>
+                  </div>
+                )}
+                <div
+                  style={{
+                    padding: '8px 12px',
+                    display: 'flex',
+                    justifyContent: 'space-between',
+                    alignItems: 'center',
+                    borderTop: '1px solid rgba(255,255,255,0.12)',
+                    fontSize: 11,
+                  }}
+                >
+                  <span className="mono">{meet.presenterState.camOn ? '● Live Meet' : 'Audio connected'}</span>
+                  <button
+                    type="button"
+                    className="btn field-sm"
+                    style={{ background: 'rgba(255,255,255,0.15)', color: '#fff', border: 'none' }}
+                    onClick={() => {
+                      setAudioMuted((m) => !m);
+                      if (remoteMediaRef.current) void remoteMediaRef.current.play().catch(() => {});
+                    }}
+                  >
+                    {audioMuted ? 'Unmute' : 'Mute'}
+                  </button>
+                </div>
+              </div>
+            )}
         </div>
       )}
     </>
