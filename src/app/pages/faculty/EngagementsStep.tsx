@@ -61,6 +61,81 @@ const subBoxStyle: React.CSSProperties = {
   gap: 12,
 };
 
+function stageBtn(active = false, tone: 'default' | 'teal' | 'primary' | 'danger' | 'ghost' = 'default'): React.CSSProperties {
+  const base: React.CSSProperties = {
+    display: 'inline-flex',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    height: 32,
+    padding: '0 12px',
+    borderRadius: 999,
+    fontSize: 12,
+    fontWeight: 500,
+    cursor: 'pointer',
+    whiteSpace: 'nowrap',
+    border: '1px solid rgba(255,255,255,0.16)',
+    background: 'rgba(255,255,255,0.08)',
+    color: '#F1F5F9',
+    transition: 'background-color 150ms ease, border-color 150ms ease',
+  };
+  if (tone === 'primary' || active) {
+    return {
+      ...base,
+      background: tone === 'teal' ? '#0E5E52' : '#2563EB',
+      borderColor: tone === 'teal' ? 'rgba(52,211,153,0.45)' : 'rgba(96,165,250,0.55)',
+      color: '#FFFFFF',
+    };
+  }
+  if (tone === 'teal') {
+    return {
+      ...base,
+      background: '#0E5E52',
+      borderColor: 'rgba(52,211,153,0.4)',
+      color: '#FFFFFF',
+    };
+  }
+  if (tone === 'danger') {
+    return {
+      ...base,
+      background: 'rgba(185, 28, 28, 0.85)',
+      borderColor: 'rgba(248, 113, 113, 0.45)',
+      color: '#FFFFFF',
+    };
+  }
+  if (tone === 'ghost') {
+    return {
+      ...base,
+      background: 'transparent',
+      borderColor: 'rgba(255,255,255,0.12)',
+      color: '#CBD5E1',
+    };
+  }
+  return base;
+}
+
+const stageCardStyle: React.CSSProperties = {
+  padding: 12,
+  borderRadius: 12,
+  background: 'rgba(255,255,255,0.05)',
+  border: '1px solid rgba(255,255,255,0.1)',
+  display: 'flex',
+  flexDirection: 'column',
+  gap: 8,
+};
+
+const stageInputStyle: React.CSSProperties = {
+  width: '100%',
+  padding: '8px 10px',
+  borderRadius: 10,
+  border: '1px solid rgba(255,255,255,0.16)',
+  background: 'rgba(15, 23, 42, 0.72)',
+  color: '#F8FAFC',
+  fontSize: 12.5,
+  lineHeight: 1.45,
+  outline: 'none',
+};
+
 export function EngagementsStep({
   course,
   studentProfiles,
@@ -142,12 +217,47 @@ export function EngagementsStep({
   const [savingEdit, setSavingEdit] = useState(false);
   const [drawTool, setDrawTool] = useState<'none' | 'pen' | 'highlighter' | 'laser'>('none');
   const [drawColor, setDrawColor] = useState('#EF4444');
+  const [whiteboardOpen, setWhiteboardOpen] = useState(false);
+  const [stageTab, setStageTab] = useState<'controls' | 'people' | 'attendance'>('controls');
+  const [classTimerLeft, setClassTimerLeft] = useState<number | null>(null);
   const [pollPrompt, setPollPrompt] = useState('Did you understand this concept?');
   const drawCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const activePointsRef = useRef<Array<{ x: number; y: number }>>([]);
   const isDrawingRef = useRef(false);
   const localVideoRef = useRef<HTMLVideoElement | null>(null);
   const stageVideoRef = useRef<HTMLVideoElement | null>(null);
+
+  useEffect(() => {
+    if (classTimerLeft === null || classTimerLeft <= 0) return;
+    const t = window.setInterval(() => {
+      setClassTimerLeft((s) => (s !== null && s > 1 ? s - 1 : 0));
+    }, 1000);
+    return () => window.clearInterval(t);
+  }, [classTimerLeft]);
+
+  const attendanceSummary = useMemo(() => {
+    const joinedMap = new Map<string, string>();
+    const leftEarlyMap = new Map<string, string>();
+    for (const r of responses) {
+      if (r.question_index === -1) joinedMap.set(r.student_id, r.created_at);
+      if (r.question_index === -2) leftEarlyMap.set(r.student_id, r.created_at);
+    }
+    const rows = studentProfiles.map((p) => {
+      const joinedAt = joinedMap.get(p.id) ?? null;
+      const leftAt = leftEarlyMap.get(p.id) ?? null;
+      const status: 'Present' | 'Absent (Left early)' | 'Absent' | 'Not joined' = leftAt
+        ? 'Absent (Left early)'
+        : joinedAt
+          ? 'Present'
+          : activeActivity?.status === 'live'
+            ? 'Not joined'
+            : 'Absent';
+      return { id: p.id, name: p.full_name, roll: p.roll_no ?? '', status, joinedAt, leftAt };
+    });
+    const presentCount = rows.filter((r) => r.status === 'Present').length;
+    const absentCount = rows.filter((r) => r.status.startsWith('Absent')).length;
+    return { rows, presentCount, absentCount };
+  }, [responses, studentProfiles, activeActivity?.status]);
 
   useEffect(() => {
     if (localVideoRef.current) {
@@ -1463,102 +1573,77 @@ export function EngagementsStep({
                 </div>
               )}
 
-              {(() => {
-                const joinedMap = new Map<string, string>();
-                const leftEarlyMap = new Map<string, string>();
-                for (const r of responses) {
-                  if (r.question_index === -1) joinedMap.set(r.student_id, r.created_at);
-                  if (r.question_index === -2) leftEarlyMap.set(r.student_id, r.created_at);
-                }
-                const attRows = studentProfiles.map((p) => {
-                  const joinedAt = joinedMap.get(p.id) ?? null;
-                  const leftAt = leftEarlyMap.get(p.id) ?? null;
-                  const status: 'Present' | 'Absent (Left early)' | 'Absent' | 'Not joined' = leftAt
-                    ? 'Absent (Left early)'
-                    : joinedAt
-                      ? 'Present'
-                      : activeActivity.status === 'live'
-                        ? 'Not joined'
-                        : 'Absent';
-                  return { id: p.id, name: p.full_name, roll: p.roll_no ?? '', status, joinedAt, leftAt };
-                });
-                const presentCount = attRows.filter((r) => r.status === 'Present').length;
-                const absentCount = attRows.filter((r) => r.status.startsWith('Absent')).length;
-
-                return (
-                  <div style={{ marginTop: 18 }}>
-                    <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', gap: 8, marginBottom: 8 }}>
-                      <span className="mono" style={{ fontSize: 11, color: 'var(--muted)' }}>
-                        ENGAGEMENT ATTENDANCE REPORT
-                      </span>
-                      <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                        <span className="mono" style={{ fontSize: 11 }}>
-                          Present: <strong>{presentCount}</strong> · Absent: <strong>{absentCount}</strong>
-                        </span>
-                        {attRows.length > 0 && (
-                          <button
-                            type="button"
-                            className="btn field-sm"
-                            onClick={() =>
-                              downloadCsv(
-                                `${course.code}-${activeActivity.title.replace(/[^a-zA-Z0-9_-]+/g, '_')}-attendance.csv`,
-                                ['Roll No', 'Student Name', 'Status', 'Joined At', 'Left Early At'],
-                                attRows.map((r) => [
-                                  r.roll || '—',
-                                  r.name,
-                                  r.status,
-                                  r.joinedAt ? formatDateTimeIst(r.joinedAt) : '—',
-                                  r.leftAt ? formatDateTimeIst(r.leftAt) : '—',
-                                ]),
-                              )
-                            }
-                          >
-                            Download Attendance CSV
-                          </button>
-                        )}
-                      </div>
-                    </div>
-                    {attRows.length === 0 ? (
-                      <div style={{ fontSize: 13, color: 'var(--muted)' }}>No students enrolled yet.</div>
-                    ) : (
-                      <table>
-                        <thead>
-                          <tr>
-                            <th>Roll No</th>
-                            <th>Student</th>
-                            <th>Status</th>
-                            <th>Joined</th>
-                          </tr>
-                        </thead>
-                        <tbody>
-                          {attRows.map((row) => (
-                            <tr key={row.id}>
-                              <td className="mono">{row.roll || '—'}</td>
-                              <td>{row.name}</td>
-                              <td>
-                                <Chip
-                                  tone={
-                                    row.status === 'Present'
-                                      ? 'good'
-                                      : row.status === 'Not joined'
-                                        ? 'neutral'
-                                        : 'bad'
-                                  }
-                                >
-                                  {row.status}
-                                </Chip>
-                              </td>
-                              <td className="mono" style={{ fontSize: 11 }}>
-                                {row.joinedAt ? formatDateTimeIst(row.joinedAt) : '—'}
-                              </td>
-                            </tr>
-                          ))}
-                        </tbody>
-                      </table>
+              <div style={{ marginTop: 18 }}>
+                <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', gap: 8, marginBottom: 8 }}>
+                  <span className="mono" style={{ fontSize: 11, color: 'var(--muted)' }}>
+                    ENGAGEMENT ATTENDANCE REPORT
+                  </span>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                    <span className="mono" style={{ fontSize: 11 }}>
+                      Present: <strong>{attendanceSummary.presentCount}</strong> · Absent: <strong>{attendanceSummary.absentCount}</strong>
+                    </span>
+                    {attendanceSummary.rows.length > 0 && (
+                      <button
+                        type="button"
+                        className="btn field-sm"
+                        onClick={() =>
+                          downloadCsv(
+                            `${course.code}-${activeActivity.title.replace(/[^a-zA-Z0-9_-]+/g, '_')}-attendance.csv`,
+                            ['Roll No', 'Student Name', 'Status', 'Joined At', 'Left Early At'],
+                            attendanceSummary.rows.map((r) => [
+                              r.roll || '—',
+                              r.name,
+                              r.status,
+                              r.joinedAt ? formatDateTimeIst(r.joinedAt) : '—',
+                              r.leftAt ? formatDateTimeIst(r.leftAt) : '—',
+                            ]),
+                          )
+                        }
+                      >
+                        Download Attendance CSV
+                      </button>
                     )}
                   </div>
-                );
-              })()}
+                </div>
+                {attendanceSummary.rows.length === 0 ? (
+                  <div style={{ fontSize: 13, color: 'var(--muted)' }}>No students enrolled yet.</div>
+                ) : (
+                  <table>
+                    <thead>
+                      <tr>
+                        <th>Roll No</th>
+                        <th>Student</th>
+                        <th>Status</th>
+                        <th>Joined</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {attendanceSummary.rows.map((row) => (
+                        <tr key={row.id}>
+                          <td className="mono">{row.roll || '—'}</td>
+                          <td>{row.name}</td>
+                          <td>
+                            <Chip
+                              tone={
+                                row.status === 'Present'
+                                  ? 'good'
+                                  : row.status === 'Not joined'
+                                    ? 'neutral'
+                                    : 'bad'
+                              }
+                            >
+                              {row.status}
+                            </Chip>
+                          </td>
+                          <td className="mono" style={{ fontSize: 11 }}>
+                            {row.joinedAt ? formatDateTimeIst(row.joinedAt) : '—'}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                )}
+              </div>
             </Card>
           )}
         </div>
@@ -1570,111 +1655,156 @@ export function EngagementsStep({
             position: 'fixed',
             inset: 0,
             zIndex: 9000,
-            background: '#0F172A',
+            background:
+              'radial-gradient(at 15% 10%, rgba(14, 94, 82, 0.22) 0px, transparent 50%), radial-gradient(at 85% 90%, rgba(37, 99, 235, 0.16) 0px, transparent 55%), #090D16',
             color: '#F8FAFC',
             display: 'flex',
             flexDirection: 'column',
-            padding: 18,
-            gap: 14,
-            overflowY: 'auto',
+            padding: '12px 18px 16px',
+            gap: 12,
+            height: '100vh',
+            overflow: 'hidden',
           }}
         >
-          <div
+          {/* 3-Zone Studio Top Header */}
+          <header
             style={{
               display: 'flex',
               flexWrap: 'wrap',
               justifyContent: 'space-between',
               alignItems: 'center',
-              gap: 10,
-              borderBottom: '1px solid rgba(255,255,255,0.14)',
-              paddingBottom: 12,
+              gap: 12,
+              padding: '10px 14px',
+              borderRadius: 16,
+              background: 'rgba(15, 23, 42, 0.78)',
+              border: '1px solid rgba(255,255,255,0.12)',
+              backdropFilter: 'blur(20px)',
+              WebkitBackdropFilter: 'blur(20px)',
+              flexShrink: 0,
             }}
           >
-            <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-              <Chip tone={activeActivity.status === 'live' ? 'good' : 'neutral'}>
-                {activeActivity.status === 'live' ? '● LIVE PRESENTER' : activeActivity.status}
-              </Chip>
-              <strong style={{ fontSize: 17 }}>{activeActivity.title}</strong>
-              <span className="mono" style={{ fontSize: 12, opacity: 0.75 }}>
-                {meet.peersCount} connected
+            {/* Zone 1: Status + Title + Live Telemetry */}
+            <div style={{ display: 'flex', alignItems: 'center', gap: 10, minWidth: 0 }}>
+              <span
+                className="mono"
+                style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: 6,
+                  padding: '4px 10px',
+                  borderRadius: 999,
+                  fontSize: 11,
+                  fontWeight: 600,
+                  background: activeActivity.status === 'live' ? 'rgba(16, 185, 129, 0.18)' : 'rgba(255,255,255,0.08)',
+                  border: activeActivity.status === 'live' ? '1px solid rgba(52, 211, 153, 0.45)' : '1px solid rgba(255,255,255,0.16)',
+                  color: activeActivity.status === 'live' ? '#34D399' : '#CBD5E1',
+                }}
+              >
+                <span
+                  style={{
+                    width: 7,
+                    height: 7,
+                    borderRadius: 999,
+                    background: activeActivity.status === 'live' ? '#34D399' : '#94A3B8',
+                  }}
+                />
+                {activeActivity.status === 'live' ? 'LIVE PRESENTER' : activeActivity.status.toUpperCase()}
               </span>
+              <strong
+                style={{
+                  fontSize: 15,
+                  fontWeight: 600,
+                  overflow: 'hidden',
+                  textOverflow: 'ellipsis',
+                  whiteSpace: 'nowrap',
+                  maxWidth: 280,
+                }}
+              >
+                {activeActivity.title}
+              </strong>
+              <span
+                className="mono"
+                style={{
+                  fontSize: 11,
+                  padding: '3px 9px',
+                  borderRadius: 999,
+                  background: 'rgba(255,255,255,0.06)',
+                  border: '1px solid rgba(255,255,255,0.1)',
+                  color: '#CBD5E1',
+                }}
+              >
+                {meet.peersCount} connected · {attendanceSummary.presentCount} present
+              </span>
+              {meet.raisedHands.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => setStageTab('people')}
+                  style={{
+                    ...stageBtn(false, 'default'),
+                    height: 26,
+                    padding: '0 10px',
+                    background: 'rgba(245, 158, 11, 0.2)',
+                    borderColor: 'rgba(251, 191, 36, 0.45)',
+                    color: '#FDE68A',
+                  }}
+                >
+                  {meet.raisedHands.length} Raised Hand{meet.raisedHands.length > 1 ? 's' : ''}
+                </button>
+              )}
             </div>
 
-            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+            {/* Zone 2: AV & Broadcast Media Controls */}
+            <div
+              style={{
+                display: 'flex',
+                flexWrap: 'wrap',
+                alignItems: 'center',
+                gap: 6,
+                padding: 4,
+                borderRadius: 999,
+                background: 'rgba(255,255,255,0.05)',
+                border: '1px solid rgba(255,255,255,0.1)',
+              }}
+            >
               <button
                 type="button"
-                className={`btn field-sm ${meet.micOn && !meet.camOn ? 'btn-teal' : ''}`}
+                style={stageBtn(meet.micOn && !meet.camOn, meet.micOn && !meet.camOn ? 'teal' : 'default')}
                 onClick={() => void meet.startMedia(true, false)}
               >
-                Speak (Mic Only)
+                {meet.micOn && !meet.camOn ? 'Mic Live' : 'Mic Only'}
               </button>
               <button
                 type="button"
-                className={`btn field-sm ${meet.camOn ? 'btn-teal' : ''}`}
+                style={stageBtn(meet.camOn, meet.camOn ? 'teal' : 'default')}
                 onClick={() => void meet.startMedia(true, true)}
               >
-                Camera + Mic
+                {meet.camOn ? 'Camera + Mic Live' : 'Camera + Mic'}
               </button>
               <button
                 type="button"
-                className={`btn field-sm ${meet.screenSharing ? 'btn-teal' : ''}`}
+                style={stageBtn(meet.screenSharing, meet.screenSharing ? 'teal' : 'default')}
                 onClick={() => void meet.startScreenShare()}
               >
                 {meet.screenSharing ? 'Sharing Screen' : 'Share Screen'}
               </button>
-              <button
-                type="button"
-                className={`btn field-sm ${drawTool === 'pen' ? 'btn-primary' : ''}`}
-                onClick={() => setDrawTool((t) => (t === 'pen' ? 'none' : 'pen'))}
-              >
-                ✏️ Pen
-              </button>
-              <button
-                type="button"
-                className={`btn field-sm ${drawTool === 'highlighter' ? 'btn-primary' : ''}`}
-                onClick={() => setDrawTool((t) => (t === 'highlighter' ? 'none' : 'highlighter'))}
-              >
-                🖍️ Highlight
-              </button>
-              <button
-                type="button"
-                className={`btn field-sm ${drawTool === 'laser' ? 'btn-primary' : ''}`}
-                onClick={() => {
-                  const next = drawTool === 'laser' ? 'none' : 'laser';
-                  setDrawTool(next);
-                  if (next === 'none') meet.sendLaser(null);
-                }}
-              >
-                🔴 Laser
-              </button>
-              {drawTool !== 'none' && (
-                <button
-                  type="button"
-                  className="btn field-sm"
-                  onClick={() => {
-                    const c = drawCanvasRef.current;
-                    if (c) c.getContext('2d')?.clearRect(0, 0, c.width, c.height);
-                    meet.clearAnnotations();
-                  }}
-                >
-                  Clear Ink
-                </button>
-              )}
               {(meet.micOn || meet.camOn || meet.screenSharing) && (
                 <button
                   type="button"
-                  className="btn field-sm"
-                  style={{ background: '#7F1D1D', color: '#FFFFFF', border: 'none' }}
+                  style={stageBtn(false, 'danger')}
                   onClick={() => meet.stopMedia()}
                 >
-                  Mute / Stop
+                  Stop Media
                 </button>
               )}
+            </div>
+
+            {/* Zone 3: Session Lifecycle */}
+            <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
               {activeActivity.status === 'live' && (
                 <>
                   <button
                     type="button"
-                    className="btn btn-primary field-sm"
+                    style={stageBtn(true, 'primary')}
                     onClick={() => {
                       setPresenterStageOpen(false);
                       void updateActivityStatus(activeActivity, { status: 'completed' });
@@ -1684,8 +1814,7 @@ export function EngagementsStep({
                   </button>
                   <button
                     type="button"
-                    className="btn field-sm"
-                    style={{ background: '#991B1B', color: '#FFFFFF', border: 'none' }}
+                    style={stageBtn(false, 'danger')}
                     onClick={() => {
                       setPresenterStageOpen(false);
                       void updateActivityStatus(activeActivity, { status: 'closed' });
@@ -1697,377 +1826,757 @@ export function EngagementsStep({
               )}
               <button
                 type="button"
-                className="btn btn-ghost field-sm"
-                style={{ color: '#E2E8F0' }}
+                style={stageBtn(false, 'ghost')}
                 onClick={() => setPresenterStageOpen(false)}
               >
                 Minimize
               </button>
             </div>
-          </div>
+          </header>
 
+          {/* Studio Body: Main Teaching Canvas + Organized Tabbed Inspector */}
           <div
             style={{
               flex: 1,
               display: 'grid',
-              gridTemplateColumns: 'minmax(0, 1fr) 280px',
+              gridTemplateColumns: 'minmax(0, 1fr) 320px',
               gap: 14,
               minHeight: 0,
             }}
           >
-            <div style={{ position: 'relative', minWidth: 0, display: 'flex', flexDirection: 'column', gap: 10 }}>
-              <canvas
-                ref={drawCanvasRef}
-                width={960}
-                height={540}
+            {/* Left Column: Stage Viewport + Bottom Floating Teaching Bar */}
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 10, minWidth: 0, minHeight: 0 }}>
+              <div
                 style={{
-                  position: 'absolute',
-                  inset: 0,
-                  width: '100%',
-                  height: '100%',
-                  zIndex: 20,
-                  pointerEvents: drawTool === 'none' ? 'none' : 'auto',
-                  cursor: drawTool === 'laser' ? 'crosshair' : drawTool !== 'none' ? 'cell' : 'default',
+                  position: 'relative',
+                  flex: 1,
+                  minHeight: 0,
+                  borderRadius: 16,
+                  overflow: 'hidden',
+                  border: '1px solid rgba(255,255,255,0.14)',
+                  background: whiteboardOpen ? '#FFFFFF' : '#020617',
+                  boxShadow: '0 20px 50px rgba(0,0,0,0.45)',
+                  display: 'flex',
+                  flexDirection: 'column',
                 }}
-                onPointerDown={(e) => {
-                  if (drawTool === 'none' || drawTool === 'laser') return;
-                  const rect = e.currentTarget.getBoundingClientRect();
-                  const x = (e.clientX - rect.left) / rect.width;
-                  const y = (e.clientY - rect.top) / rect.height;
-                  isDrawingRef.current = true;
-                  activePointsRef.current = [{ x, y }];
-                }}
-                onPointerMove={(e) => {
-                  const rect = e.currentTarget.getBoundingClientRect();
-                  const nx = (e.clientX - rect.left) / rect.width;
-                  const ny = (e.clientY - rect.top) / rect.height;
-                  if (drawTool === 'laser') {
-                    meet.sendLaser({ x: nx, y: ny });
-                    return;
-                  }
-                  if (!isDrawingRef.current) return;
-                  const ctx = e.currentTarget.getContext('2d');
-                  const pts = activePointsRef.current;
-                  const prev = pts[pts.length - 1];
-                  pts.push({ x: nx, y: ny });
-                  if (ctx && prev) {
-                    ctx.save();
-                    ctx.strokeStyle = drawColor;
-                    ctx.lineWidth = drawTool === 'highlighter' ? 14 : 3;
-                    ctx.globalAlpha = drawTool === 'highlighter' ? 0.35 : 1;
-                    ctx.lineCap = 'round';
-                    ctx.beginPath();
-                    ctx.moveTo(prev.x * e.currentTarget.width, prev.y * e.currentTarget.height);
-                    ctx.lineTo(nx * e.currentTarget.width, ny * e.currentTarget.height);
-                    ctx.stroke();
-                    ctx.restore();
-                  }
-                }}
-                onPointerUp={() => {
-                  if (!isDrawingRef.current) return;
-                  isDrawingRef.current = false;
-                  if (activePointsRef.current.length > 1) {
-                    meet.sendAnnotationStroke({
-                      color: drawTool === 'highlighter' ? `${drawColor}59` : drawColor,
-                      width: drawTool === 'highlighter' ? 14 : 3,
-                      points: activePointsRef.current,
-                    });
-                  }
-                  activePointsRef.current = [];
-                }}
-                onPointerLeave={() => {
-                  if (drawTool === 'laser') meet.sendLaser(null);
-                  isDrawingRef.current = false;
-                }}
-              />
-              {activeActivity.kind === 'ppt' && (
-                facultyPptUrl ? (
+              >
+                <canvas
+                  ref={drawCanvasRef}
+                  width={960}
+                  height={540}
+                  style={{
+                    position: 'absolute',
+                    inset: 0,
+                    width: '100%',
+                    height: '100%',
+                    zIndex: 20,
+                    pointerEvents: drawTool === 'none' && !whiteboardOpen ? 'none' : 'auto',
+                    cursor:
+                      drawTool === 'laser'
+                        ? 'crosshair'
+                        : drawTool !== 'none' || whiteboardOpen
+                          ? 'cell'
+                          : 'default',
+                  }}
+                  onPointerDown={(e) => {
+                    const effectiveTool = drawTool === 'none' && whiteboardOpen ? 'pen' : drawTool;
+                    if (effectiveTool === 'none' || effectiveTool === 'laser') return;
+                    const rect = e.currentTarget.getBoundingClientRect();
+                    const x = (e.clientX - rect.left) / rect.width;
+                    const y = (e.clientY - rect.top) / rect.height;
+                    isDrawingRef.current = true;
+                    activePointsRef.current = [{ x, y }];
+                  }}
+                  onPointerMove={(e) => {
+                    const rect = e.currentTarget.getBoundingClientRect();
+                    const nx = (e.clientX - rect.left) / rect.width;
+                    const ny = (e.clientY - rect.top) / rect.height;
+                    if (drawTool === 'laser') {
+                      meet.sendLaser({ x: nx, y: ny });
+                      return;
+                    }
+                    if (!isDrawingRef.current) return;
+                    const effectiveTool = drawTool === 'none' && whiteboardOpen ? 'pen' : drawTool;
+                    const ctx = e.currentTarget.getContext('2d');
+                    const pts = activePointsRef.current;
+                    const prev = pts[pts.length - 1];
+                    pts.push({ x: nx, y: ny });
+                    if (ctx && prev) {
+                      ctx.save();
+                      ctx.strokeStyle = drawColor;
+                      ctx.lineWidth = effectiveTool === 'highlighter' ? 14 : 3;
+                      ctx.globalAlpha = effectiveTool === 'highlighter' ? 0.35 : 1;
+                      ctx.lineCap = 'round';
+                      ctx.beginPath();
+                      ctx.moveTo(prev.x * e.currentTarget.width, prev.y * e.currentTarget.height);
+                      ctx.lineTo(nx * e.currentTarget.width, ny * e.currentTarget.height);
+                      ctx.stroke();
+                      ctx.restore();
+                    }
+                  }}
+                  onPointerUp={() => {
+                    if (!isDrawingRef.current) return;
+                    isDrawingRef.current = false;
+                    const effectiveTool = drawTool === 'none' && whiteboardOpen ? 'pen' : drawTool;
+                    if (activePointsRef.current.length > 1) {
+                      meet.sendAnnotationStroke({
+                        color: effectiveTool === 'highlighter' ? `${drawColor}59` : drawColor,
+                        width: effectiveTool === 'highlighter' ? 14 : 3,
+                        points: activePointsRef.current,
+                      });
+                    }
+                    activePointsRef.current = [];
+                  }}
+                  onPointerLeave={() => {
+                    if (drawTool === 'laser') meet.sendLaser(null);
+                    isDrawingRef.current = false;
+                  }}
+                />
+
+                {whiteboardOpen && (
+                  <div
+                    className="mono"
+                    style={{
+                      position: 'absolute',
+                      top: 12,
+                      left: 12,
+                      zIndex: 25,
+                      padding: '4px 10px',
+                      borderRadius: 999,
+                      background: 'rgba(15, 23, 42, 0.82)',
+                      color: '#FFFFFF',
+                      fontSize: 11,
+                      pointerEvents: 'none',
+                    }}
+                  >
+                    Whiteboard Mode — Annotations broadcast live to students
+                  </div>
+                )}
+
+                {activeActivity.kind === 'ppt' && !whiteboardOpen && (
+                  facultyPptUrl ? (
+                    <iframe
+                      title={activeActivity.title}
+                      style={{ width: '100%', flex: 1, border: 'none', background: '#fff' }}
+                      src={facultyPptUrl}
+                      allowFullScreen
+                    />
+                  ) : (
+                    <div style={{ padding: 40, textAlign: 'center', color: '#94A3B8' }}>Loading presentation…</div>
+                  )
+                )}
+                {activeActivity.kind === 'pdf' && !whiteboardOpen && (
+                  facultyPdfUrl ? (
+                    <iframe
+                      key={`${activeActivity.id}-pdf-p${meet.slideIndex + 1}`}
+                      title={activeActivity.title}
+                      style={{ width: '100%', flex: 1, border: 'none', background: '#fff' }}
+                      src={`${facultyPdfUrl.split('#')[0]}#page=${meet.slideIndex + 1}`}
+                    />
+                  ) : (
+                    <div style={{ padding: 40, textAlign: 'center', color: '#94A3B8' }}>Loading PDF…</div>
+                  )
+                )}
+                {activeActivity.kind === 'youtube' && !whiteboardOpen && (
                   <iframe
                     title={activeActivity.title}
-                    style={{ width: '100%', flex: 1, minHeight: 540, borderRadius: 12, border: '1px solid rgba(255,255,255,0.16)', background: '#fff' }}
-                    src={facultyPptUrl}
+                    style={{ width: '100%', flex: 1, border: 'none' }}
+                    src={`https://www.youtube.com/embed/${String(activeActivity.content.video_id ?? '')}`}
+                    allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
                     allowFullScreen
                   />
-                ) : (
-                  <div style={{ padding: 40, textAlign: 'center' }}>Loading presentation…</div>
-                )
-              )}
-              {activeActivity.kind === 'pdf' && (
-                facultyPdfUrl ? (
-                  <iframe
-                    key={`${activeActivity.id}-pdf-p${meet.slideIndex + 1}`}
-                    title={activeActivity.title}
-                    style={{ width: '100%', flex: 1, minHeight: 540, borderRadius: 12, border: '1px solid rgba(255,255,255,0.16)', background: '#fff' }}
-                    src={`${facultyPdfUrl.split('#')[0]}#page=${meet.slideIndex + 1}`}
-                  />
-                ) : (
-                  <div style={{ padding: 40, textAlign: 'center' }}>Loading PDF…</div>
-                )
-              )}
-              {activeActivity.kind === 'youtube' && (
-                <iframe
-                  title={activeActivity.title}
-                  style={{ width: '100%', aspectRatio: '16 / 9', borderRadius: 12, border: '1px solid rgba(255,255,255,0.16)' }}
-                  src={`https://www.youtube.com/embed/${String(activeActivity.content.video_id ?? '')}`}
-                  allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
-                  allowFullScreen
-                />
-              )}
-              {activeActivity.kind !== 'ppt' && activeActivity.kind !== 'pdf' && activeActivity.kind !== 'youtube' && (
-                <div style={{ padding: 24, borderRadius: 12, background: 'rgba(255,255,255,0.06)' }}>
-                  <div className="mono" style={{ fontSize: 12, opacity: 0.75 }}>
-                    {KIND_LABELS[activeActivity.kind]} · {responses.length} responses recorded
+                )}
+                {activeActivity.kind !== 'ppt' && activeActivity.kind !== 'pdf' && activeActivity.kind !== 'youtube' && !whiteboardOpen && (
+                  <div style={{ padding: 28, display: 'flex', flexDirection: 'column', gap: 12 }}>
+                    <div className="mono" style={{ fontSize: 12, color: '#94A3B8' }}>
+                      {KIND_LABELS[activeActivity.kind]} · {responses.length} responses recorded
+                    </div>
+                    <div style={{ fontSize: 18, fontWeight: 600 }}>{activeActivity.title}</div>
+                    <div style={{ fontSize: 13, color: '#CBD5E1', maxWidth: 520 }}>
+                      Switch to Whiteboard or use Quick Check and People tabs on the right to engage your class live.
+                    </div>
                   </div>
+                )}
+              </div>
+
+              {/* Bottom Floating Teaching & Annotation Dock */}
+              <div
+                style={{
+                  display: 'flex',
+                  flexWrap: 'wrap',
+                  justifyContent: 'space-between',
+                  alignItems: 'center',
+                  gap: 10,
+                  padding: '8px 12px',
+                  borderRadius: 14,
+                  background: 'rgba(15, 23, 42, 0.82)',
+                  border: '1px solid rgba(255,255,255,0.12)',
+                  flexShrink: 0,
+                }}
+              >
+                <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 6 }}>
+                  <button
+                    type="button"
+                    style={stageBtn(drawTool === 'none' && !whiteboardOpen, drawTool === 'none' && !whiteboardOpen ? 'primary' : 'default')}
+                    onClick={() => {
+                      setDrawTool('none');
+                      setWhiteboardOpen(false);
+                      meet.sendLaser(null);
+                    }}
+                  >
+                    Pointer (Interact)
+                  </button>
+                  <button
+                    type="button"
+                    style={stageBtn(drawTool === 'pen', drawTool === 'pen' ? 'primary' : 'default')}
+                    onClick={() => setDrawTool((t) => (t === 'pen' ? 'none' : 'pen'))}
+                  >
+                    Pen
+                  </button>
+                  <button
+                    type="button"
+                    style={stageBtn(drawTool === 'highlighter', drawTool === 'highlighter' ? 'primary' : 'default')}
+                    onClick={() => setDrawTool((t) => (t === 'highlighter' ? 'none' : 'highlighter'))}
+                  >
+                    Highlighter
+                  </button>
+                  <button
+                    type="button"
+                    style={stageBtn(drawTool === 'laser', drawTool === 'laser' ? 'primary' : 'default')}
+                    onClick={() => {
+                      const next = drawTool === 'laser' ? 'none' : 'laser';
+                      setDrawTool(next);
+                      if (next === 'none') meet.sendLaser(null);
+                    }}
+                  >
+                    Laser
+                  </button>
+
+                  {(drawTool === 'pen' || drawTool === 'highlighter' || whiteboardOpen) && (
+                    <div
+                      style={{
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: 6,
+                        padding: '0 8px',
+                        height: 32,
+                        borderRadius: 999,
+                        background: 'rgba(255,255,255,0.06)',
+                        border: '1px solid rgba(255,255,255,0.12)',
+                      }}
+                    >
+                      {['#EF4444', '#3B82F6', '#10B981', '#F59E0B', '#141413'].map((c) => (
+                        <button
+                          key={c}
+                          type="button"
+                          aria-label={`Ink color ${c}`}
+                          onClick={() => setDrawColor(c)}
+                          style={{
+                            width: 16,
+                            height: 16,
+                            borderRadius: 999,
+                            background: c,
+                            border: drawColor === c ? '2px solid #FFFFFF' : '1px solid rgba(255,255,255,0.35)',
+                            cursor: 'pointer',
+                            padding: 0,
+                          }}
+                        />
+                      ))}
+                    </div>
+                  )}
+
+                  {(drawTool !== 'none' || whiteboardOpen) && (
+                    <button
+                      type="button"
+                      style={stageBtn(false, 'default')}
+                      onClick={() => {
+                        const c = drawCanvasRef.current;
+                        if (c) c.getContext('2d')?.clearRect(0, 0, c.width, c.height);
+                        meet.clearAnnotations();
+                      }}
+                    >
+                      Clear Ink
+                    </button>
+                  )}
+
+                  <span style={{ width: 1, height: 20, background: 'rgba(255,255,255,0.14)', margin: '0 2px' }} />
+
+                  <button
+                    type="button"
+                    style={stageBtn(whiteboardOpen, whiteboardOpen ? 'teal' : 'default')}
+                    onClick={() => {
+                      setWhiteboardOpen((w) => {
+                        const next = !w;
+                        if (next && drawTool === 'none') setDrawTool('pen');
+                        if (!next) setDrawTool('none');
+                        return next;
+                      });
+                    }}
+                  >
+                    {whiteboardOpen ? 'Back to Slides' : 'Whiteboard'}
+                  </button>
+
+                  {activeActivity.kind === 'pdf' && !whiteboardOpen && (
+                    <>
+                      <span style={{ width: 1, height: 20, background: 'rgba(255,255,255,0.14)', margin: '0 2px' }} />
+                      <button
+                        type="button"
+                        style={stageBtn(false, 'default')}
+                        disabled={meet.slideIndex <= 0}
+                        onClick={() => meet.setSlideIndex((p) => Math.max(0, p - 1))}
+                      >
+                        Prev Page
+                      </button>
+                      <span className="mono" style={{ fontSize: 11, color: '#CBD5E1', padding: '0 4px' }}>
+                        Page {meet.slideIndex + 1}
+                      </span>
+                      <button
+                        type="button"
+                        style={stageBtn(false, 'teal')}
+                        onClick={() => meet.setSlideIndex((p) => p + 1)}
+                      >
+                        Next Page
+                      </button>
+                    </>
+                  )}
                 </div>
-              )}
+
+                <span className="mono" style={{ fontSize: 11, color: '#94A3B8' }}>
+                  {whiteboardOpen
+                    ? 'Whiteboard active'
+                    : drawTool === 'none'
+                      ? 'Pointer active — click slides directly'
+                      : `${drawTool.toUpperCase()} active — switch to Pointer to advance slides`}
+                </span>
+              </div>
             </div>
 
-            <div
+            {/* Right Column: Organized 3-Tab Studio Inspector */}
+            <aside
               style={{
                 display: 'flex',
                 flexDirection: 'column',
                 gap: 12,
-                background: 'rgba(255,255,255,0.06)',
-                borderRadius: 12,
-                padding: 14,
+                background: 'rgba(15, 23, 42, 0.78)',
+                borderRadius: 16,
+                padding: 12,
                 border: '1px solid rgba(255,255,255,0.12)',
+                minHeight: 0,
+                overflowY: 'auto',
               }}
             >
-              <strong style={{ fontSize: 13 }}>Presenter Controls</strong>
-              {activeActivity.kind === 'pdf' && (
-                <div
-                  style={{
-                    padding: 10,
-                    borderRadius: 8,
-                    background: 'rgba(255,255,255,0.06)',
-                    border: '1px solid rgba(255,255,255,0.1)',
-                    display: 'flex',
-                    flexDirection: 'column',
-                    gap: 6,
-                  }}
-                >
-                  <span className="mono" style={{ fontSize: 11, opacity: 0.75 }}>
-                    Synced Student PDF Page: {meet.slideIndex + 1}
-                  </span>
-                  <div style={{ display: 'flex', gap: 6 }}>
-                    <button
-                      type="button"
-                      className="btn field-sm"
-                      disabled={meet.slideIndex <= 0}
-                      onClick={() => meet.setSlideIndex((p) => Math.max(0, p - 1))}
-                    >
-                      Prev Page
-                    </button>
-                    <button
-                      type="button"
-                      className="btn btn-teal field-sm"
-                      style={{ flex: 1 }}
-                      onClick={() => meet.setSlideIndex((p) => p + 1)}
-                    >
-                      Next Page
-                    </button>
-                  </div>
-                </div>
-              )}
-              {activeActivity.kind === 'ppt' && !meet.screenSharing && (
-                <div
-                  style={{
-                    padding: 10,
-                    borderRadius: 8,
-                    background: 'rgba(56, 189, 248, 0.12)',
-                    border: '1px solid rgba(56, 189, 248, 0.35)',
-                    fontSize: 11,
-                    lineHeight: 1.45,
-                    color: '#E0F2FE',
-                  }}
-                >
-                  Students are locked in view-only mode. Click <strong>Share Screen</strong> above to broadcast your exact live slide transitions.
-                </div>
-              )}
-              {meet.camOn && (
-                <video
-                  ref={stageVideoRef}
-                  muted
-                  autoPlay
-                  playsInline
-                  style={{ width: '100%', height: 160, borderRadius: 10, objectFit: 'cover', background: '#000' }}
-                />
-              )}
-              <div>
-                <label className="mono" style={{ fontSize: 11, opacity: 0.75, display: 'block', marginBottom: 6 }}>
-                  Live cue / slide note
-                </label>
-                <textarea
-                  rows={3}
-                  className="field field-sm"
-                  style={{ width: '100%', background: '#FFFFFF', color: '#141413' }}
-                  placeholder="Type a note or slide number for students…"
-                  value={meet.presenterNote}
-                  onChange={(e) => meet.setPresenterNote(e.target.value)}
-                />
-              </div>
-
-              {drawTool !== 'none' && (
-                <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                  <span className="mono" style={{ fontSize: 11, opacity: 0.75 }}>Ink:</span>
-                  {['#EF4444', '#3B82F6', '#10B981', '#F59E0B'].map((c) => (
-                    <button
-                      key={c}
-                      type="button"
-                      onClick={() => setDrawColor(c)}
-                      style={{
-                        width: 20,
-                        height: 20,
-                        borderRadius: 999,
-                        background: c,
-                        border: drawColor === c ? '2px solid #FFFFFF' : '1px solid rgba(255,255,255,0.3)',
-                        cursor: 'pointer',
-                      }}
-                    />
-                  ))}
-                </div>
-              )}
-
+              {/* Segmented Tab Switcher */}
               <div
+                role="tablist"
+                aria-label="Presenter tools"
                 style={{
-                  padding: 10,
-                  borderRadius: 8,
+                  display: 'grid',
+                  gridTemplateColumns: 'repeat(3, 1fr)',
+                  gap: 4,
+                  padding: 4,
+                  borderRadius: 12,
                   background: 'rgba(255,255,255,0.06)',
                   border: '1px solid rgba(255,255,255,0.1)',
-                  display: 'flex',
-                  flexDirection: 'column',
-                  gap: 6,
+                  flexShrink: 0,
                 }}
               >
-                <span className="mono" style={{ fontSize: 11, opacity: 0.75 }}>Quick Comprehension Check</span>
-                <input
-                  className="field field-sm"
-                  style={{ width: '100%', background: '#FFFFFF', color: '#141413' }}
-                  value={pollPrompt}
-                  onChange={(e) => setPollPrompt(e.target.value)}
-                />
-                {!meet.quickPoll ? (
-                  <button
-                    type="button"
-                    className="btn btn-teal field-sm"
-                    onClick={() => meet.launchQuickPoll(pollPrompt.trim() || 'Did you understand this?')}
-                  >
-                    Send Quick Check
-                  </button>
-                ) : (
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 6 }}>
-                    <span className="mono" style={{ fontSize: 11 }}>
-                      ✓ {meet.pollVotes.yes} · ? {meet.pollVotes.confused}
-                    </span>
+                {(
+                  [
+                    { id: 'controls', label: 'Tools' },
+                    {
+                      id: 'people',
+                      label:
+                        meet.raisedHands.length > 0
+                          ? `People (${meet.raisedHands.length})`
+                          : `People (${meet.peersCount})`,
+                    },
+                    { id: 'attendance', label: `Roll (${attendanceSummary.presentCount})` },
+                  ] as const
+                ).map((t) => {
+                  const active = stageTab === t.id;
+                  return (
                     <button
+                      key={t.id}
                       type="button"
-                      className="btn field-sm"
-                      onClick={() => meet.closeQuickPoll()}
+                      role="tab"
+                      aria-selected={active}
+                      onClick={() => setStageTab(t.id)}
+                      style={{
+                        height: 30,
+                        borderRadius: 8,
+                        border: 'none',
+                        cursor: 'pointer',
+                        fontSize: 11.5,
+                        fontWeight: 600,
+                        background: active ? 'rgba(255,255,255,0.16)' : 'transparent',
+                        color: active ? '#FFFFFF' : '#94A3B8',
+                      }}
                     >
-                      Close Poll
+                      {t.label}
                     </button>
-                  </div>
-                )}
+                  );
+                })}
               </div>
-              {meet.raisedHands.length > 0 && (
-                <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-                  <span className="mono" style={{ fontSize: 11, opacity: 0.75 }}>Raised hands</span>
-                  {meet.raisedHands.map((h) => {
-                    const isAllowed = meet.allowedSpeakers.has(h.studentId);
-                    return (
+
+              {stageTab === 'controls' && (
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+                  {meet.mediaError && <Banner tone="err">{meet.mediaError}</Banner>}
+
+                  {meet.camOn && (
+                    <video
+                      ref={stageVideoRef}
+                      muted
+                      autoPlay
+                      playsInline
+                      style={{
+                        width: '100%',
+                        height: 156,
+                        borderRadius: 12,
+                        objectFit: 'cover',
+                        background: '#000',
+                        border: '1px solid rgba(255,255,255,0.14)',
+                      }}
+                    />
+                  )}
+
+                  {activeActivity.kind === 'ppt' && !meet.screenSharing && (
+                    <div
+                      style={{
+                        ...stageCardStyle,
+                        background: 'rgba(56, 189, 248, 0.1)',
+                        borderColor: 'rgba(56, 189, 248, 0.3)',
+                      }}
+                    >
+                      <div style={{ fontSize: 12, lineHeight: 1.45, color: '#E0F2FE' }}>
+                        Students are locked in view-only mode. Share your screen so every slide transition appears live.
+                      </div>
+                      <button
+                        type="button"
+                        style={stageBtn(false, 'teal')}
+                        onClick={() => void meet.startScreenShare()}
+                      >
+                        Share Slides Live
+                      </button>
+                    </div>
+                  )}
+
+                  {/* Live Cue / Slide Note */}
+                  <div style={stageCardStyle}>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                      <label className="mono" style={{ fontSize: 11, color: '#CBD5E1' }}>
+                        LIVE CUE / SLIDE NOTE
+                      </label>
+                      {meet.presenterNote && (
+                        <button
+                          type="button"
+                          onClick={() => meet.setPresenterNote('')}
+                          style={{
+                            background: 'none',
+                            border: 'none',
+                            color: '#94A3B8',
+                            fontSize: 11,
+                            cursor: 'pointer',
+                          }}
+                        >
+                          Clear
+                        </button>
+                      )}
+                    </div>
+                    <textarea
+                      rows={3}
+                      style={{ ...stageInputStyle, resize: 'vertical', minHeight: 74 }}
+                      placeholder="Type a key takeaway or slide note for students…"
+                      value={meet.presenterNote}
+                      onChange={(e) => meet.setPresenterNote(e.target.value)}
+                    />
+                  </div>
+
+                  {/* Quick Comprehension Check */}
+                  <div style={stageCardStyle}>
+                    <span className="mono" style={{ fontSize: 11, color: '#CBD5E1' }}>
+                      QUICK COMPREHENSION CHECK
+                    </span>
+                    <input
+                      style={stageInputStyle}
+                      value={pollPrompt}
+                      onChange={(e) => setPollPrompt(e.target.value)}
+                      placeholder="Ask the class…"
+                    />
+                    {!meet.quickPoll ? (
+                      <button
+                        type="button"
+                        style={stageBtn(false, 'teal')}
+                        onClick={() => meet.launchQuickPoll(pollPrompt.trim() || 'Did you understand this?')}
+                      >
+                        Send Quick Check
+                      </button>
+                    ) : (
+                      <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                        <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12 }}>
+                          <span style={{ color: '#34D399' }}>Got it: {meet.pollVotes.yes}</span>
+                          <span style={{ color: '#FBBF24' }}>Explain: {meet.pollVotes.confused}</span>
+                        </div>
+                        <button
+                          type="button"
+                          style={stageBtn(false, 'default')}
+                          onClick={() => meet.closeQuickPoll()}
+                        >
+                          Close Poll
+                        </button>
+                      </div>
+                    )}
+                  </div>
+
+                  {/* Quick Class Discussion Timer */}
+                  <div style={stageCardStyle}>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                      <span className="mono" style={{ fontSize: 11, color: '#CBD5E1' }}>
+                        CLASS TIMER
+                      </span>
+                      {classTimerLeft !== null && (
+                        <span
+                          className="mono"
+                          style={{
+                            fontSize: 13,
+                            fontWeight: 700,
+                            color: classTimerLeft === 0 ? '#F87171' : '#34D399',
+                          }}
+                        >
+                          {Math.floor(classTimerLeft / 60)}:{String(classTimerLeft % 60).padStart(2, '0')}
+                        </span>
+                      )}
+                    </div>
+                    <div style={{ display: 'flex', gap: 6 }}>
+                      {[60, 120, 300].map((sec) => (
+                        <button
+                          key={sec}
+                          type="button"
+                          style={{ ...stageBtn(false, 'default'), flex: 1, padding: 0 }}
+                          onClick={() => setClassTimerLeft(sec)}
+                        >
+                          {sec / 60}m
+                        </button>
+                      ))}
+                      {classTimerLeft !== null && (
+                        <button
+                          type="button"
+                          style={stageBtn(false, 'ghost')}
+                          onClick={() => setClassTimerLeft(null)}
+                        >
+                          Reset
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              {stageTab === 'people' && (
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+                  <div style={stageCardStyle}>
+                    <span className="mono" style={{ fontSize: 11, color: '#CBD5E1' }}>
+                      RAISED HANDS ({meet.raisedHands.length})
+                    </span>
+                    {meet.raisedHands.length === 0 ? (
+                      <div style={{ fontSize: 12, color: '#94A3B8' }}>
+                        No raised hands. Student microphones remain locked until you allow them to speak.
+                      </div>
+                    ) : (
+                      <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+                        {meet.raisedHands.map((h) => {
+                          const isAllowed = meet.allowedSpeakers.has(h.studentId);
+                          return (
+                            <div
+                              key={h.studentId}
+                              style={{
+                                display: 'flex',
+                                justifyContent: 'space-between',
+                                alignItems: 'center',
+                                gap: 6,
+                                padding: '8px 10px',
+                                borderRadius: 10,
+                                background: 'rgba(255,255,255,0.06)',
+                                border: '1px solid rgba(255,255,255,0.1)',
+                              }}
+                            >
+                              <span style={{ fontSize: 12, fontWeight: 500 }}>{h.name}</span>
+                              <div style={{ display: 'flex', gap: 4 }}>
+                                {isAllowed ? (
+                                  <button
+                                    type="button"
+                                    style={{ ...stageBtn(false, 'danger'), height: 26, padding: '0 8px', fontSize: 11 }}
+                                    onClick={() => void meet.revokeStudentMic(h.studentId)}
+                                  >
+                                    Revoke Mic
+                                  </button>
+                                ) : (
+                                  <button
+                                    type="button"
+                                    style={{ ...stageBtn(false, 'teal'), height: 26, padding: '0 8px', fontSize: 11 }}
+                                    onClick={() => void meet.allowStudentToSpeak(h.studentId)}
+                                  >
+                                    Allow Mic
+                                  </button>
+                                )}
+                                <button
+                                  type="button"
+                                  style={{ ...stageBtn(false, 'ghost'), height: 26, padding: '0 8px', fontSize: 11 }}
+                                  onClick={() => meet.clearHand(h.studentId)}
+                                  title="Dismiss"
+                                >
+                                  ×
+                                </button>
+                              </div>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </div>
+
+                  <div style={stageCardStyle}>
+                    <span className="mono" style={{ fontSize: 11, color: '#CBD5E1' }}>
+                      STUDENT CAMERAS ({meet.studentStreams.size})
+                    </span>
+                    {meet.studentStreams.size === 0 ? (
+                      <div style={{ fontSize: 12, color: '#94A3B8' }}>
+                        Live student camera feeds appear here when students join fullscreen.
+                      </div>
+                    ) : (
+                      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
+                        {Array.from(meet.studentStreams.entries()).map(([sid, sStream]) => {
+                          const prof = profileMap.get(sid);
+                          const isSpk = meet.allowedSpeakers.has(sid);
+                          return (
+                            <div
+                              key={sid}
+                              style={{
+                                borderRadius: 10,
+                                overflow: 'hidden',
+                                border: isSpk ? '2px solid #34D399' : '1px solid rgba(255,255,255,0.16)',
+                                background: '#000',
+                              }}
+                            >
+                              <video
+                                autoPlay
+                                playsInline
+                                muted={!isSpk}
+                                ref={(el) => {
+                                  if (el && el.srcObject !== sStream) el.srcObject = sStream;
+                                }}
+                                style={{ width: '100%', height: 78, objectFit: 'cover', display: 'block' }}
+                              />
+                              <div
+                                style={{
+                                  padding: '4px 6px',
+                                  fontSize: 10,
+                                  display: 'flex',
+                                  justifyContent: 'space-between',
+                                  alignItems: 'center',
+                                  background: 'rgba(15,23,42,0.9)',
+                                }}
+                              >
+                                <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                                  {prof?.full_name ?? 'Student'}
+                                </span>
+                                {isSpk && (
+                                  <button
+                                    type="button"
+                                    style={{ background: 'none', border: 'none', color: '#FCA5A5', cursor: 'pointer', fontSize: 10 }}
+                                    onClick={() => void meet.revokeStudentMic(sid)}
+                                  >
+                                    Mute
+                                  </button>
+                                )}
+                              </div>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </div>
+                </div>
+              )}
+
+              {stageTab === 'attendance' && (
+                <div style={stageCardStyle}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 6 }}>
+                    <span className="mono" style={{ fontSize: 11, color: '#CBD5E1' }}>
+                      PRESENT {attendanceSummary.presentCount} · ABSENT {attendanceSummary.absentCount}
+                    </span>
+                    {attendanceSummary.rows.length > 0 && (
+                      <button
+                        type="button"
+                        style={{ ...stageBtn(false, 'default'), height: 26, padding: '0 8px', fontSize: 11 }}
+                        onClick={() =>
+                          downloadCsv(
+                            `${course.code}-${activeActivity.title.replace(/[^a-zA-Z0-9_-]+/g, '_')}-attendance.csv`,
+                            ['Roll No', 'Student Name', 'Status', 'Joined At', 'Left Early At'],
+                            attendanceSummary.rows.map((r) => [
+                              r.roll || '—',
+                              r.name,
+                              r.status,
+                              r.joinedAt ? formatDateTimeIst(r.joinedAt) : '—',
+                              r.leftAt ? formatDateTimeIst(r.leftAt) : '—',
+                            ]),
+                          )
+                        }
+                      >
+                        CSV
+                      </button>
+                    )}
+                  </div>
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: 6, maxHeight: 420, overflowY: 'auto' }}>
+                    {attendanceSummary.rows.map((row) => (
                       <div
-                        key={h.studentId}
+                        key={row.id}
                         style={{
                           display: 'flex',
                           justifyContent: 'space-between',
                           alignItems: 'center',
-                          gap: 6,
+                          gap: 8,
                           padding: '6px 8px',
                           borderRadius: 8,
-                          background: 'rgba(255,255,255,0.08)',
+                          background: 'rgba(255,255,255,0.04)',
+                          fontSize: 12,
                         }}
                       >
-                        <span style={{ fontSize: 12 }}>✋ {h.name}</span>
-                        {isAllowed ? (
-                          <button
-                            type="button"
-                            className="btn field-sm"
-                            style={{ color: '#FCA5A5' }}
-                            onClick={() => void meet.revokeStudentMic(h.studentId)}
-                          >
-                            Revoke Mic
-                          </button>
-                        ) : (
-                          <button
-                            type="button"
-                            className="btn btn-teal field-sm"
-                            onClick={() => void meet.allowStudentToSpeak(h.studentId)}
-                          >
-                            Allow to Speak
-                          </button>
-                        )}
-                      </div>
-                    );
-                  })}
-                </div>
-              )}
-
-              {meet.studentStreams.size > 0 && (
-                <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-                  <span className="mono" style={{ fontSize: 11, opacity: 0.75 }}>
-                    Student Cameras ({meet.studentStreams.size})
-                  </span>
-                  <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 6 }}>
-                    {Array.from(meet.studentStreams.entries()).map(([sid, sStream]) => {
-                      const prof = profileMap.get(sid);
-                      const isSpk = meet.allowedSpeakers.has(sid);
-                      return (
-                        <div
-                          key={sid}
-                          style={{
-                            borderRadius: 8,
-                            overflow: 'hidden',
-                            border: isSpk ? '2px solid #34D399' : '1px solid rgba(255,255,255,0.16)',
-                            background: '#000',
-                          }}
-                        >
-                          <video
-                            autoPlay
-                            playsInline
-                            muted={!isSpk}
-                            ref={(el) => {
-                              if (el && el.srcObject !== sStream) el.srcObject = sStream;
-                            }}
-                            style={{ width: '100%', height: 74, objectFit: 'cover', display: 'block' }}
-                          />
-                          <div
-                            style={{
-                              padding: '3px 6px',
-                              fontSize: 10,
-                              display: 'flex',
-                              justifyContent: 'space-between',
-                              alignItems: 'center',
-                              background: 'rgba(15,23,42,0.85)',
-                            }}
-                          >
-                            <span>{prof?.full_name ?? 'Student'}</span>
-                            {isSpk && (
-                              <button
-                                type="button"
-                                style={{ background: 'none', border: 'none', color: '#FCA5A5', cursor: 'pointer', fontSize: 10 }}
-                                onClick={() => void meet.revokeStudentMic(sid)}
-                              >
-                                Mute
-                              </button>
-                            )}
+                        <div style={{ minWidth: 0 }}>
+                          <div style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', fontWeight: 500 }}>
+                            {row.name}
+                          </div>
+                          <div className="mono" style={{ fontSize: 10, color: '#94A3B8' }}>
+                            {row.roll || '—'}
                           </div>
                         </div>
-                      );
-                    })}
+                        <span
+                          className="mono"
+                          style={{
+                            fontSize: 10,
+                            padding: '2px 7px',
+                            borderRadius: 999,
+                            background:
+                              row.status === 'Present'
+                                ? 'rgba(16, 185, 129, 0.2)'
+                                : row.status === 'Not joined'
+                                  ? 'rgba(148, 163, 184, 0.2)'
+                                  : 'rgba(239, 68, 68, 0.2)',
+                            color:
+                              row.status === 'Present'
+                                ? '#34D399'
+                                : row.status === 'Not joined'
+                                  ? '#CBD5E1'
+                                  : '#FCA5A5',
+                          }}
+                        >
+                          {row.status}
+                        </span>
+                      </div>
+                    ))}
                   </div>
                 </div>
               )}
-            </div>
+            </aside>
           </div>
         </div>
       )}
