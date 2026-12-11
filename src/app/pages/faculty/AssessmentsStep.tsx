@@ -14,7 +14,7 @@ import {
   parsePracticeQuestionsFromRows,
   readSpreadsheetRows,
 } from '../../../lib/logic/questionSheet';
-import { supabase } from '../../../lib/supabase';
+import { fn, supabase } from '../../../lib/supabase';
 import type { Batch, Course, CourseOutcome, Enrollment, Profile } from '../../../lib/types';
 
 type StageKey = 'rules' | 'generate' | 'hod_pending' | 'scheduled' | 'live' | 'marks';
@@ -436,15 +436,18 @@ export function AssessmentsStep({
       targetId = createdId as string;
     }
     setBusy(true);
-    const { error } = await supabase.functions.invoke('ai-generate', {
-      body: { kind: 'endsem_set', course_id: course.id, assessment_id: targetId },
-    });
-    setBusy(false);
-    if (error) {
-      onNotify(errorMessage(error), false);
-    } else {
+    try {
+      await fn('ai-generate', {
+        kind: 'endsem_set',
+        course_id: course.id,
+        assessment_id: targetId,
+      });
       onNotify('Generated 40 end-sem candidates.', true);
       await loadAssessment();
+    } catch (err) {
+      onNotify(errorMessage(err), false);
+    } finally {
+      setBusy(false);
     }
   }
 

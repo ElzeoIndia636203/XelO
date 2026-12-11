@@ -166,36 +166,70 @@ export function StudentEndsemPage() {
       setLoading(false);
       return;
     }
-    const enr = (enrs ?? [])[0] as { course_id: string; batch_id: string } | undefined;
-    if (!enr) {
+    const enrList = (enrs ?? []) as Array<{ course_id: string; batch_id: string }>;
+    if (enrList.length === 0) {
       setLoading(false);
       return;
     }
 
-    const [{ data: cData }, { data: aData }, { data: labAttRows }] = await Promise.all([
-      supabase.from('courses').select('id, code, title, final_status').eq('id', enr.course_id).single(),
-      supabase
-        .from('assessments')
-        .select('*')
-        .eq('course_id', enr.course_id)
-        .eq('batch_id', enr.batch_id)
-        .maybeSingle(),
-      supabase
-        .from('attendance')
-        .select('state, session_id')
-        .eq('student_id', profile.id)
-        .not('session_id', 'is', null),
+    const batchIds = Array.from(new Set(enrList.map((e) => e.batch_id)));
+    const courseIds = Array.from(new Set(enrList.map((e) => e.course_id)));
+
+    const [{ data: cRows }, { data: aRows }] = await Promise.all([
+      supabase.from('courses').select('id, code, title, final_status').in('id', courseIds),
+      supabase.from('assessments').select('*').in('batch_id', batchIds),
     ]);
 
-    if (cData) setCourse(cData as CourseSummary);
-    const attRows = (labAttRows ?? []) as { state: string }[];
-    if (attRows.length > 0) {
-      const present = attRows.filter((r) => r.state === 'present' || r.state === 'late').length;
-      setAttPct(Math.round((present / attRows.length) * 100));
-    }
+    const assessments = (aRows ?? []) as StudentAssessmentRow[];
+    const stagePriority: Record<StudentAssessmentRow['stage'], number> = {
+      live: 6,
+      scheduled: 5,
+      marks: 4,
+      hod_pending: 3,
+      generate: 2,
+      rules: 1,
+    };
+    const sortedAssess = [...assessments].sort(
+      (a, b) => (stagePriority[b.stage] ?? 0) - (stagePriority[a.stage] ?? 0),
+    );
+    const aRow = sortedAssess[0] ?? null;
+    const matchedEnr =
+      (aRow ? enrList.find((e) => e.course_id === aRow.course_id && e.batch_id === aRow.batch_id) : undefined) ??
+      enrList[0]!;
+    const matchedCourse =
+      ((cRows ?? []) as CourseSummary[]).find((c) => c.id === matchedEnr.course_id) ??
+      ((cRows ?? []) as CourseSummary[])[0] ??
+      null;
 
-    const aRow = (aData as StudentAssessmentRow | null) ?? null;
+    if (matchedCourse) setCourse(matchedCourse);
     setAssessment(aRow);
+
+    // Compute exact lab session attendance % for the assessment's course using session_run_id
+    const { data: sessRows } = await supabase
+      .from('sessions')
+      .select('id')
+      .eq('course_id', matchedEnr.course_id);
+    const courseSessionIds = (sessRows ?? []).map((s: { id: string }) => s.id);
+    if (courseSessionIds.length > 0) {
+      const { data: runRows } = await supabase
+        .from('session_runs')
+        .select('id')
+        .in('session_id', courseSessionIds)
+        .eq('batch_id', matchedEnr.batch_id);
+      const runIds = (runRows ?? []).map((r: { id: string }) => r.id);
+      if (runIds.length > 0) {
+        const { data: labAttRows } = await supabase
+          .from('attendance')
+          .select('state, session_run_id')
+          .eq('student_id', profile.id)
+          .in('session_run_id', runIds);
+        const attRows = (labAttRows ?? []) as { state: string }[];
+        if (attRows.length > 0) {
+          const present = attRows.filter((r) => r.state === 'present' || r.state === 'late').length;
+          setAttPct(Math.round((present / attRows.length) * 100));
+        }
+      }
+    }
 
     if (aRow) {
       const [{ data: attRow }, { data: paperRow }, { data: subRows }, { data: vivaRow }] = await Promise.all([
@@ -214,7 +248,7 @@ export function StudentEndsemPage() {
         supabase
           .from('submissions')
           .select('question_id, visible_passed, visible_total, hidden_passed, hidden_total, marks')
-          .eq('course_id', enr.course_id)
+          .eq('course_id', aRow.course_id)
           .eq('student_id', profile.id)
           .eq('context', 'exam')
           .eq('mode', 'submit'),

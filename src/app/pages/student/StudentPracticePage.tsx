@@ -1,13 +1,48 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { Suspense, lazy, useCallback, useEffect, useMemo, useState } from 'react';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
-import { Banner, Card, Chip, Empty, ErrorState, Skeleton } from '../../../components/ui';
+import { Banner, Card, Chip, ErrorState, Loading, Skeleton } from '../../../components/ui';
 import { Workbench, type WorkbenchQuestion } from '../../../components/Workbench';
 import { errorMessage } from '../../../lib/errors';
 import { formatDateTimeIst } from '../../../lib/format';
 import { enterFullscreen, exitFullscreen } from '../../../lib/fullscreen';
-import type { SupportedLang } from '../../../lib/logic/starters';
-import { rpc } from '../../../lib/supabase';
+import {
+  LANG_LABELS,
+  LANG_ORDER,
+  fileForLang,
+  starterForLang,
+  type SupportedLang,
+} from '../../../lib/logic/starters';
+import { fn, rpc } from '../../../lib/supabase';
 import { StudentShell } from './StudentShell';
+
+const LazyCodeEditor = lazy(() => import('../../../components/CodeEditor'));
+
+interface SandboxRunResult {
+  verdict: string;
+  stdout: string;
+  compile_error: string;
+  runtime_ms: number;
+  memory_kb: number;
+}
+
+const SANDBOX_DRAFT_PREFIX = 'xeio.practice_sandbox.v1';
+
+function readSandboxDraft(lang: SupportedLang): string {
+  try {
+    const raw = window.localStorage.getItem(`${SANDBOX_DRAFT_PREFIX}:${lang}`);
+    return raw !== null ? raw : starterForLang(lang);
+  } catch {
+    return starterForLang(lang);
+  }
+}
+
+function writeSandboxDraft(lang: SupportedLang, code: string): void {
+  try {
+    window.localStorage.setItem(`${SANDBOX_DRAFT_PREFIX}:${lang}`, code);
+  } catch {
+    // ignore quota errors
+  }
+}
 
 interface PracticeSetSummary {
   id: string;
@@ -59,6 +94,68 @@ export function StudentPracticePage() {
   const [detail, setDetail] = useState<PracticeSetDetail | null>(null);
   const [loading, setLoading] = useState(true);
   const [err, setErr] = useState('');
+
+  // Open Practice IDE (sandbox) state — available with no assigned questions required
+  const [sbLang, setSbLang] = useState<SupportedLang>('python');
+  const [sbCode, setSbCode] = useState<string>(() => readSandboxDraft('python'));
+  const [sbStdin, setSbStdin] = useState<string>('');
+  const [sbRunning, setSbRunning] = useState(false);
+  const [sbExpanded, setSbExpanded] = useState(false);
+  const [sbError, setSbError] = useState('');
+  const [sbOutput, setSbOutput] = useState<SandboxRunResult | null>(null);
+
+  function handleSelectSandboxLang(next: SupportedLang) {
+    setSbLang(next);
+    setSbCode(readSandboxDraft(next));
+    setSbError('');
+  }
+
+  function handleChangeSandboxCode(next: string) {
+    setSbCode(next);
+    writeSandboxDraft(sbLang, next);
+  }
+
+  function handleResetSandbox() {
+    const starter = starterForLang(sbLang);
+    setSbCode(starter);
+    writeSandboxDraft(sbLang, starter);
+    setSbOutput(null);
+    setSbError('');
+  }
+
+  function handleDownloadSandboxCode() {
+    const blob = new Blob([sbCode], { type: 'text/plain;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = fileForLang(sbLang);
+    a.click();
+    URL.revokeObjectURL(url);
+  }
+
+  async function handleRunSandbox() {
+    if (!sbCode.trim()) {
+      setSbError('Write some code before running.');
+      return;
+    }
+    setSbRunning(true);
+    setSbError('');
+    try {
+      const res = await fn<SandboxRunResult>('run-code', {
+        question_id: 'sandbox',
+        lang: sbLang,
+        code: sbCode,
+        mode: 'run',
+        context: 'sandbox',
+        stdin: sbStdin,
+      });
+      setSbOutput(res);
+    } catch (e) {
+      setSbError(errorMessage(e));
+    } finally {
+      setSbRunning(false);
+    }
+  }
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -216,23 +313,147 @@ export function StudentPracticePage() {
     <StudentShell activeTab="practice">
       <div className="st-stack-lg">
         <div>
-          <div className="page-kicker">SELF PRACTICE</div>
-          <h1 className="page-title">Practice</h1>
+          <div className="page-kicker">OPEN CODING WORKSPACE</div>
+          <h1 className="page-title">Practice IDE</h1>
         </div>
 
         <Banner tone="info">
-          Practice sets are unproctored and ungraded. Solve anytime to sharpen your coding skills — marks and attendance are not affected.
+          Open coding IDE for free self-practice across C, C++, Java, Python, Rust, and Go — no assigned questions needed, and marks or attendance are never affected.
         </Banner>
 
+        {/* Open Practice IDE (no questions required) */}
+        <Card
+          title={`Practice IDE · ${fileForLang(sbLang)}`}
+          actions={
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center' }}>
+              <label style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 12 }}>
+                <span style={{ color: 'var(--muted)' }}>Language</span>
+                <select
+                  className="field field-sm"
+                  aria-label="Practice IDE language"
+                  value={sbLang}
+                  onChange={(e) => handleSelectSandboxLang(e.target.value as SupportedLang)}
+                >
+                  {LANG_ORDER.map((l) => (
+                    <option key={l} value={l}>
+                      {LANG_LABELS[l]} ({fileForLang(l)})
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <button type="button" className="btn field-sm" onClick={handleResetSandbox}>
+                Reset
+              </button>
+              <button type="button" className="btn field-sm" onClick={handleDownloadSandboxCode}>
+                Download
+              </button>
+              <button
+                type="button"
+                className="btn field-sm"
+                onClick={() => setSbExpanded((v) => !v)}
+              >
+                {sbExpanded ? 'Compact' : 'Expand IDE'}
+              </button>
+              <button
+                type="button"
+                className="btn btn-primary field-sm"
+                disabled={sbRunning}
+                onClick={() => void handleRunSandbox()}
+              >
+                {sbRunning ? 'Running…' : 'Run code'}
+              </button>
+            </div>
+          }
+        >
+          <div
+            style={{
+              display: 'grid',
+              gridTemplateColumns: sbExpanded ? '1fr' : 'repeat(auto-fit, minmax(300px, 1fr))',
+              gap: 14,
+              alignItems: 'stretch',
+            }}
+          >
+            <div
+              style={{
+                height: sbExpanded ? 480 : 380,
+                borderRadius: 8,
+                overflow: 'hidden',
+                border: '1px solid var(--border)',
+                display: 'flex',
+                flexDirection: 'column',
+              }}
+            >
+              <Suspense fallback={<Loading label="Loading code editor…" />}>
+                <LazyCodeEditor
+                  lang={sbLang}
+                  value={sbCode}
+                  onChange={handleChangeSandboxCode}
+                />
+              </Suspense>
+            </div>
+
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+              <label className="field-label" style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+                <span>Custom input (stdin)</span>
+                <textarea
+                  className="field mono"
+                  rows={5}
+                  style={{ height: 'auto', padding: 10, fontSize: 12.5, resize: 'vertical' }}
+                  placeholder="Enter stdin values (optional)..."
+                  value={sbStdin}
+                  onChange={(e) => setSbStdin(e.target.value)}
+                />
+              </label>
+
+              <div
+                style={{
+                  flex: 1,
+                  minHeight: 170,
+                  borderRadius: 8,
+                  border: '1px solid var(--border)',
+                  background: '#0B1120',
+                  color: '#E2E8F0',
+                  padding: 12,
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: 8,
+                }}
+              >
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: 12 }}>
+                  <strong style={{ color: '#F8FAFC' }}>Output</strong>
+                  {sbOutput ? (
+                    <span className="mono" style={{ fontSize: 11, color: sbOutput.compile_error ? '#FCA5A5' : '#86EFAC' }}>
+                      {sbOutput.compile_error ? sbOutput.verdict : 'Executed'} · {sbOutput.runtime_ms} ms
+                    </span>
+                  ) : null}
+                </div>
+                {sbError ? (
+                  <pre className="mono" style={{ margin: 0, whiteSpace: 'pre-wrap', fontSize: 12, color: '#FCA5A5' }}>
+                    {sbError}
+                  </pre>
+                ) : sbOutput?.compile_error ? (
+                  <pre className="mono" style={{ margin: 0, whiteSpace: 'pre-wrap', fontSize: 12, color: '#FCA5A5' }}>
+                    {sbOutput.compile_error}
+                  </pre>
+                ) : sbOutput ? (
+                  <pre className="mono" style={{ margin: 0, whiteSpace: 'pre-wrap', fontSize: 12, color: '#E2E8F0' }}>
+                    {sbOutput.stdout || '(No output written to stdout)'}
+                  </pre>
+                ) : (
+                  <div style={{ fontSize: 12, color: '#94A3B8' }}>
+                    Write your program on the left, enter any stdin above, and click <strong>Run code</strong>.
+                  </div>
+                )}
+              </div>
+            </div>
+          </div>
+        </Card>
+
         {loading ? (
-          <Skeleton variant="card" rows={3} label="Loading practice sets…" />
+          <Skeleton variant="card" rows={2} label="Checking practice sets…" />
         ) : err ? (
           <ErrorState message={err} onRetry={() => void load()} />
-        ) : list.length === 0 ? (
-          <Card title="Practice sets">
-            <Empty title="No practice sets published yet" body="Your faculty has not published any practice sets for your courses yet." />
-          </Card>
-        ) : (
+        ) : list.length === 0 ? null : (
           <div className="st-stack-md">
             {list.map((s) => (
               <Card

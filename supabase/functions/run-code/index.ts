@@ -9,7 +9,7 @@ import {
   type ExecutedTestOutcome,
   type TestCaseSpec,
 } from '../_shared/judge.ts';
-import { resolveLanguageIds, runCasesWithConcurrency } from '../_shared/judge0.ts';
+import { resolveLanguageIds, runCasesWithConcurrency, runOnJudge0 } from '../_shared/judge0.ts';
 import { checkRateLimit } from '../_shared/rate-limit.ts';
 
 const BodySchema = z.object({
@@ -17,8 +17,9 @@ const BodySchema = z.object({
   lang: z.enum(['c', 'cpp', 'java', 'python', 'rust', 'go']),
   code: z.string().min(1).max(50_000),
   mode: z.enum(['run', 'submit']),
-  context: z.enum(['lab', 'exam', 'instant', 'practice']),
+  context: z.enum(['lab', 'exam', 'instant', 'practice', 'sandbox']),
   paper_id: z.string().uuid().nullable().optional(),
+  stdin: z.string().max(10_000).optional(),
 });
 
 const RATE_WINDOW_MS = 60_000;
@@ -59,6 +60,43 @@ Deno.serve(withHandler(async (req: Request, { origin }) => {
   });
   if (!rate.allowed) {
     return json({ error: 'rate_limited' }, 429, origin);
+  }
+
+  if (zodRes.data.context === 'sandbox') {
+    const judgeUrl = Deno.env.get('JUDGE0_URL');
+    if (!judgeUrl) {
+      return json({ error: 'runner_not_configured' }, 503, origin);
+    }
+    const cfg = {
+      baseUrl: judgeUrl,
+      apiKey: Deno.env.get('JUDGE0_API_KEY') ?? undefined,
+      authHeader: Deno.env.get('JUDGE0_AUTH_HEADER') ?? 'X-Auth-Token',
+      langIds: resolveLanguageIds(Deno.env.get('JUDGE0_LANG_IDS')),
+    };
+    try {
+      const outcome = await runOnJudge0(cfg, zodRes.data.lang, zodRes.data.code, {
+        ord: 1,
+        input: zodRes.data.stdin ?? '',
+        expected: '',
+      });
+      const verdict =
+        outcome.status === 'accepted' || outcome.status === 'wrong_answer'
+          ? 'ran'
+          : outcome.status;
+      return json(
+        {
+          verdict,
+          stdout: outcome.compile_error ? '' : outcome.actual,
+          compile_error: outcome.compile_error ?? '',
+          runtime_ms: outcome.time_ms,
+          memory_kb: outcome.memory_kb,
+        },
+        200,
+        origin,
+      );
+    } catch {
+      return json({ error: 'judge_unavailable' }, 503, origin);
+    }
   }
 
   if (zodRes.data.context === 'instant') {
