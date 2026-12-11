@@ -30,6 +30,9 @@ verify_jwt = false
 [functions.student-password-login]
 verify_jwt = false
 
+[functions.sync-jobs]
+verify_jwt = false
+
 # Authenticated / secret-gated endpoints
 [functions.ai-generate]
 verify_jwt = true
@@ -55,8 +58,17 @@ verify_jwt = true
 [functions.send-whatsapp]
 verify_jwt = true
 
+[functions.sync-flyy4-certs]
+verify_jwt = true
+
 [functions.update-course-student]
 verify_jwt = true
 
+[functions.validate-certificate]
+verify_jwt = true
+
 [functions.validate-question]
+verify_jwt = true
+
+[functions.whatsapp-health]
 verify_jwt = true
