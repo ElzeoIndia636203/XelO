@@ -742,10 +742,87 @@ Deno.serve(withHandler(async (req: Request, { origin }) => {
       const judgeHeader = Deno.env.get('JUDGE0_AUTH_HEADER') ?? 'X-Auth-Token';
 
       const insertedIds: string[] = [];
-      const pendingValidations: Array<Promise<void>> = [];
       const shouldInlineValidate = Boolean(judgeUrl);
+      let lastFailureNote = '';
 
-      for (const cand of candidates) {
+      // Validate each candidate ONE BY ONE and ONLY insert & proceed to the next once validation passes
+      for (const rawCand of candidates) {
+        let activeCand = rawCand;
+        let isValid: boolean | null = null;
+        let valNote = '';
+
+        if (shouldInlineValidate && judgeUrl) {
+          const runCandidateValidation = async (c: typeof rawCand) => {
+            const refLangs = Object.keys(c.references) as AllowedLang[];
+            const testsSpec = [
+              ...c.visible_tests.map((tc, i) => ({
+                ord: i + 1,
+                input: tc.input,
+                expected: tc.expected,
+                hidden: false,
+              })),
+              ...c.hidden_tests.map((tc, i) => ({
+                ord: i + 3,
+                input: tc.input,
+                expected: tc.expected,
+                hidden: true,
+              })),
+            ];
+            return validateQuestionWithRunner({
+              allowedLangs: refLangs.length > 0 ? refLangs : allowedLangs,
+              tests: testsSpec,
+              references: c.references,
+              delayBetweenCasesMs: 140,
+              runTest: (lang, code, tc) =>
+                runOnJudge0(
+                  { baseUrl: judgeUrl, apiKey: judgeKey, authHeader: judgeHeader, langIds },
+                  lang,
+                  code,
+                  tc,
+                ),
+            });
+          };
+
+          let valRes = await runCandidateValidation(activeCand);
+
+          // If failed with rate-limit/transient error, pause briefly and retry once;
+          // if failed due to output/compile mismatch, run 1 AI self-repair pass then re-validate.
+          if (!valRes.valid) {
+            if (/429|judge_unavailable|timeout/i.test(valRes.validation_note)) {
+              await new Promise((r) => setTimeout(r, 1500));
+              valRes = await runCandidateValidation(activeCand);
+            } else {
+              try {
+                const repaired = await callLlmJson(
+                  {
+                    task: 'coding',
+                    system:
+                      'You are XeIO Assist. Return ONLY valid JSON {"candidates":[...]} with 1 fixed programming lab question. Fix the reference solution and/or test expected outputs so every visible (2) and hidden (3) test case matches 100% exactly.',
+                    user: `Original question failed validation with: ${valRes.validation_note}\nFix this question for ${primaryLang}:\n${JSON.stringify(activeCand)}`,
+                    maxTokens: 2500,
+                  },
+                  (raw) => validateLabCandidatesDraft(raw, [primaryLang], existingTitles, 1),
+                );
+                if (repaired[0]) {
+                  activeCand = repaired[0];
+                  valRes = await runCandidateValidation(activeCand);
+                }
+              } catch {
+                // Keep original failure note
+              }
+            }
+          }
+
+          isValid = valRes.valid;
+          valNote = valRes.validation_note;
+
+          if (!valRes.valid) {
+            lastFailureNote = valRes.validation_note;
+            // Do not insert an unvalidated question or rush into the next one on validation failure
+            continue;
+          }
+        }
+
         const { data: qRow, error: insErr } = await admin
           .from('questions')
           .insert({
@@ -753,16 +830,17 @@ Deno.serve(withHandler(async (req: Request, { origin }) => {
             course_id: course.id,
             kind: 'lab',
             session_id: session.id,
-            co_code: cand.co_code,
-            difficulty: cand.difficulty,
-            title: cand.title,
-            statement: cand.statement,
-            input_spec: cand.input_spec,
-            output_spec: cand.output_spec,
-            constraints: cand.constraints,
+            co_code: activeCand.co_code,
+            difficulty: activeCand.difficulty,
+            title: activeCand.title,
+            statement: activeCand.statement,
+            input_spec: activeCand.input_spec,
+            output_spec: activeCand.output_spec,
+            constraints: activeCand.constraints,
             status: 'candidate',
             source: 'ai',
-            valid: null,
+            valid: isValid,
+            validation_note: valNote || null,
             created_by: authData.user.id,
           })
           .select('id')
@@ -773,7 +851,7 @@ Deno.serve(withHandler(async (req: Request, { origin }) => {
         }
 
         const tcRows = [
-          ...cand.visible_tests.map((tc, i) => ({
+          ...activeCand.visible_tests.map((tc, i) => ({
             institution_id: course.institution_id,
             question_id: qRow.id,
             ord: i + 1,
@@ -782,7 +860,7 @@ Deno.serve(withHandler(async (req: Request, { origin }) => {
             hidden: false,
             marks: 5,
           })),
-          ...cand.hidden_tests.map((tc, i) => ({
+          ...activeCand.hidden_tests.map((tc, i) => ({
             institution_id: course.institution_id,
             question_id: qRow.id,
             ord: i + 3,
@@ -794,7 +872,7 @@ Deno.serve(withHandler(async (req: Request, { origin }) => {
         ];
         await admin.from('test_cases').insert(tcRows);
 
-        const refRows = Object.entries(cand.references).map(([lang, code]) => ({
+        const refRows = Object.entries(activeCand.references).map(([lang, code]) => ({
           institution_id: course.institution_id,
           question_id: qRow.id,
           lang,
@@ -802,42 +880,17 @@ Deno.serve(withHandler(async (req: Request, { origin }) => {
         }));
         await admin.from('reference_solutions').insert(refRows);
 
-        if (shouldInlineValidate && judgeUrl) {
-          const refLangs = Object.keys(cand.references) as AllowedLang[];
-          pendingValidations.push(
-            (async () => {
-              try {
-                const valRes = await validateQuestionWithRunner({
-                  allowedLangs: refLangs.length > 0 ? refLangs : allowedLangs,
-                  tests: tcRows,
-                  references: cand.references,
-                  runTest: (lang, code, tc) =>
-                    runOnJudge0(
-                      { baseUrl: judgeUrl, apiKey: judgeKey, authHeader: judgeHeader, langIds },
-                      lang,
-                      code,
-                      tc,
-                    ),
-                });
-                await admin
-                  .from('questions')
-                  .update({ valid: valRes.valid, validation_note: valRes.validation_note })
-                  .eq('id', qRow.id);
-              } catch {
-                // Keep candidate in needs-validation state if runner times out.
-              }
-            })(),
-          );
-        }
-
+        existingTitles.push(activeCand.title);
         insertedIds.push(qRow.id as string);
+
+        // Gentle pace before validating & creating the next candidate
+        if (shouldInlineValidate) {
+          await new Promise((r) => setTimeout(r, 350));
+        }
       }
 
-      if (pendingValidations.length > 0) {
-        await Promise.race([
-          Promise.allSettled(pendingValidations),
-          new Promise((resolve) => setTimeout(resolve, 20_000)),
-        ]);
+      if (shouldInlineValidate && insertedIds.length === 0) {
+        throw new Error(lastFailureNote || 'validation_failed');
       }
 
       await admin.rpc('refresh_session_status', { p_session_id: session.id });
@@ -846,12 +899,20 @@ Deno.serve(withHandler(async (req: Request, { origin }) => {
         p_action: 'ai_generate_lab_candidates',
         p_object_type: 'session',
         p_object_id: session.id,
-        p_detail: { run_id: runId, count: insertedIds.length },
+        p_detail: { run_id: runId, count: insertedIds.length, validated_only: shouldInlineValidate },
         p_institution_id: course.institution_id,
         p_actor_id: authData.user.id,
       });
 
-      return json({ question_ids: insertedIds, run_id: runId }, 200, origin);
+      return json(
+        {
+          question_ids: insertedIds,
+          validated_count: insertedIds.length,
+          run_id: runId,
+        },
+        200,
+        origin,
+      );
     }
 
     if (parsed.data.kind === 'endsem_set') {

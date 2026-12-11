@@ -208,4 +208,42 @@ describe('judge helpers, redaction, and mocked Judge0 orchestration', () => {
     expect(fail.valid).toBe(false);
     expect(fail.validation_note).toBe('python failed hidden case 2: wrong_answer');
   });
+
+  it('runs test cases sequentially (max concurrency = 1) and stops immediately on failure', async () => {
+    let active = 0;
+    let maxActive = 0;
+    let calls = 0;
+
+    const failFast = await validateQuestionWithRunner({
+      allowedLangs: ['c'],
+      tests: [
+        { ord: 1, input: '1', expected: '1', hidden: false },
+        { ord: 2, input: '2', expected: '2', hidden: false },
+        { ord: 3, input: '3', expected: '3', hidden: true },
+      ],
+      references: { c: 'int main(){return 0;}' },
+      runTest: async (_l, _c, tc) => {
+        calls += 1;
+        active += 1;
+        maxActive = Math.max(maxActive, active);
+        await new Promise((r) => setTimeout(r, 5));
+        active -= 1;
+        return {
+          ord: tc.ord,
+          passed: tc.ord === 1,
+          status: tc.ord === 1 ? 'accepted' : 'wrong_answer',
+          actual: '0',
+          expected: tc.expected,
+          input: tc.input,
+          time_ms: 5,
+          memory_kb: 200,
+        };
+      },
+    });
+
+    expect(maxActive).toBe(1);
+    expect(calls).toBe(2);
+    expect(failFast.valid).toBe(false);
+    expect(failFast.validation_note).toContain('case 2');
+  });
 });

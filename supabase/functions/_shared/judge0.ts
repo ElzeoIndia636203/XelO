@@ -186,12 +186,14 @@ export async function runOnJudge0(
     langIds: cfg.langIds,
   });
 
-  const maxRetries = cfg.maxRetries ?? 2;
+  const maxRetries = cfg.maxRetries ?? 3;
   const retryBaseMs = cfg.retryBaseMs ?? 250;
   let lastErr: unknown = null;
   let data: Judge0ResponseJson | null = null;
+  let sawRateLimit = false;
 
   for (let attempt = 0; attempt <= maxRetries; attempt += 1) {
+    let retryAfterMs = 0;
     try {
       const res = await fetcher(endpoint, {
         method: 'POST',
@@ -199,7 +201,17 @@ export async function runOnJudge0(
         body: JSON.stringify(payload),
       });
 
-      if (res.status === 429 || res.status >= 500) {
+      if (res.status === 429) {
+        sawRateLimit = true;
+        lastErr = new Error('judge_http_429');
+        const retryAfterRaw = res.headers?.get?.('Retry-After');
+        const parsedSec = retryAfterRaw ? Number(retryAfterRaw) : NaN;
+        if (Number.isFinite(parsedSec) && parsedSec > 0) {
+          retryAfterMs = Math.min(6_000, Math.round(parsedSec * 1000));
+        } else if (cfg.retryBaseMs === undefined) {
+          retryAfterMs = 650 * Math.pow(2, attempt);
+        }
+      } else if (res.status >= 500) {
         lastErr = new Error(`judge_http_${res.status}`);
       } else if (!res.ok) {
         throw new Error(`judge_http_${res.status}`);
@@ -218,13 +230,18 @@ export async function runOnJudge0(
 
     if (attempt < maxRetries) {
       const jitter = Math.floor(Math.random() * 150);
-      const delayMs = retryBaseMs * Math.pow(2, attempt) + jitter;
+      const delayMs =
+        retryAfterMs > 0
+          ? retryAfterMs + jitter
+          : retryBaseMs * Math.pow(2, attempt) + jitter;
       await new Promise((r) => setTimeout(r, delayMs));
     }
   }
 
   if (!data) {
-    recordCircuitFailure(circuit, Date.now());
+    if (!sawRateLimit) {
+      recordCircuitFailure(circuit, Date.now());
+    }
     throw lastErr instanceof Error ? lastErr : new Error('judge_unavailable');
   }
   const stdout = fromBase64(data.stdout);

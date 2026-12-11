@@ -17,6 +17,7 @@ export async function validateQuestionWithRunner(params: {
   tests: readonly ValidateTestSpec[];
   references: Partial<Record<AllowedLang, string>>;
   runTest: (lang: AllowedLang, code: string, tc: ValidateTestSpec) => Promise<ExecutedTestOutcome>;
+  delayBetweenCasesMs?: number;
 }): Promise<ValidationResult> {
   if (params.allowedLangs.length === 0) {
     return { valid: false, validation_note: 'No allowed languages configured on course' };
@@ -25,6 +26,7 @@ export async function validateQuestionWithRunner(params: {
     return { valid: false, validation_note: 'No test cases defined' };
   }
 
+  const paceMs = params.delayBetweenCasesMs ?? 0;
   const refMap = new Map<string, string>(Object.entries(params.references));
   for (const lang of params.allowedLangs) {
     const code = refMap.get(lang)?.trim();
@@ -35,30 +37,33 @@ export async function validateQuestionWithRunner(params: {
       };
     }
 
-    const outcomes = await Promise.all(
-      params.tests.map(async (tc) => {
-        try {
-          const outcome = await params.runTest(lang, code, tc);
-          return { tc, outcome, err: null as string | null };
-        } catch (err) {
-          const msg = err instanceof Error ? err.message : 'runner_error';
-          return { tc, outcome: null, err: msg };
-        }
-      }),
-    );
+    // Run test cases sequentially so Judge0 is never flooded with parallel bursts (prevents HTTP 429)
+    for (let idx = 0; idx < params.tests.length; idx += 1) {
+      const tc = params.tests.at(idx);
+      if (!tc) continue;
+      let outcome: ExecutedTestOutcome | null = null;
+      let errMsg: string | null = null;
+      try {
+        outcome = await params.runTest(lang, code, tc);
+      } catch (err) {
+        errMsg = err instanceof Error ? err.message : 'runner_error';
+      }
 
-    for (const item of outcomes) {
-      if (item.err !== null) {
+      if (errMsg !== null) {
         return {
           valid: false,
-          validation_note: `${lang} failed ${item.tc.hidden ? 'hidden ' : ''}case ${item.tc.ord}: ${item.err}`,
+          validation_note: `${lang} failed ${tc.hidden ? 'hidden ' : ''}case ${tc.ord}: ${errMsg}`,
         };
       }
-      if (!item.outcome || !item.outcome.passed) {
+      if (!outcome || !outcome.passed) {
         return {
           valid: false,
-          validation_note: `${lang} failed ${item.tc.hidden ? 'hidden ' : ''}case ${item.tc.ord}: ${item.outcome?.status ?? 'wrong_answer'}`,
+          validation_note: `${lang} failed ${tc.hidden ? 'hidden ' : ''}case ${tc.ord}: ${outcome?.status ?? 'wrong_answer'}`,
         };
+      }
+
+      if (paceMs > 0 && idx + 1 < params.tests.length) {
+        await new Promise((r) => setTimeout(r, paceMs));
       }
     }
   }

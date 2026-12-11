@@ -199,15 +199,53 @@ export function LabQuestionsStep({
   async function draftForSession(session: SessionRow) {
     setBusyKey(`gen-${session.id}`);
     try {
-      await fn('ai-generate', {
+      const res = await fn<{ question_ids?: string[]; validated_count?: number }>('ai-generate', {
         kind: 'lab_candidates',
         course_id: course.id,
         session_id: session.id,
       });
-      onNotify(`Drafted and validated 4 candidates for S${session.n}.`, true);
+      const cnt = res.validated_count ?? res.question_ids?.length ?? 4;
+      onNotify(`Drafted and validated ${cnt} passing candidate(s) for S${session.n}.`, true);
       onRefresh();
     } catch (err) {
       onNotify(errorMessage(err), false);
+      onRefresh();
+    } finally {
+      setBusyKey(null);
+    }
+  }
+
+  async function revalidateUncheckedForSession(session: SessionRow, cands: readonly QuestionRow[]) {
+    const pending = cands.filter((q) => q.valid !== true);
+    if (pending.length === 0) return;
+    setBusyKey(`val-all-${session.id}`);
+    let passedCount = 0;
+    try {
+      for (const q of pending) {
+        setValidatingIds((prev) => ({ ...prev, [q.id]: true }));
+        try {
+          const res = await fn<{ valid: boolean; validation_note: string }>('validate-question', {
+            question_id: q.id,
+          });
+          if (res.valid) {
+            passedCount += 1;
+          } else {
+            onNotify(
+              `Stopped at "${q.title}": ${res.validation_note || 'Validation failed.'}`,
+              false,
+            );
+            onRefresh();
+            return;
+          }
+        } finally {
+          setValidatingIds((prev) => ({ ...prev, [q.id]: false }));
+        }
+      }
+      onNotify(`Validated ${passedCount} candidate(s) sequentially for S${session.n}.`, true);
+      onRefresh();
+    } catch (err) {
+      onNotify(errorMessage(err), false);
+      onRefresh();
     } finally {
       setBusyKey(null);
     }
@@ -322,22 +360,29 @@ export function LabQuestionsStep({
     setOwnErr(null);
     setBusyKey('save-own');
     try {
+      // Strictly validate the question BEFORE saving it
+      const preVal = await fn<{ valid: boolean; validation_note: string }>('validate-question', {
+        draft: {
+          course_id: course.id,
+          allowed_langs: course.allowed_langs,
+          visible_tests: ownForm.visible_tests,
+          hidden_tests: ownForm.hidden_tests,
+          references: ownForm.references,
+        },
+      });
+      if (!preVal.valid) {
+        setOwnErr(preVal.validation_note || 'Validation failed. Fix test cases or reference solution before saving.');
+        return;
+      }
+
       const qid = await rpc<string>('save_own_question', {
         p_session_id: ownModalSession.id,
         p_question: ownForm,
       });
+      await fn('validate-question', { question_id: qid }).catch(() => null);
       setOwnModalSession(null);
       setOwnForm(emptyQuestionDraft(course, outcomes));
-      onRefresh();
-      setValidatingIds((prev) => ({ ...prev, [qid]: true }));
-      try {
-        await fn('validate-question', { question_id: qid });
-        onNotify('Own question saved and validated.', true);
-      } catch (valErr) {
-        onNotify(`Question saved; validation note: ${errorMessage(valErr)}`, false);
-      } finally {
-        setValidatingIds((prev) => ({ ...prev, [qid]: false }));
-      }
+      onNotify('Question passed validation and was saved.', true);
       onRefresh();
     } catch (err) {
       setOwnErr(errorMessage(err));
@@ -362,27 +407,44 @@ export function LabQuestionsStep({
   async function confirmUpload() {
     if (!uploadModalSession || uploadItems.length === 0 || uploadErrors.length > 0) return;
     setBusyKey('upload-own');
+    const targetSession = uploadModalSession.n;
+    const targetSessionId = uploadModalSession.id;
+    let importedCount = 0;
+
     try {
-      const ids = await rpc<string[]>('import_lab_questions', {
-        p_session_id: uploadModalSession.id,
-        p_items: uploadItems,
-      });
-      const targetSession = uploadModalSession.n;
+      // Validate each uploaded question one-by-one BEFORE creating & moving to the next question
+      for (const item of uploadItems) {
+        const preVal = await fn<{ valid: boolean; validation_note: string }>('validate-question', {
+          draft: {
+            course_id: course.id,
+            allowed_langs: course.allowed_langs,
+            visible_tests: item.visible_tests,
+            hidden_tests: item.hidden_tests,
+            references: item.references,
+          },
+        });
+        if (!preVal.valid) {
+          onNotify(
+            `Stopped at "${item.title}": ${preVal.validation_note || 'Validation failed.'} (${importedCount}/${uploadItems.length} validated & saved).`,
+            false,
+          );
+          onRefresh();
+          return;
+        }
+
+        const ids = await rpc<string[]>('import_lab_questions', {
+          p_session_id: targetSessionId,
+          p_items: [item],
+        });
+        for (const qid of ids) {
+          await fn('validate-question', { question_id: qid }).catch(() => null);
+        }
+        importedCount += 1;
+      }
+
       setUploadModalSession(null);
       setUploadItems([]);
-      onRefresh();
-
-      for (const qid of ids) {
-        setValidatingIds((prev) => ({ ...prev, [qid]: true }));
-        try {
-          await fn('validate-question', { question_id: qid });
-        } catch {
-          // Validation status recorded on row / surfaced after refresh
-        } finally {
-          setValidatingIds((prev) => ({ ...prev, [qid]: false }));
-        }
-      }
-      onNotify(`Uploaded and validated ${ids.length} question(s) for S${targetSession}.`, true);
+      onNotify(`Validated and saved all ${importedCount} question(s) sequentially for S${targetSession}.`, true);
       onRefresh();
     } catch (err) {
       onNotify(errorMessage(err), false);
@@ -591,6 +653,16 @@ export function LabQuestionsStep({
                 >
                   Assist pick best 2
                 </button>
+                {cands.some((q) => q.valid !== true) ? (
+                  <button
+                    type="button"
+                    className="btn btn-teal field-sm"
+                    disabled={busyKey !== null}
+                    onClick={() => void revalidateUncheckedForSession(s, cands)}
+                  >
+                    {busyKey === `val-all-${s.id}` ? 'Validating sequentially…' : 'Validate pending sequentially'}
+                  </button>
+                ) : null}
                 <button
                   type="button"
                   className="btn field-sm"
