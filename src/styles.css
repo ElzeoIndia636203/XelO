@@ -1177,13 +1177,13 @@ th {
   position: absolute;
   right: 0;
   top: calc(100% + 6px);
-  min-width: 210px;
+  min-width: 220px;
   padding: 12px;
-  background: var(--surface, #FFFFFF);
+  background: #FFFFFF;
   border: 1px solid var(--border);
-  border-radius: 8px;
-  box-shadow: 0 8px 24px rgba(20, 20, 19, 0.14);
-  z-index: 60;
+  border-radius: 12px;
+  box-shadow: 0 12px 32px rgba(20, 20, 19, 0.16);
+  z-index: 80;
 }
 
 .calendar-grid {
@@ -1621,19 +1621,18 @@ th {
     width: 100%;
   }
 
-  /* #2 – course card score badge: stays on same line, pill */
+  /* Mobile card headers: wrap cleanly instead of crushing titles */
   .card-head {
-    flex-wrap: nowrap;
-    align-items: center;
-    gap: 6px;
+    flex-wrap: wrap;
+    align-items: flex-start;
+    gap: 8px;
   }
 
   .card-title {
-    flex: 1 1 0;
+    flex: 1 1 200px;
     min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
+    white-space: normal;
+    overflow-wrap: break-word;
   }
 
   /* #9 – pre/post status row: 2×2 grid on mobile */

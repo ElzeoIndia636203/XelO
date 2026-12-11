@@ -55,6 +55,21 @@ function classifyCourseCategory(course: Course): CourseCategory {
   return 'regular';
 }
 
+function normalizeMcqOptions(rawOpts: string[]): string[] {
+  const cleaned = rawOpts.map((o) => o.trim()).filter(Boolean);
+  if (cleaned.length <= 5) return cleaned;
+  const optStart = /^([A-Da-d1-4][).:]|-|\*)\s+/;
+  const grouped: string[] = [];
+  for (const line of cleaned) {
+    if (grouped.length === 0 || optStart.test(line)) {
+      grouped.push(line);
+    } else {
+      grouped[grouped.length - 1] = `${grouped[grouped.length - 1]} ${line}`;
+    }
+  }
+  return grouped;
+}
+
 export function StudentClassroomPage() {
   const { profile } = useSession();
   const [searchParams, setSearchParams] = useSearchParams();
@@ -341,10 +356,10 @@ export function StudentClassroomPage() {
                         ) : null}
                         {!isPrevious ? (
                           <>
-                            <Link className="btn btn-ghost field-sm" to="/student/engagements">
+                            <Link className="btn field-sm" to="/student/engagements">
                               Engagements
                             </Link>
-                            <Link className="btn btn-ghost field-sm" to="/student/assignments">
+                            <Link className="btn field-sm" to="/student/assignments">
                               Assignments
                             </Link>
                           </>
@@ -804,7 +819,7 @@ export function StudentClassroomPage() {
                                 Array.isArray(item.payload.options) &&
                                 item.payload.options.length > 0 ? (
                                   <div className="st-row-wrap">
-                                    {item.payload.options.map((opt, idx) => {
+                                    {normalizeMcqOptions(item.payload.options).map((opt, idx) => {
                                       const optVal = String(idx);
                                       return (
                                         <label

@@ -64,7 +64,7 @@ export function TestAttemptPage() {
   }
 
   return (
-    <StudentShell activeTab="home" todaySessionId={sessionId}>
+    <StudentShell activeTab="acad" todaySessionId={sessionId}>
       <div style={{ maxWidth: 760, margin: '0 auto', display: 'flex', flexDirection: 'column', gap: 16 }}>
         <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', gap: 10 }}>
           <div>
@@ -76,12 +76,14 @@ export function TestAttemptPage() {
           <Link
             className="btn"
             to={
-              sessionId
-                ? `/student/lab/${sessionId}${error && targetBank === 'pre' ? '?skipPre=1' : ''}`
-                : '/student'
+              targetBank === 'pre'
+                ? '/student/classroom'
+                : sessionId
+                  ? `/student/lab/${sessionId}`
+                  : '/student'
             }
           >
-            Back to lab
+            {targetBank === 'pre' ? 'Back to classroom' : 'Back to lab'}
           </Link>
         </div>
 

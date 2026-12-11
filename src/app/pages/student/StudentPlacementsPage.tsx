@@ -99,6 +99,7 @@ export function StudentPlacementsPage() {
   const [fieldFilter, setFieldFilter] = useState('all');
   const [remoteFilter, setRemoteFilter] = useState<'all' | 'remote' | 'hybrid' | 'onsite'>('all');
   const [expandedJobId, setExpandedJobId] = useState<string | null>(null);
+  const [visibleCount, setVisibleCount] = useState(20);
   const [syncing, setSyncing] = useState(false);
   const [statusMsg, setStatusMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [meterJob, setMeterJob] = useState<PlacementJob | null>(null);
@@ -822,7 +823,7 @@ export function StudentPlacementsPage() {
                   />
                 ) : (
                   <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-                    {activeList.map((job) => {
+                    {(section === 'explore' ? activeList.slice(0, visibleCount) : activeList).map((job) => {
                       const jdSkills =
                         job.required_skills.length > 0
                           ? job.required_skills
@@ -926,17 +927,14 @@ export function StudentPlacementsPage() {
                               <span>{job.field}</span>
                               <span>·</span>
                               <strong>{job.country || 'Global'}</strong>
-                              <span>({job.location})</span>
+                              {job.location &&
+                              job.location.toLowerCase() !== (job.country || '').toLowerCase() ? (
+                                <span>({job.location})</span>
+                              ) : null}
                               <span>·</span>
                               <span className="mono">{job.remote_type}</span>
                               <span>·</span>
                               <span className="mono">source: {job.source}</span>
-                              {job.salary_text ? (
-                                <>
-                                  <span>·</span>
-                                  <span>{job.salary_text}</span>
-                                </>
-                              ) : null}
                             </div>
 
                             {jdSkills.length > 0 ? (
@@ -954,8 +952,12 @@ export function StudentPlacementsPage() {
                               </div>
                             ) : null}
 
-                            <div style={{ fontSize: 13, color: 'var(--muted)', lineHeight: 1.55, whiteSpace: isExpanded ? 'pre-wrap' : 'normal' }}>
-                              {isExpanded || plainDesc.length <= 240 ? plainDesc : `${plainDesc.slice(0, 240)}…`}
+                            <div style={{ fontSize: 13, color: 'var(--muted)', lineHeight: 1.6, whiteSpace: isExpanded ? 'pre-wrap' : 'normal' }}>
+                              {isExpanded
+                                ? plainDesc.replace(/\s*•\s*/g, '\n• ')
+                                : plainDesc.length <= 240
+                                  ? plainDesc
+                                  : `${plainDesc.slice(0, 240)}…`}
                             </div>
 
                             <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center' }}>
@@ -1040,19 +1042,23 @@ export function StudentPlacementsPage() {
                                   {match.likelihoodLabel} chance ({match.likelihoodPct}%)
                                 </Chip>
                               </div>
-                              <button
-                                type="button"
-                                className="btn btn-primary field-sm"
-                                onClick={() => setMeterJob(job)}
-                              >
-                                Check SkillMatch Run
-                              </button>
                             </div>
                           </div>
                         </Card>
                       </div>
                       );
                     })}
+                    {section === 'explore' && activeList.length > visibleCount ? (
+                      <div style={{ display: 'flex', justifyContent: 'center', paddingTop: 8 }}>
+                        <button
+                          type="button"
+                          className="btn"
+                          onClick={() => setVisibleCount((c) => c + 20)}
+                        >
+                          Show more ({activeList.length - visibleCount} remaining)
+                        </button>
+                      </div>
+                    ) : null}
                   </div>
                 )}
               </>

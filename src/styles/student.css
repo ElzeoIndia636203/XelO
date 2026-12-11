@@ -1545,8 +1545,10 @@ html .modal.modal-wide {
 }
 
 :root.app-theme-dark .modal,
-.student-theme-dark .modal {
-  background: #14171c;
+.student-theme-dark .modal,
+:root.app-theme-dark .student-avatar-menu,
+.student-theme-dark .student-avatar-menu {
+  background: #1c1c1e;
 }
 
 /* Prevent card header badges from overflowing narrow course tiles */

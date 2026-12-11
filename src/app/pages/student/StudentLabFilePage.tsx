@@ -17,7 +17,7 @@ import {
 import { studentQueryKeys } from '../../../lib/queryClient';
 import { useSession } from '../../../lib/session';
 import { fetchAll, rpc, supabase } from '../../../lib/supabase';
-import type { Course, Department, Enrollment, Profile, School } from '../../../lib/types';
+import type { Course, CourseOutcome, Department, Enrollment, Profile, School } from '../../../lib/types';
 import { StudentShell } from './StudentShell';
 
 interface LabFileMeta {
@@ -26,6 +26,7 @@ interface LabFileMeta {
   departmentName: string;
   facultyName: string;
   course: Course;
+  outcomes: readonly CourseOutcome[];
   row: ComputedStudentReportRow;
 }
 
@@ -41,7 +42,7 @@ function LabFileDocument({
   const [openProgramKeys, setOpenProgramKeys] = useState<Set<string>>(() => new Set());
   const [verifToken, setVerifToken] = useState<string>('');
   const [revokeMsg, setRevokeMsg] = useState<string | null>(null);
-  const { course, row } = meta;
+  const { course, outcomes, row } = meta;
   const generatedAt = formatDateTimeIst(new Date().toISOString());
   const roll = row.student.roll_no ?? '—';
   const verifyId = verificationCode(course.code, row.student.roll_no ?? '', row.student.id);
@@ -347,7 +348,11 @@ function LabFileDocument({
 
         {(() => {
           const scheme = normalizeMarkingScheme(course.marking_scheme, []);
-          const coScoresPct = Array.from(row.coInternal.entries()).map(([coCode, pct]) => ({ coCode, pct }));
+          const coCodeById = new Map(outcomes.map((o) => [o.id, o.code]));
+          const coScoresPct = Array.from(row.coInternal.entries()).map(([coKey, pct]) => ({
+            coCode: coCodeById.get(coKey) ?? coKey,
+            pct,
+          }));
           const perf = computeStudentPerformanceAnalysis({
             scheme,
             avgSessionOutOf100: row.internalPct,
@@ -538,6 +543,7 @@ async function fetchMetaForStudent(
     departmentName: deptRes.data?.name ?? 'Computer Science and Engineering',
     facultyName: facRes.data?.full_name ?? 'Course Faculty',
     course: ds.course,
+    outcomes: ds.outcomes,
     row,
   };
 }

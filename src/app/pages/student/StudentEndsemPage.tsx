@@ -172,7 +172,7 @@ export function StudentEndsemPage() {
       return;
     }
 
-    const [{ data: cData }, { data: aData }, { data: statsData }] = await Promise.all([
+    const [{ data: cData }, { data: aData }, { data: labAttRows }] = await Promise.all([
       supabase.from('courses').select('id, code, title, final_status').eq('id', enr.course_id).single(),
       supabase
         .from('assessments')
@@ -180,12 +180,19 @@ export function StudentEndsemPage() {
         .eq('course_id', enr.course_id)
         .eq('batch_id', enr.batch_id)
         .maybeSingle(),
-      supabase.rpc('course_stats', { p_course_ids: [enr.course_id] }),
+      supabase
+        .from('attendance')
+        .select('state, session_id')
+        .eq('student_id', profile.id)
+        .not('session_id', 'is', null),
     ]);
 
     if (cData) setCourse(cData as CourseSummary);
-    const statRow = ((statsData ?? []) as { attendance_pct?: number }[])[0];
-    if (statRow?.attendance_pct !== undefined) setAttPct(Number(statRow.attendance_pct));
+    const attRows = (labAttRows ?? []) as { state: string }[];
+    if (attRows.length > 0) {
+      const present = attRows.filter((r) => r.state === 'present' || r.state === 'late').length;
+      setAttPct(Math.round((present / attRows.length) * 100));
+    }
 
     const aRow = (aData as StudentAssessmentRow | null) ?? null;
     setAssessment(aRow);
@@ -441,7 +448,7 @@ export function StudentEndsemPage() {
               </button>
               <button
                 type="button"
-                className="btn-primary"
+                className="btn btn-primary"
                 disabled={!allChecksPass || starting}
                 onClick={handleStartExam}
               >
