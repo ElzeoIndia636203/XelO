@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type JSX, type ReactNode } from 'react';
 import { Link, useLocation } from 'react-router-dom';
+import { GlassLayer } from '../../../components/liquid-glass/GlassSurface';
 import { FeedbackGateModal } from '../../components/FeedbackGateModal';
 import { NotificationBell } from '../../../components/NotificationBell';
 import { AppFooter, Elzeo, OfflineBanner, Wordmark } from '../../../components/ui';
@@ -181,11 +182,15 @@ export function StudentShell({
                     key={item.id}
                     to={item.to}
                     aria-current={active ? 'page' : undefined}
+                    data-glass-host={active ? '' : undefined}
                     onClick={item.id === 'lab' ? enterFullscreen : undefined}
                     className={`st-nav-link${active ? ' active' : ''}`}
                   >
-                    <span className="nav-icon st-nav-icon">{NAV_ICONS[item.id] ?? null}</span>
-                    <span className="nav-label">{item.label}</span>
+                    {active ? <GlassLayer material="tinted" tint={0.28} blur={4} pull={false} /> : null}
+                    <span className="lg-content">
+                      <span className="nav-icon st-nav-icon">{NAV_ICONS[item.id] ?? null}</span>
+                      <span className="nav-label">{item.label}</span>
+                    </span>
                   </Link>
                 );
               })}

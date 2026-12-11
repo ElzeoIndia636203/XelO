@@ -1,4 +1,5 @@
 import { useState, type ReactNode } from 'react';
+import { GlassLayer } from '../../components/liquid-glass/GlassSurface';
 import { NotificationBell } from '../../components/NotificationBell';
 import { ThemeToggle } from '../../components/ThemeToggle';
 import { AppFooter, Elzeo, Wordmark } from '../../components/ui';
@@ -60,23 +61,30 @@ export function ConsoleShell({
         </div>
 
         <nav className="console-nav">
-          {navItems.map((item) => (
-            <button
-              key={item.id}
-              type="button"
-              className="console-nav-btn"
-              aria-current={item.id === activeTab ? 'page' : undefined}
-              onClick={() => {
-                onTabChange(item.id);
-                setMobileOpen(false);
-              }}
-            >
-              <span>{item.label}</span>
-              {item.badge && item.badge > 0 ? (
-                <span className="console-nav-badge">{item.badge}</span>
-              ) : null}
-            </button>
-          ))}
+          {navItems.map((item) => {
+            const isActive = item.id === activeTab;
+            return (
+              <button
+                key={item.id}
+                type="button"
+                className="console-nav-btn"
+                aria-current={isActive ? 'page' : undefined}
+                data-glass-host={isActive ? '' : undefined}
+                onClick={() => {
+                  onTabChange(item.id);
+                  setMobileOpen(false);
+                }}
+              >
+                {isActive ? <GlassLayer material="tinted" tint={0.22} blur={4} pull={false} /> : null}
+                <span className="lg-content" style={{ width: '100%', justifyContent: 'space-between' }}>
+                  <span>{item.label}</span>
+                  {item.badge && item.badge > 0 ? (
+                    <span className="console-nav-badge">{item.badge}</span>
+                  ) : null}
+                </span>
+              </button>
+            );
+          })}
         </nav>
 
         <div
