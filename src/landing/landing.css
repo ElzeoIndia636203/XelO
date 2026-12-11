@@ -1087,6 +1087,8 @@ body::-webkit-scrollbar,
   .xl-stage-split { grid-template-columns: 1fr; }
   .xl-placements-card { padding: 36px 20px; border-radius: 26px; }
   .xl-lifecycle { grid-template-columns: 1fr; }
+  .xl-modal-body { padding: 20px 18px 22px; gap: 12px; }
+  .xl-btn-primary { white-space: nowrap; }
 }
 
 @media (prefers-reduced-motion: reduce) {

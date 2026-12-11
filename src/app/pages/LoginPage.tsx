@@ -617,7 +617,7 @@ export function LoginPage() {
                     void handlePasswordLogin();
                   }
                 }}
-                placeholder="Enter password or student PRN"
+                placeholder="Password or student PRN"
                 style={{
                   width: '100%',
                   height: 50,
