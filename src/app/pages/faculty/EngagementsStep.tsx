@@ -778,39 +778,99 @@ export function EngagementsStep({
                 )}
               </div>
 
-              {activeActivity.kind === 'kahoot_quiz' && (
-                <div style={{ marginTop: 16 }}>
-                  <div className="mono" style={{ fontSize: 11, color: 'var(--muted)', marginBottom: 8 }}>
-                    LIVE LEADERBOARD ({leaderboard.length} PARTICIPANTS)
+              {activeActivity.kind === 'kahoot_quiz' && (() => {
+                const qs = (activeActivity.content.questions as KahootQuestionItem[] | undefined) ?? [];
+                const curQ = qs[activeActivity.current_question_index];
+                const curResponses = responses.filter(
+                  (r) => r.question_index === activeActivity.current_question_index,
+                );
+                const tileColors = ['#E21B3C', '#1368CE', '#D89E00', '#26890C'];
+                const tileShapes = ['▲', '◆', '●', '■'];
+                const counts = (curQ?.options ?? []).map(
+                  (_, oi) =>
+                    curResponses.filter(
+                      (r) => (r.answer_json as { selected_index?: number })?.selected_index === oi,
+                    ).length,
+                );
+                const maxCount = Math.max(1, ...counts);
+
+                return (
+                  <div style={{ marginTop: 16, display: 'flex', flexDirection: 'column', gap: 16 }}>
+                    {curQ && (
+                      <div
+                        style={{
+                          padding: 14,
+                          borderRadius: 10,
+                          border: '1px solid var(--line)',
+                          background: 'var(--surface-2, #f8fafc)',
+                        }}
+                      >
+                        <div className="mono" style={{ fontSize: 11, color: 'var(--muted)', marginBottom: 6 }}>
+                          Q{activeActivity.current_question_index + 1}: {curQ.prompt} ({curResponses.length} responses)
+                        </div>
+                        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 10, alignItems: 'end', height: 96, paddingTop: 10 }}>
+                          {curQ.options.slice(0, 4).map((_, oi) => {
+                            const cnt = counts[oi] ?? 0;
+                            const h = Math.max(12, Math.round((cnt / maxCount) * 68));
+                            return (
+                              <div key={oi} style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 4 }}>
+                                <span className="mono" style={{ fontSize: 11, fontWeight: 700 }}>{cnt}</span>
+                                <div
+                                  style={{
+                                    width: '100%',
+                                    height: h,
+                                    borderRadius: '6px 6px 2px 2px',
+                                    background: tileColors[oi],
+                                    color: '#fff',
+                                    display: 'flex',
+                                    alignItems: 'center',
+                                    justifyContent: 'center',
+                                    fontSize: 12,
+                                  }}
+                                >
+                                  {tileShapes[oi]}
+                                </div>
+                              </div>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    )}
+
+                    <div>
+                      <div className="mono" style={{ fontSize: 11, color: 'var(--muted)', marginBottom: 8 }}>
+                        LIVE LEADERBOARD ({leaderboard.length} PARTICIPANTS)
+                      </div>
+                      {leaderboard.length === 0 ? (
+                        <div style={{ fontSize: 13, color: 'var(--muted)' }}>Waiting for student responses…</div>
+                      ) : (
+                        <table>
+                          <thead>
+                            <tr>
+                              <th>Rank</th>
+                              <th>Student</th>
+                              <th style={{ textAlign: 'right' }}>Points</th>
+                              <th style={{ textAlign: 'right' }}>Correct</th>
+                            </tr>
+                          </thead>
+                          <tbody>
+                            {leaderboard.map((row, idx) => (
+                              <tr key={row.student_id}>
+                                <td className="mono">#{idx + 1}</td>
+                                <td>
+                                  {row.full_name} {row.roll_no ? `(${row.roll_no})` : ''}
+                                </td>
+                                <td className="mono" style={{ textAlign: 'right' }}>{row.total_points}</td>
+                                <td className="mono" style={{ textAlign: 'right' }}>{row.correct_count}</td>
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
+                      )}
+                    </div>
                   </div>
-                  {leaderboard.length === 0 ? (
-                    <div style={{ fontSize: 13, color: 'var(--muted)' }}>Waiting for student responses…</div>
-                  ) : (
-                    <table>
-                      <thead>
-                        <tr>
-                          <th>Rank</th>
-                          <th>Student</th>
-                          <th style={{ textAlign: 'right' }}>Points</th>
-                          <th style={{ textAlign: 'right' }}>Correct</th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {leaderboard.map((row, idx) => (
-                          <tr key={row.student_id}>
-                            <td className="mono">#{idx + 1}</td>
-                            <td>
-                              {row.full_name} {row.roll_no ? `(${row.roll_no})` : ''}
-                            </td>
-                            <td className="mono" style={{ textAlign: 'right' }}>{row.total_points}</td>
-                            <td className="mono" style={{ textAlign: 'right' }}>{row.correct_count}</td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  )}
-                </div>
-              )}
+                );
+              })()}
 
               {activeActivity.kind === 'wordcloud' && (
                 <div style={{ marginTop: 16, display: 'flex', flexDirection: 'column', gap: 12 }}>

@@ -17,6 +17,15 @@ import type {
 } from '../../../lib/types';
 import { StudentShell } from './StudentShell';
 
+const QUIZ_TILES = [
+  { bg: '#E21B3C', shape: '▲', label: 'Triangle' },
+  { bg: '#1368CE', shape: '◆', label: 'Diamond' },
+  { bg: '#D89E00', shape: '●', label: 'Circle' },
+  { bg: '#26890C', shape: '■', label: 'Square' },
+  { bg: '#0AA3A3', shape: '★', label: 'Star' },
+  { bg: '#864CBF', shape: '⬢', label: 'Hex' },
+] as const;
+
 const KIND_LABELS: Record<EngagementActivity['kind'], string> = {
   kahoot_quiz: 'Live Quiz',
   flashcards: 'Flashcards',
@@ -62,9 +71,12 @@ export function StudentEngagementsPage({ embeddedCourseId }: { embeddedCourseId?
   const [fsLost, setFsLost] = useState(false);
   const [msg, setMsg] = useState<{ text: string; ok: boolean } | null>(null);
 
-  // Kahoot state
+  // Live Quiz state
   const [secondsLeft, setSecondsLeft] = useState(0);
   const [answeredQs, setAnsweredQs] = useState<Set<number>>(new Set());
+  const [selectedAnswers, setSelectedAnswers] = useState<Map<number, number>>(new Map());
+  const [earnedPtsMap, setEarnedPtsMap] = useState<Map<number, number>>(new Map());
+  const [streak, setStreak] = useState(0);
   const [leaderboard, setLeaderboard] = useState<EngagementLeaderboardRow[]>([]);
 
   // Flashcards state
@@ -206,6 +218,9 @@ export function StudentEngagementsPage({ embeddedCourseId }: { embeddedCourseId?
   const enterActivity = async (act: EngagementActivity) => {
     setMsg(null);
     setAnsweredQs(new Set());
+    setSelectedAnswers(new Map());
+    setEarnedPtsMap(new Map());
+    setStreak(0);
     setCardIdx(0);
     setFlipped(false);
     setMatchedMap({});
@@ -237,6 +252,9 @@ export function StudentEngagementsPage({ embeddedCourseId }: { embeddedCourseId?
       );
       if (insErr) throw insErr;
       setAnsweredQs(new Set([...answeredQs, qIdx]));
+      setSelectedAnswers((prev) => new Map(prev).set(qIdx, optIdx));
+      setEarnedPtsMap((prev) => new Map(prev).set(qIdx, pts));
+      setStreak((s) => (isCorrect ? s + 1 : 0));
     } catch (e) {
       setMsg({ text: errorMessage(e), ok: false });
     }
@@ -441,85 +459,325 @@ export function StudentEngagementsPage({ embeddedCourseId }: { embeddedCourseId?
               const qIdx = liveActivity.current_question_index;
               const q = qs[qIdx];
               const answered = answeredQs.has(qIdx);
+              const chosenIdx = selectedAnswers.get(qIdx);
+              const timedOut = liveActivity.status === 'live' && secondsLeft === 0 && !answered;
+              const reveal = answered || timedOut || liveActivity.status !== 'live';
+              const qLimit = q?.timer_seconds || liveActivity.timer_seconds || 20;
+              const timerPct = qLimit > 0 ? Math.max(0, Math.min(100, (secondsLeft / qLimit) * 100)) : 0;
+              const myScore = leaderboard.find((r) => r.student_id === profile?.id)?.total_points ?? 0;
+              const isDone = liveActivity.status !== 'live';
+
               return (
-                <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-                  {q ? (
-                    <Card
-                      title={`Question ${qIdx + 1} of ${qs.length}`}
-                      actions={
-                        <Chip tone={liveActivity.status === 'live' ? 'warn' : 'good'}>
-                          {liveActivity.status === 'live' ? `Time left: ${secondsLeft}s` : 'Quiz finished'}
-                        </Chip>
-                      }
-                    >
-                      <div style={{ fontSize: 18, fontWeight: 600 }}>{q.prompt}</div>
+                <div
+                  style={{
+                    display: 'flex',
+                    flexDirection: 'column',
+                    gap: 16,
+                    padding: 20,
+                    borderRadius: 18,
+                    background: 'linear-gradient(135deg, #2b1055 0%, #46178f 55%, #1e3a8a 100%)',
+                    color: '#FFFFFF',
+                    boxShadow: '0 20px 48px rgba(15, 23, 42, 0.35)',
+                  }}
+                >
+                  {/* Top Segmented Progress Bar */}
+                  {qs.length > 0 && (
+                    <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
+                      {qs.map((_, i) => (
+                        <div
+                          key={i}
+                          style={{
+                            flex: 1,
+                            height: 6,
+                            borderRadius: 999,
+                            background: i <= qIdx || isDone ? '#FFFFFF' : 'rgba(255,255,255,0.28)',
+                            transition: 'background 200ms ease',
+                          }}
+                        />
+                      ))}
+                      <span className="mono" style={{ fontSize: 12, fontWeight: 700, marginLeft: 8 }}>
+                        {Math.min(qIdx + 1, qs.length)} / {qs.length}
+                      </span>
+                    </div>
+                  )}
+
+                  {!isDone && q ? (
+                    <>
+                      {/* Question Prompt Card */}
                       <div
                         style={{
-                          marginTop: 16,
-                          display: 'grid',
-                          gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))',
-                          gap: 10,
+                          background: 'rgba(255,255,255,0.96)',
+                          color: '#141413',
+                          borderRadius: 14,
+                          padding: '20px 24px',
+                          textAlign: 'center',
+                          boxShadow: '0 8px 24px rgba(0,0,0,0.18)',
                         }}
                       >
-                        {q.options.map((opt, oi) => (
-                          <button
-                            key={oi}
-                            type="button"
-                            disabled={answered || (liveActivity.status === 'live' && secondsLeft === 0)}
-                            onClick={() => void submitKahootAnswer(qIdx, oi, q)}
-                            style={{
-                              padding: 16,
-                              borderRadius: 10,
-                              textAlign: 'left',
-                              fontSize: 14,
-                              fontWeight: 500,
-                              cursor: 'pointer',
-                              border:
-                                answered && oi === q.correct_index
-                                  ? '2px solid var(--good)'
-                                  : '1px solid var(--line)',
-                              background:
-                                answered && oi === q.correct_index ? 'rgba(16, 185, 129, 0.1)' : 'var(--surface)',
-                            }}
-                          >
-                            {opt}
-                          </button>
-                        ))}
+                        <div className="mono" style={{ fontSize: 11, color: '#6B6A63', marginBottom: 6 }}>
+                          QUESTION {qIdx + 1} OF {qs.length}
+                        </div>
+                        <div style={{ fontSize: 20, fontWeight: 700, lineHeight: 1.35 }}>{q.prompt}</div>
                       </div>
-                      {answered && (
-                        <div style={{ marginTop: 12, fontSize: 13, fontWeight: 600, color: 'var(--accent)' }}>
-                          Answer recorded! Waiting for next question or leaderboard…
+
+                      {/* Immediate Feedback Banner */}
+                      {reveal && (
+                        <div
+                          style={{
+                            padding: '10px 16px',
+                            borderRadius: 10,
+                            display: 'flex',
+                            justifyContent: 'space-between',
+                            alignItems: 'center',
+                            fontWeight: 700,
+                            fontSize: 14,
+                            background:
+                              chosenIdx === q.correct_index ? '#26890C' : '#E21B3C',
+                            boxShadow: '0 4px 12px rgba(0,0,0,0.2)',
+                          }}
+                        >
+                          <span>
+                            {chosenIdx === q.correct_index
+                              ? `✓ Correct! +${earnedPtsMap.get(qIdx) ?? 0} pts`
+                              : timedOut
+                                ? '✕ Time is up!'
+                                : '✕ Incorrect'}
+                          </span>
+                          {streak > 1 && <span>🔥 Streak: {streak}</span>}
                         </div>
                       )}
-                    </Card>
+
+                      {/* 2x2 Colorblind-Accessible 3D Answer Tiles */}
+                      <div
+                        style={{
+                          display: 'grid',
+                          gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))',
+                          gap: 12,
+                        }}
+                      >
+                        {q.options.map((opt, oi) => {
+                          const theme = QUIZ_TILES[oi % QUIZ_TILES.length] ?? QUIZ_TILES[0];
+                          const isCorrectOpt = oi === q.correct_index;
+                          const isChosen = chosenIdx === oi;
+                          const dimmed = reveal && !isCorrectOpt && !isChosen;
+                          return (
+                            <button
+                              key={oi}
+                              type="button"
+                              disabled={answered || timedOut}
+                              onClick={() => void submitKahootAnswer(qIdx, oi, q)}
+                              style={{
+                                position: 'relative',
+                                minHeight: 78,
+                                padding: '16px 42px 16px 46px',
+                                borderRadius: 8,
+                                border: 'none',
+                                borderBottom: '4px solid rgba(0,0,0,0.28)',
+                                background: reveal && isCorrectOpt ? '#26890C' : theme.bg,
+                                color: '#FFFFFF',
+                                textAlign: 'left',
+                                fontSize: 15,
+                                fontWeight: 700,
+                                cursor: answered || timedOut ? 'default' : 'pointer',
+                                opacity: dimmed ? 0.4 : 1,
+                                transition: 'transform 120ms ease, opacity 180ms ease',
+                                display: 'flex',
+                                alignItems: 'center',
+                              }}
+                            >
+                              <span
+                                aria-hidden="true"
+                                style={{
+                                  position: 'absolute',
+                                  left: 14,
+                                  top: '50%',
+                                  transform: 'translateY(-50%)',
+                                  fontSize: 18,
+                                  opacity: 0.92,
+                                }}
+                              >
+                                {theme.shape}
+                              </span>
+                              <span>{opt}</span>
+                              {reveal && (isCorrectOpt || isChosen) && (
+                                <span
+                                  style={{
+                                    position: 'absolute',
+                                    right: 12,
+                                    top: '50%',
+                                    transform: 'translateY(-50%)',
+                                    width: 24,
+                                    height: 24,
+                                    borderRadius: 999,
+                                    background: '#FFFFFF',
+                                    color: isCorrectOpt ? '#26890C' : '#E21B3C',
+                                    display: 'inline-flex',
+                                    alignItems: 'center',
+                                    justifyContent: 'center',
+                                    fontSize: 13,
+                                    fontWeight: 800,
+                                  }}
+                                >
+                                  {isCorrectOpt ? '✓' : '✕'}
+                                </span>
+                              )}
+                            </button>
+                          );
+                        })}
+                      </div>
+
+                      {/* Horizontal Countdown Bar */}
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                        <div
+                          style={{
+                            flex: 1,
+                            height: 10,
+                            borderRadius: 999,
+                            background: 'rgba(255,255,255,0.2)',
+                            overflow: 'hidden',
+                          }}
+                        >
+                          <div
+                            style={{
+                              width: `${timerPct}%`,
+                              height: '100%',
+                              background: secondsLeft <= 5 ? '#FF3B30' : '#38BDF8',
+                              transition: 'width 400ms linear',
+                            }}
+                          />
+                        </div>
+                        <span className="mono" style={{ fontSize: 14, fontWeight: 700, minWidth: 34, textAlign: 'right' }}>
+                          {secondsLeft}s
+                        </span>
+                      </div>
+                    </>
                   ) : null}
 
-                  <Card title="Leaderboard">
+                  {/* Final Stepped Podium when Quiz Completed */}
+                  {isDone && leaderboard.length > 0 && (
+                    <div
+                      style={{
+                        display: 'flex',
+                        justifyContent: 'center',
+                        alignItems: 'flex-end',
+                        gap: 14,
+                        paddingTop: 18,
+                      }}
+                    >
+                      {[1, 0, 2].map((rankIdx) => {
+                        const row = leaderboard[rankIdx];
+                        if (!row) return null;
+                        const heights = [130, 96, 76];
+                        const colors = ['#F59E0B', '#94A3B8', '#B45309'];
+                        return (
+                          <div
+                            key={row.student_id}
+                            style={{
+                              flex: '0 1 160px',
+                              display: 'flex',
+                              flexDirection: 'column',
+                              alignItems: 'center',
+                              textAlign: 'center',
+                            }}
+                          >
+                            <div style={{ fontSize: 13, fontWeight: 700, marginBottom: 4 }}>{row.full_name}</div>
+                            <div className="mono" style={{ fontSize: 11, opacity: 0.85, marginBottom: 8 }}>
+                              {row.total_points} pts
+                            </div>
+                            <div
+                              style={{
+                                width: '100%',
+                                height: heights[rankIdx],
+                                borderRadius: '10px 10px 0 0',
+                                background: colors[rankIdx],
+                                display: 'flex',
+                                alignItems: 'center',
+                                justifyContent: 'center',
+                                fontSize: 28,
+                                fontWeight: 800,
+                                boxShadow: '0 8px 20px rgba(0,0,0,0.25)',
+                              }}
+                            >
+                              {rankIdx + 1}
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
+
+                  {/* Scoreboard */}
+                  <div
+                    style={{
+                      background: 'rgba(15, 23, 42, 0.45)',
+                      backdropFilter: 'blur(12px)',
+                      border: '1px solid rgba(255,255,255,0.16)',
+                      borderRadius: 12,
+                      padding: 14,
+                    }}
+                  >
+                    <div className="mono" style={{ fontSize: 11, opacity: 0.8, marginBottom: 8 }}>
+                      SCOREBOARD (TOP 5)
+                    </div>
                     {leaderboard.length === 0 ? (
-                      <div style={{ fontSize: 13, color: 'var(--muted)' }}>
-                        Scores will appear here as students answer.
-                      </div>
+                      <div style={{ fontSize: 13, opacity: 0.8 }}>Scores will appear here as students answer.</div>
                     ) : (
-                      <table>
-                        <thead>
-                          <tr>
-                            <th>Rank</th>
-                            <th>Student</th>
-                            <th style={{ textAlign: 'right' }}>Points</th>
-                          </tr>
-                        </thead>
-                        <tbody>
-                          {leaderboard.map((row, idx) => (
-                            <tr key={row.student_id}>
-                              <td className="mono">#{idx + 1}</td>
-                              <td>{row.full_name} ({row.roll_no})</td>
-                              <td className="mono" style={{ textAlign: 'right' }}>{row.total_points} pts</td>
-                            </tr>
-                          ))}
-                        </tbody>
-                      </table>
+                      <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+                        {leaderboard.slice(0, 5).map((row, idx) => {
+                          const isMe = row.student_id === profile?.id;
+                          return (
+                            <div
+                              key={row.student_id}
+                              style={{
+                                display: 'flex',
+                                justifyContent: 'space-between',
+                                alignItems: 'center',
+                                padding: '8px 12px',
+                                borderRadius: 8,
+                                background: isMe ? 'rgba(255,255,255,0.22)' : 'rgba(255,255,255,0.08)',
+                                fontWeight: isMe ? 700 : 500,
+                                fontSize: 13,
+                              }}
+                            >
+                              <span>
+                                <strong className="mono" style={{ marginRight: 8 }}>#{idx + 1}</strong>
+                                {row.full_name} {row.roll_no ? `(${row.roll_no})` : ''}
+                              </span>
+                              <span className="mono">{row.total_points} pts</span>
+                            </div>
+                          );
+                        })}
+                      </div>
                     )}
-                  </Card>
+                  </div>
+
+                  {/* Persistent Bottom Player Status Bar */}
+                  <div
+                    style={{
+                      display: 'flex',
+                      justifyContent: 'space-between',
+                      alignItems: 'center',
+                      borderTop: '1px solid rgba(255,255,255,0.18)',
+                      paddingTop: 10,
+                      fontSize: 13,
+                    }}
+                  >
+                    <span>
+                      <strong>{profile?.full_name || 'Student'}</strong>{' '}
+                      <span className="mono" style={{ opacity: 0.8 }}>{profile?.roll_no || ''}</span>
+                    </span>
+                    <span
+                      className="mono"
+                      style={{
+                        background: 'rgba(255,255,255,0.2)',
+                        padding: '4px 10px',
+                        borderRadius: 999,
+                        fontWeight: 700,
+                      }}
+                    >
+                      {myScore} pts
+                    </span>
+                  </div>
                 </div>
               );
             })()}
