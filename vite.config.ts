@@ -12,6 +12,10 @@ function sitemapPlugin(siteUrl: string): Plugin {
         '<?xml version="1.0" encoding="UTF-8"?>',
         '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">',
         `  <url><loc>${base}/</loc></url>`,
+        `  <url><loc>${base}/placements</loc></url>`,
+        `  <url><loc>${base}/pricing</loc></url>`,
+        `  <url><loc>${base}/privacy</loc></url>`,
+        `  <url><loc>${base}/terms</loc></url>`,
         `  <url><loc>${base}/app/login</loc></url>`,
         '</urlset>',
         '',
@@ -32,6 +36,7 @@ export default defineConfig(({ mode }) => {
       rollupOptions: {
         input: {
           main: resolve(import.meta.dirname, 'index.html'),
+          signin: resolve(import.meta.dirname, 'signin.html'),
           app: resolve(import.meta.dirname, 'app/index.html'),
         },
         output: {

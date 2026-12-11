@@ -106,3 +106,9 @@ The PRD's API groups map to database functions (`rpc`) and edge functions. The c
 
 - **OTP sign-in for first-time invited users (`src/app/pages/LoginPage.tsx`):** Switched `signInWithOtp` from `shouldCreateUser: false` to `shouldCreateUser: true`. With `shouldCreateUser: false`, GoTrue rejects invited users who have a `public.invites` row but no `auth.users` row yet (`422 otp_disabled`) before the database sign-up gate runs. Invites and email domains remain strictly enforced server-side by `preflight_sign_in` and the `auth.users` `BEFORE INSERT` trigger (`0003_workflows.sql`).
 - **Gemini LLM provider (`supabase/functions/_shared/llm.ts`):** Added native Gemini API support (`GEMINI_API_KEY`, defaulting `AI_MODEL` to `gemini-2.5-flash` with `responseMimeType: 'application/json'`) while retaining `ANTHROPIC_API_KEY` fallback.
+
+## Public Website, `/signin`, Legal & Contact Function — 2026-12-12
+
+- **Self-hosted `@fontsource/figtree` (`5.3.1`):** Installed under Apache/SIL OFL to power the public landing, `/signin`, `/privacy`, `/terms`, `/placements`, and `/pricing` pages locally with zero runtime Google Fonts CDN calls (`font-src 'self'`).
+- **Standalone `/signin` (`signin.html`, `src/signin/main.ts`):** Added a lightweight multi-entry Vite build target styled from `Main.dc.html` without the role switch (per single-signin rule), wired directly to `preflight-sign-in`, `student-password-login`, `login-otp`, password sign-in/reset, and Google/Microsoft OAuth while keeping `/app/login` active for SPA deep links.
+- **Contact Form via ZeptoMail (`functions/api/contact.ts`):** Added a Cloudflare Pages Function at `POST /api/contact` that emails `connect@flyy4.com` through ZeptoMail when `ZEPTO_API_KEY` is configured and returns a structured `mailto` fallback otherwise.

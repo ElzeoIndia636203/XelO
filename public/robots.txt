@@ -1,4 +1,5 @@
 User-agent: *
 Allow: /
 Disallow: /app/
+Disallow: /signin
 Sitemap: https://xeio.in/sitemap.xml

@@ -827,9 +827,15 @@ export function LoginPage() {
           </div>
         ) : null}
 
-        <div style={{ fontSize: 12, color: 'var(--muted)' }}>
+        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 12, fontSize: 12, color: 'var(--muted)' }}>
           <a href="/" style={{ color: 'var(--teal)', fontWeight: 500 }}>
             ← Back to XeIO overview
+          </a>
+          <a href="/privacy.html" style={{ color: 'var(--muted)' }}>
+            Privacy
+          </a>
+          <a href="/terms.html" style={{ color: 'var(--muted)' }}>
+            Terms
           </a>
         </div>
         <AppFooter forceLight />

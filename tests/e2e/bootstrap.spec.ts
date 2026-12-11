@@ -14,10 +14,23 @@ test('landing and app login serve expected security headers and pass axe', async
   expect(landingHeaders['x-content-type-options']).toBe('nosniff');
 
   await expect(page.getByRole('heading', { level: 1 })).toContainText(
-    'Every lab, planned, run and reported without the paperwork.',
+    'Are you ready to upgrade to an AI-enabled campus?',
   );
   const landingAxe = await new AxeBuilder({ page }).analyze();
   expect(landingAxe.violations.filter((v) => v.impact === 'serious' || v.impact === 'critical')).toEqual([]);
+
+  const signinRes = await page.goto('/signin');
+  expect(signinRes?.status()).toBe(200);
+  await expect(page.getByRole('heading', { level: 1 })).toContainText('Welcome back');
+  const signinAxe = await new AxeBuilder({ page }).analyze();
+  expect(signinAxe.violations.filter((v) => v.impact === 'serious' || v.impact === 'critical')).toEqual([]);
+
+  for (const subPath of ['/privacy.html', '/terms.html', '/placements.html', '/pricing.html']) {
+    const res = await page.goto(subPath);
+    expect(res?.status()).toBe(200);
+    const axe = await new AxeBuilder({ page }).analyze();
+    expect(axe.violations.filter((v) => v.impact === 'serious' || v.impact === 'critical')).toEqual([]);
+  }
 
   const appRes = await page.goto('/app/login');
   expect(appRes?.status()).toBe(200);

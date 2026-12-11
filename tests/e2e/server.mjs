@@ -13,6 +13,8 @@ const MIME = {
   '.json': 'application/json; charset=utf-8',
   '.svg': 'image/svg+xml',
   '.png': 'image/png',
+  '.webp': 'image/webp',
+  '.ico': 'image/x-icon',
   '.woff': 'font/woff',
   '.woff2': 'font/woff2',
   '.wasm': 'application/wasm',
@@ -59,6 +61,10 @@ const server = createServer((req, res) => {
   let filePath = join(distDir, pathname === '/' ? 'index.html' : pathname);
   if (existsSync(filePath) && statSync(filePath).isDirectory()) {
     filePath = join(filePath, 'index.html');
+  }
+
+  if (!existsSync(filePath) && existsSync(`${filePath}.html`)) {
+    filePath = `${filePath}.html`;
   }
 
   if (!existsSync(filePath) && pathname.startsWith('/app')) {

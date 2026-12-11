@@ -274,14 +274,14 @@ html:root.app-theme-light body {
   --assist-tint: rgba(194, 65, 12, 0.11);
   --danger: #B91C1C;
   --danger-tint: rgba(185, 28, 28, 0.11);
-  --brand-light: #007AFF;
+  --brand-light: #0a5ad4;
   --assist-bg: rgba(194, 65, 12, 0.11);
   --bg-subtle: rgba(242, 242, 247, 0.78);
   --bg: var(--paper);
   --text: var(--ink);
   --ink-2: var(--muted);
   --ink-3: var(--faint);
-  --accent: #007AFF;
+  --accent: #0a5ad4;
   --ok: #0B705E;
   --bad: #B91C1C;
   color: var(--ink);
@@ -443,19 +443,19 @@ html .btn:active:not(:disabled) {
 }
 
 html .btn-primary {
-  background: #007AFF;
+  background: #0a5ad4;
   color: #FFFFFF;
-  border-color: rgba(0, 122, 255, 0.4);
+  border-color: rgba(10, 90, 212, 0.45);
   box-shadow:
     inset 0 1px 0 rgba(255, 255, 255, 0.25),
-    0 4px 14px rgba(0, 122, 255, 0.26);
+    0 4px 14px rgba(10, 90, 212, 0.26);
 }
 
 html .btn-primary:hover:not(:disabled) {
-  background: #1A88FF;
+  background: #0848b0;
   box-shadow:
     inset 0 1px 0 rgba(255, 255, 255, 0.3),
-    0 6px 18px rgba(0, 122, 255, 0.34);
+    0 6px 18px rgba(10, 90, 212, 0.34);
 }
 
 html .btn-teal {

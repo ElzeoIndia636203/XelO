@@ -1,0 +1,7 @@
+/login       /signin            301
+/sign-in     /signin            301
+/privacy     /privacy.html      200
+/terms       /terms.html        200
+/placements  /placements.html   200
+/pricing     /pricing.html      200
+/app/*       /app/index.html    200
