@@ -9,6 +9,16 @@
 @import '@fontsource/ibm-plex-serif/600.css';
 @import './styles/student.css';
 
+/* Alias tokens used across components. Declared per element so they follow each theme's own
+   --border / --surface-alt / --teal (a :root-only alias would freeze the light values). */
+*,
+::before,
+::after {
+  --line: var(--border);
+  --surface-2: var(--surface-alt);
+  --good: var(--teal);
+}
+
 :root {
   --rail: #141413;
   --paper: #F4F3EF;
