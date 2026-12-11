@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
+import { AttendanceRegisterCard } from '../../components/AttendanceRegisterCard';
 import { PrintableReportFrame } from '../../../components/DigitalReportFooter';
-import { Banner, Card, Chip, Empty, Kpis, Loading } from '../../../components/ui';
+import { Banner, Card, Chip, Empty, Kpis, Loading, Seg } from '../../../components/ui';
 import { downloadCsv } from '../../../lib/csv';
 import { errorMessage } from '../../../lib/errors';
 import { formatDateIst, formatDateTimeIst, todayIso } from '../../../lib/format';
@@ -119,6 +120,7 @@ export function ClassAttendanceStep({
   const [lowAlertSentAt, setLowAlertSentAt] = useState<string | null>(null);
   const [nowTick, setNowTick] = useState(() => Date.now());
   const [filterMode, setFilterMode] = useState<'all' | 'low75' | 'overridden'>('all');
+  const [attendanceSection, setAttendanceSection] = useState<'session' | 'overall'>('session');
 
   const resolvedSessionId =
     selectedSessionId && sortedSessions.some((s) => s.id === selectedSessionId)
@@ -678,6 +680,56 @@ export function ClassAttendanceStep({
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+      <div
+        className="no-print"
+        style={{
+          display: 'flex',
+          flexWrap: 'wrap',
+          justifyContent: 'space-between',
+          alignItems: 'center',
+          gap: 10,
+        }}
+      >
+        <Seg
+          label="Class attendance sections"
+          options={[
+            { value: 'session', label: '1. Session attendance' },
+            { value: 'overall', label: '2. Overall attendance (Register)' },
+          ]}
+          value={attendanceSection}
+          onChange={(val) => setAttendanceSection(val)}
+        />
+        <span style={{ fontSize: 12, color: 'var(--muted)' }}>
+          {attendanceSection === 'session'
+            ? 'Approve session attendance below to update the dynamic Overall Attendance Register.'
+            : 'Dynamic register initialized from approved batches & session plan; included in the Course File.'}
+        </span>
+      </div>
+
+      {attendanceSection === 'overall' ? (
+        <PrintableReportFrame
+          facultyName={profile?.full_name ?? 'Course Faculty'}
+          timestamp={generatedStamp}
+          universityName={institution?.name ?? 'Sanjivani University'}
+          officialTitle="Official Overall Attendance Register"
+          officialSubtitle={`${course.code} · ${course.title} · Semester ${course.semester} · ${course.academic_year}`}
+        >
+          <AttendanceRegisterCard
+            courseCode={course.code}
+            courseTitle={course.title}
+            batches={batches}
+            sessions={sortedSessions}
+            enrollments={enrollments}
+            profiles={studentProfiles}
+            sessionRuns={courseRuns}
+            attendance={courseAttendance}
+            minThresholdPct={minAttThreshold}
+            initialBatchFilterId="all"
+            onPrintPdf={() => window.print()}
+          />
+        </PrintableReportFrame>
+      ) : (
+        <>
       {/* Top toolbar */}
       <div className="no-print">
       <Card>
@@ -835,6 +887,15 @@ export function ClassAttendanceStep({
               <span className="mono" style={{ color: 'var(--good)' }}>
                 Confirmed {formatDateTimeIst(confirmedAtIso)}
               </span>
+            ) : null}
+            {isConfirmedInPortal ? (
+              <button
+                type="button"
+                className="btn field-sm"
+                onClick={() => setAttendanceSection('overall')}
+              >
+                View overall register →
+              </button>
             ) : null}
           </div>
 
@@ -1178,12 +1239,14 @@ export function ClassAttendanceStep({
               <Banner tone="info">
                 Portal liveness automatically updates student status above when &gt;80% of class duration is
                 reached. Review any manual overrides and click <strong>Confirm attendance</strong> to publish to
-                the common student &amp; HOD attendance portal.
+                the common student &amp; HOD attendance portal and update the Overall Attendance Register.
               </Banner>
             </div>
           ) : null}
         </div>
       </PrintableReportFrame>
+        </>
+      )}
     </div>
   );
 }

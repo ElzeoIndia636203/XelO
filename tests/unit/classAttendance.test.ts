@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
+  buildOverallAttendanceRegister,
+  buildOverallRegisterTableData,
   computeClassAttendanceRow,
   computeLivenessPct,
   detectLowAttendanceStudents,
@@ -167,5 +169,92 @@ describe('classAttendance logic', () => {
     expect(formatDurationSeconds(0)).toBe('0m 00s');
     expect(formatDurationSeconds(125)).toBe('2m 05s');
     expect(formatDurationSeconds(3665)).toBe('1h 01m');
+  });
+
+  it('builds a dynamic conventional attendance register aligned to approved batches and sessions', () => {
+    const batches = [
+      { id: 'b1', name: 'Batch A', class_code: 'AAA' },
+      { id: 'b2', name: 'Batch B', class_code: 'BBB' },
+    ];
+    const sessions = [
+      { id: 's2', n: 2, topic: 'Loops', scheduled_date: '2026-12-09', status: 'active' as const },
+      { id: 's1', n: 1, topic: 'I/O', scheduled_date: '2026-12-02', status: 'conducted' as const },
+      { id: 's3', n: 3, topic: 'Arrays', scheduled_date: '2026-12-16', status: 'none' as const },
+    ];
+    const profiles = [
+      { id: 'u2', full_name: 'Pratik Thorat', roll_no: '2126PMIM1039', email: 'pratik@sanjivani.edu.in' },
+      { id: 'u1', full_name: 'Gowtham Manivel', roll_no: '101', email: 'gowtham@sanjivani.edu.in' },
+      { id: 'u3', full_name: 'Asha Kale', roll_no: '201', email: 'asha@sanjivani.edu.in' },
+    ];
+    const enrollments = [
+      { student_id: 'u2', batch_id: 'b1' },
+      { student_id: 'u1', batch_id: 'b1' },
+      { student_id: 'u3', batch_id: 'b2' },
+    ];
+    const sessionRuns = [
+      { id: 'r1', session_id: 's1', batch_id: 'b1', attendance_done: true },
+      { id: 'r2', session_id: 's2', batch_id: 'b1', attendance_done: true },
+      { id: 'r3', session_id: 's1', batch_id: 'b2', attendance_done: true },
+    ];
+    const attendance = [
+      { session_run_id: 'r1', student_id: 'u1', state: 'present' as const },
+      { session_run_id: 'r1', student_id: 'u2', state: 'late' as const },
+      { session_run_id: 'r2', student_id: 'u1', state: 'absent' as const },
+      { session_run_id: 'r2', student_id: 'u2', state: 'present' as const },
+      { session_run_id: 'r3', student_id: 'u3', state: 'absent' as const },
+    ];
+
+    const fullRegister = buildOverallAttendanceRegister({
+      batches,
+      sessions,
+      enrollments,
+      profiles,
+      sessionRuns,
+      attendance,
+      minThresholdPct: 75,
+    });
+
+    // Sorted sessions S1, S2, S3
+    expect(fullRegister.sessions.map((s) => s.n)).toEqual([1, 2, 3]);
+    expect(fullRegister.totalStudents).toBe(3);
+    expect(fullRegister.conductedSessionsCount).toBe(2);
+    expect(fullRegister.belowThresholdCount).toBe(2); // u1 at 50%, u3 at 0%
+
+    // Ordered naturally by roll number (101, 201, 2126PMIM1039)
+    expect(fullRegister.rows.map((r) => r.rollNo)).toEqual(['101', '201', '2126PMIM1039']);
+    const u1 = fullRegister.rows[0]!;
+    expect(u1.cells.map((c) => c.mark)).toEqual(['P', 'A', '—']);
+    expect(u1.attendedCount).toBe(1);
+    expect(u1.conductedCount).toBe(2);
+    expect(u1.attendancePct).toBe(50);
+    expect(u1.belowThreshold).toBe(true);
+
+    const u2 = fullRegister.rows[2]!;
+    expect(u2.cells.map((c) => c.mark)).toEqual(['L', 'P', '—']);
+    expect(u2.attendedCount).toBe(2);
+    expect(u2.conductedCount).toBe(2);
+    expect(u2.attendancePct).toBe(100);
+    expect(u2.belowThreshold).toBe(false);
+
+    // Filter to Batch A only
+    const batchAReg = buildOverallAttendanceRegister({
+      batches,
+      sessions,
+      enrollments,
+      profiles,
+      sessionRuns,
+      attendance,
+      batchFilterId: 'b1',
+    });
+    expect(batchAReg.totalStudents).toBe(2);
+    expect(batchAReg.sessions[0]!.presentCount).toBe(1);
+    expect(batchAReg.sessions[0]!.lateCount).toBe(1);
+    expect(batchAReg.sessions[0]!.markedCount).toBe(2);
+
+    const csv = buildOverallRegisterTableData(batchAReg);
+    expect(csv.headers).toContain('S1 (2026-12-02)');
+    expect(csv.headers).toContain('Attendance %');
+    expect(csv.rows).toHaveLength(3); // 2 students + 1 summary row
+    expect(csv.rows[2]![1]).toBe('TOTAL PRESENT');
   });
 });

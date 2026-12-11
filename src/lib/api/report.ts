@@ -637,7 +637,7 @@ export function computeReport(data: CourseReportDataset): ComputedCourseReport {
     { n: 1, title: 'Course details', status: 'Ready', ready: true },
     { n: 2, title: 'CO–PO/PSO mapping', status: coPoMap.length > 0 ? 'Ready' : 'Add text', ready: coPoMap.length > 0 },
     { n: 3, title: 'Session plan', status: data.sessions.length > 0 ? 'Ready' : 'Add dates', ready: data.sessions.length > 0 },
-    { n: 4, title: 'Actual log: planned vs. conducted, with remarks', status: conductedSessions.length > 0 ? toDateTag : 'Pending', ready: conductedSessions.length > 0 },
+    { n: 4, title: 'Actual log & attendance register (planned vs. conducted)', status: conductedSessions.length > 0 ? toDateTag : 'Pending', ready: conductedSessions.length > 0 },
     { n: 5, title: 'Marking rubric', status: planApproved ? 'HOD-approved' : 'Pending HOD', ready: planApproved },
     { n: 6, title: 'Lab questions', status: activeCount > 0 ? `${activeCount} session(s) ready` : 'Pending', ready: activeCount > 0 },
     { n: 7, title: 'Mark list per rubric', status: conductedSessions.length > 0 ? toDateTag : 'Pending', ready: conductedSessions.length > 0 },

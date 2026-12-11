@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
+import { AttendanceRegisterCard } from '../../components/AttendanceRegisterCard';
 import { Banner, Card, Chip, Elzeo, Empty, Kpis, Loading, Seg, Wordmark } from '../../../components/ui';
 import { PrintableReportFrame } from '../../../components/DigitalReportFooter';
 import { computeReport, loadCourseData } from '../../../lib/api/report';
@@ -516,6 +517,20 @@ export function ReportsStep({
               </table>
             </div>
           </Card>
+
+          <AttendanceRegisterCard
+            courseCode={course.code}
+            courseTitle={course.title}
+            batches={currentDataset.batches}
+            sessions={currentDataset.sessions}
+            enrollments={currentDataset.enrollments}
+            profiles={currentDataset.students}
+            sessionRuns={currentDataset.sessionRuns}
+            attendance={currentDataset.attendance}
+            minThresholdPct={currentDataset.institution.min_attendance_pct}
+            initialBatchFilterId="all"
+            embeddedInCourseFile
+          />
 
           <Card
             title="Course file narratives & BoS suggestions (Sections 9, 10 & 14)"

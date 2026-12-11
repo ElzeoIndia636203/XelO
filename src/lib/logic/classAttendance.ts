@@ -1,4 +1,4 @@
-import type { AttendanceState } from '../types';
+import type { AttendanceRow, AttendanceState, Batch, Enrollment, Profile, SessionRow, SessionRunRow } from '../types';
 
 export const LIVENESS_ATTENDANCE_THRESHOLD_PCT = 80;
 export const LOW_ATTENDANCE_ALERT_THRESHOLD_PCT = 75;
@@ -264,4 +264,287 @@ export function formatDurationSeconds(seconds: number): string {
     return `${hrs}h ${String(mins).padStart(2, '0')}m`;
   }
   return `${mins}m ${String(secs).padStart(2, '0')}s`;
+}
+
+export type RegisterCellMark = 'P' | 'L' | 'A' | '—';
+
+export interface RegisterSessionColumn {
+  sessionId: string;
+  n: number;
+  topic: string;
+  scheduledDate: string | null;
+  confirmedBatches: number;
+  totalBatches: number;
+  presentCount: number;
+  lateCount: number;
+  absentCount: number;
+  markedCount: number;
+}
+
+export interface RegisterSessionCell {
+  sessionId: string;
+  n: number;
+  state: AttendanceState | null;
+  mark: RegisterCellMark;
+}
+
+export interface OverallAttendanceRegisterRow {
+  slNo: number;
+  studentId: string;
+  rollNo: string;
+  fullName: string;
+  email: string;
+  batchId: string;
+  batchName: string;
+  cells: readonly RegisterSessionCell[];
+  attendedCount: number;
+  conductedCount: number;
+  attendancePct: number | null;
+  belowThreshold: boolean;
+}
+
+export interface OverallAttendanceRegister {
+  sessions: readonly RegisterSessionColumn[];
+  rows: readonly OverallAttendanceRegisterRow[];
+  minThresholdPct: number;
+  totalStudents: number;
+  conductedSessionsCount: number;
+  belowThresholdCount: number;
+  overallMeanPct: number | null;
+}
+
+export function formatAttendanceMark(state: AttendanceState | null): RegisterCellMark {
+  if (state === 'present') return 'P';
+  if (state === 'late') return 'L';
+  if (state === 'absent') return 'A';
+  return '—';
+}
+
+/**
+ * Build the dynamic conventional Overall Attendance Register aligned to approved batches
+ * and planned sessions. Once a session is approved/confirmed in Session Attendance, its
+ * AttendanceRow / SessionRunRow updates immediately flow into this register matrix.
+ */
+export function buildOverallAttendanceRegister({
+  batches,
+  sessions,
+  enrollments,
+  profiles,
+  sessionRuns,
+  attendance,
+  batchFilterId = 'all',
+  minThresholdPct = LOW_ATTENDANCE_ALERT_THRESHOLD_PCT,
+}: {
+  batches: readonly Pick<Batch, 'id' | 'name' | 'class_code'>[];
+  sessions: readonly Pick<SessionRow, 'id' | 'n' | 'topic' | 'scheduled_date' | 'status'>[];
+  enrollments: readonly Pick<Enrollment, 'student_id' | 'batch_id'>[];
+  profiles: readonly Pick<Profile, 'id' | 'full_name' | 'roll_no' | 'email'>[];
+  sessionRuns: readonly Pick<SessionRunRow, 'id' | 'session_id' | 'batch_id' | 'attendance_done'>[];
+  attendance: readonly Pick<AttendanceRow, 'session_run_id' | 'student_id' | 'state'>[];
+  batchFilterId?: string | 'all';
+  minThresholdPct?: number;
+}): OverallAttendanceRegister {
+  const sortedSessions = [...sessions].sort((a, b) => a.n - b.n);
+  const batchById = new Map(batches.map((b) => [b.id, b]));
+  const profileById = new Map(profiles.map((p) => [p.id, p]));
+
+  const relevantBatchesCount =
+    batchFilterId === 'all' ? batches.length : batches.some((b) => b.id === batchFilterId) ? 1 : 0;
+
+  // Map (sessionId::batchId) -> SessionRunRow
+  const runBySessionBatch = new Map<string, Pick<SessionRunRow, 'id' | 'session_id' | 'batch_id' | 'attendance_done'>>();
+  const runIdsWithAttendance = new Set<string>();
+  const attByRunStudent = new Map<string, AttendanceState>();
+
+  for (const a of attendance) {
+    if (!a.session_run_id) continue;
+    runIdsWithAttendance.add(a.session_run_id);
+    attByRunStudent.set(`${a.session_run_id}::${a.student_id}`, a.state);
+  }
+
+  for (const run of sessionRuns) {
+    const key = `${run.session_id}::${run.batch_id}`;
+    const existing = runBySessionBatch.get(key);
+    if (!existing || (run.attendance_done && !existing.attendance_done)) {
+      runBySessionBatch.set(key, run);
+    }
+  }
+
+  // Deduplicate enrolled students, filtered by batch when selected
+  const studentMap = new Map<string, { studentId: string; batchId: string; batchName: string; rollNo: string; fullName: string; email: string }>();
+  for (const enr of enrollments) {
+    if (batchFilterId !== 'all' && enr.batch_id !== batchFilterId) continue;
+    if (studentMap.has(enr.student_id)) continue;
+    const prof = profileById.get(enr.student_id);
+    const batch = batchById.get(enr.batch_id);
+    if (!prof || !batch) continue;
+    studentMap.set(enr.student_id, {
+      studentId: prof.id,
+      batchId: batch.id,
+      batchName: batch.name,
+      rollNo: (prof.roll_no ?? '').trim(),
+      fullName: prof.full_name,
+      email: prof.email,
+    });
+  }
+
+  const orderedStudents = Array.from(studentMap.values()).sort((a, b) => {
+    if (a.rollNo && b.rollNo && a.rollNo !== b.rollNo) {
+      return a.rollNo.localeCompare(b.rollNo, undefined, { numeric: true, sensitivity: 'base' });
+    }
+    if (a.rollNo !== b.rollNo) return a.rollNo ? -1 : 1;
+    return a.fullName.localeCompare(b.fullName);
+  });
+
+  // Track column aggregates aligned with sortedSessions index
+  const colPresent = new Map<string, number>();
+  const colLate = new Map<string, number>();
+  const colAbsent = new Map<string, number>();
+  const colMarked = new Map<string, number>();
+
+  const rows: OverallAttendanceRegisterRow[] = orderedStudents.map((stu, idx) => {
+    let attendedCount = 0;
+    let conductedCount = 0;
+
+    const cells: RegisterSessionCell[] = sortedSessions.map((s) => {
+      const run = runBySessionBatch.get(`${s.id}::${stu.batchId}`);
+      const state = run ? (attByRunStudent.get(`${run.id}::${stu.studentId}`) ?? null) : null;
+
+      if (state === 'present' || state === 'late' || state === 'absent') {
+        conductedCount += 1;
+        colMarked.set(s.id, (colMarked.get(s.id) ?? 0) + 1);
+        if (state === 'present') {
+          attendedCount += 1;
+          colPresent.set(s.id, (colPresent.get(s.id) ?? 0) + 1);
+        } else if (state === 'late') {
+          attendedCount += 1;
+          colLate.set(s.id, (colLate.get(s.id) ?? 0) + 1);
+        } else {
+          colAbsent.set(s.id, (colAbsent.get(s.id) ?? 0) + 1);
+        }
+      }
+
+      return {
+        sessionId: s.id,
+        n: s.n,
+        state,
+        mark: formatAttendanceMark(state),
+      };
+    });
+
+    const attendancePct = conductedCount > 0 ? Math.round((attendedCount / conductedCount) * 100) : null;
+    const belowThreshold = attendancePct !== null && attendancePct < minThresholdPct;
+
+    return {
+      slNo: idx + 1,
+      studentId: stu.studentId,
+      rollNo: stu.rollNo || '—',
+      fullName: stu.fullName,
+      email: stu.email,
+      batchId: stu.batchId,
+      batchName: stu.batchName,
+      cells,
+      attendedCount,
+      conductedCount,
+      attendancePct,
+      belowThreshold,
+    };
+  });
+
+  const sessionCols: RegisterSessionColumn[] = sortedSessions.map((s) => {
+    const targetBatches = batchFilterId === 'all' ? batches : batches.filter((b) => b.id === batchFilterId);
+    let confirmedBatches = 0;
+    for (const b of targetBatches) {
+      const run = runBySessionBatch.get(`${s.id}::${b.id}`);
+      if (run && (run.attendance_done || runIdsWithAttendance.has(run.id))) {
+        confirmedBatches += 1;
+      }
+    }
+    return {
+      sessionId: s.id,
+      n: s.n,
+      topic: s.topic,
+      scheduledDate: s.scheduled_date,
+      confirmedBatches,
+      totalBatches: relevantBatchesCount,
+      presentCount: colPresent.get(s.id) ?? 0,
+      lateCount: colLate.get(s.id) ?? 0,
+      absentCount: colAbsent.get(s.id) ?? 0,
+      markedCount: colMarked.get(s.id) ?? 0,
+    };
+  });
+
+  const pctRows = rows.filter((r): r is OverallAttendanceRegisterRow & { attendancePct: number } => r.attendancePct !== null);
+  const overallMeanPct =
+    pctRows.length > 0
+      ? Math.round((pctRows.reduce((sum, r) => sum + r.attendancePct, 0) / pctRows.length) * 10) / 10
+      : null;
+
+  return {
+    sessions: sessionCols,
+    rows,
+    minThresholdPct,
+    totalStudents: rows.length,
+    conductedSessionsCount: sessionCols.filter((c) => c.confirmedBatches > 0 || c.markedCount > 0).length,
+    belowThresholdCount: rows.filter((r) => r.belowThreshold).length,
+    overallMeanPct,
+  };
+}
+
+/** Build flat table headers, student rows, and bottom total row for CSV / Excel export. */
+export function buildOverallRegisterTableData(
+  register: OverallAttendanceRegister,
+): {
+  headers: string[];
+  rows: (string | number)[][];
+} {
+  const headers: string[] = [
+    'Sl. No',
+    'Roll No',
+    'Student Name',
+    'Batch',
+    ...register.sessions.map((s) =>
+      s.scheduledDate ? `S${s.n} (${s.scheduledDate})` : `S${s.n}`,
+    ),
+    'Attended',
+    'Conducted',
+    'Attendance %',
+    'Status',
+  ];
+
+  const dataRows: (string | number)[][] = register.rows.map((r) => [
+    r.slNo,
+    r.rollNo,
+    r.fullName,
+    r.batchName,
+    ...r.cells.map((c) => c.mark),
+    r.attendedCount,
+    r.conductedCount,
+    r.attendancePct !== null ? `${r.attendancePct}%` : '—',
+    r.attendancePct === null
+      ? 'Not conducted'
+      : r.belowThreshold
+        ? `< ${register.minThresholdPct}% Risk`
+        : 'Eligible',
+  ]);
+
+  if (register.rows.length > 0) {
+    dataRows.push([
+      '',
+      'TOTAL PRESENT',
+      `${register.totalStudents} students`,
+      '',
+      ...register.sessions.map((s) =>
+        s.markedCount > 0 ? `${s.presentCount + s.lateCount}/${s.markedCount}` : '—',
+      ),
+      '',
+      register.conductedSessionsCount,
+      register.overallMeanPct !== null ? `${register.overallMeanPct}%` : '—',
+      register.belowThresholdCount > 0
+        ? `${register.belowThresholdCount} below ${register.minThresholdPct}%`
+        : 'All eligible',
+    ]);
+  }
+
+  return { headers, rows: dataRows };
 }
