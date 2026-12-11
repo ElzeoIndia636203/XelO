@@ -380,18 +380,20 @@ export function EngagementsStep({
               onChange={(e) => setTitle(e.target.value)}
             />
           </div>
-          <div>
-            <label className="field-label">Timer (seconds)</label>
-            <input
-              type="number"
-              min={10}
-              max={600}
-              className="field"
-              style={{ width: '100%' }}
-              value={timerSec}
-              onChange={(e) => setTimerSec(Number(e.target.value) || 20)}
-            />
-          </div>
+          {(kind === 'kahoot_quiz' || kind === 'wordcloud') && (
+            <div>
+              <label className="field-label">Timer (seconds)</label>
+              <input
+                type="number"
+                min={10}
+                max={600}
+                className="field"
+                style={{ width: '100%' }}
+                value={timerSec}
+                onChange={(e) => setTimerSec(Number(e.target.value) || 20)}
+              />
+            </div>
+          )}
         </div>
 
         {kind === 'kahoot_quiz' && (
