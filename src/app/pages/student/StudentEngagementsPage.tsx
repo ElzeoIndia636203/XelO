@@ -309,59 +309,87 @@ export function StudentEngagementsPage() {
 
   return (
     <StudentShell activeTab="acad">
-      <div className="mb-4">
-        <h1 className="text-xl font-bold text-ink">Classroom Engagements</h1>
-        <p className="text-sm text-ink-3">
-          Interactive activities. Live engagements run in locked full-screen until your faculty marks them completed.
-        </p>
-      </div>
-      {msg && <Banner tone={msg.ok ? 'ok' : 'err'}>{msg.text}</Banner>}
-
-      {activities.length === 0 ? (
-        <Empty
-          title="No engagements available"
-          body="When your faculty launches a Kahoot quiz, flashcards, brainstorm, or media activity, it will appear here."
-        />
-      ) : (
-        <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
-          {activities.map((a) => {
-            const c = courseMap.get(a.course_id);
-            return (
-              <Card
-                key={a.id}
-                title={a.title}
-                actions={<Chip tone={a.status === 'live' ? 'good' : 'neutral'}>{a.status}</Chip>}
-              >
-                <div className="flex items-center justify-between text-xs text-ink-3">
-                  <span>{c?.code ?? ''} · {KIND_LABELS[a.kind]}</span>
-                  <span>{formatDateTimeIst(a.created_at)}</span>
-                </div>
-                <button
-                  type="button"
-                  className="btn-primary mt-4 w-full py-2 text-sm"
-                  onClick={() => void enterActivity(a)}
-                >
-                  {a.status === 'live' ? 'Enter Live (Fullscreen)' : 'Review Activity'}
-                </button>
-              </Card>
-            );
-          })}
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+        <div>
+          <h1 style={{ margin: 0, fontSize: 22 }}>Classroom Engagements</h1>
+          <p style={{ margin: '4px 0 0', fontSize: 13, color: 'var(--muted)' }}>
+            Interactive activities. Live engagements run in locked full-screen until your faculty marks them completed.
+          </p>
         </div>
-      )}
+        {msg && <Banner tone={msg.ok ? 'ok' : 'err'}>{msg.text}</Banner>}
+
+        {activities.length === 0 ? (
+          <Empty
+            title="No engagements available"
+            body="When your faculty launches a Kahoot quiz, flashcards, brainstorm, or media activity, it will appear here."
+          />
+        ) : (
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(270px, 1fr))', gap: 14 }}>
+            {activities.map((a) => {
+              const c = courseMap.get(a.course_id);
+              return (
+                <Card
+                  key={a.id}
+                  title={a.title}
+                  actions={<Chip tone={a.status === 'live' ? 'good' : 'neutral'}>{a.status}</Chip>}
+                >
+                  <div className="mono" style={{ fontSize: 12, color: 'var(--muted)' }}>
+                    {c?.code ?? ''} · {KIND_LABELS[a.kind]}
+                  </div>
+                  <div className="mono" style={{ fontSize: 11, color: 'var(--muted)', marginTop: 4 }}>
+                    {formatDateTimeIst(a.created_at)}
+                  </div>
+                  <button
+                    type="button"
+                    className="btn btn-primary"
+                    style={{ width: '100%', marginTop: 14 }}
+                    onClick={() => void enterActivity(a)}
+                  >
+                    {a.status === 'live' ? 'Enter Live (Fullscreen)' : 'Review Activity'}
+                  </button>
+                </Card>
+              );
+            })}
+          </div>
+        )}
+      </div>
 
       {liveActivity && (
-        <div className="fixed inset-0 z-50 flex flex-col overflow-auto bg-bg p-6">
-          <div className="mx-auto flex w-full max-w-4xl items-center justify-between border-b border-line pb-4">
+        <div
+          style={{
+            position: 'fixed',
+            inset: 0,
+            zIndex: 9000,
+            background: 'var(--bg, #f8fafc)',
+            overflowY: 'auto',
+            padding: 24,
+            display: 'flex',
+            flexDirection: 'column',
+            gap: 20,
+          }}
+        >
+          <div
+            style={{
+              maxWidth: 960,
+              width: '100%',
+              margin: '0 auto',
+              display: 'flex',
+              justifyContent: 'space-between',
+              alignItems: 'center',
+              borderBottom: '1px solid var(--line)',
+              paddingBottom: 14,
+            }}
+          >
             <div>
-              <div className="text-xs font-semibold uppercase tracking-wide text-accent">
+              <div className="mono" style={{ fontSize: 11, color: 'var(--accent)', fontWeight: 600 }}>
                 {KIND_LABELS[liveActivity.kind]} · {liveActivity.status === 'live' ? 'FULLSCREEN LOCKED' : liveActivity.status}
               </div>
-              <h2 className="text-xl font-bold text-ink">{liveActivity.title}</h2>
+              <h2 style={{ margin: '4px 0 0', fontSize: 20 }}>{liveActivity.title}</h2>
             </div>
             {liveActivity.status !== 'live' ? (
               <button
                 type="button"
-                className="btn-ghost border border-line px-4 py-2 text-sm"
+                className="btn btn-ghost"
                 onClick={() => {
                   void exitFullscreen();
                   setLiveActivity(null);
@@ -376,14 +404,29 @@ export function StudentEngagementsPage() {
           </div>
 
           {fsLost && liveActivity.status === 'live' && (
-            <div className="fixed inset-0 z-[60] flex flex-col items-center justify-center bg-black/90 p-6 text-center text-white">
-              <h3 className="text-xl font-bold">Fullscreen Mode Required</h3>
-              <p className="mt-2 max-w-md text-sm text-white/80">
+            <div
+              style={{
+                position: 'fixed',
+                inset: 0,
+                zIndex: 9500,
+                background: 'rgba(15, 23, 42, 0.94)',
+                color: '#fff',
+                display: 'flex',
+                flexDirection: 'column',
+                alignItems: 'center',
+                justifyContent: 'center',
+                padding: 24,
+                textAlign: 'center',
+              }}
+            >
+              <h3 style={{ margin: 0, fontSize: 22 }}>Fullscreen Mode Required</h3>
+              <p style={{ maxWidth: 440, marginTop: 10, fontSize: 14, opacity: 0.85 }}>
                 You cannot return to normal screen while this engagement is live. Wait for your faculty to mark it completed or re-enter fullscreen now.
               </p>
               <button
                 type="button"
-                className="btn-primary mt-5 px-6 py-2.5 text-sm"
+                className="btn btn-primary"
+                style={{ marginTop: 18 }}
                 onClick={() => void enterFullscreen().then((r) => r === 'entered' && setFsLost(false))}
               >
                 Re-enter Fullscreen
@@ -391,14 +434,14 @@ export function StudentEngagementsPage() {
             </div>
           )}
 
-          <div className="mx-auto mt-6 w-full max-w-4xl flex-1">
+          <div style={{ maxWidth: 960, width: '100%', margin: '0 auto', flex: 1 }}>
             {liveActivity.kind === 'kahoot_quiz' && (() => {
               const qs = (liveActivity.content.questions as KahootQuestionItem[] | undefined) ?? [];
               const qIdx = liveActivity.current_question_index;
               const q = qs[qIdx];
               const answered = answeredQs.has(qIdx);
               return (
-                <div className="space-y-6">
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
                   {q ? (
                     <Card
                       title={`Question ${qIdx + 1} of ${qs.length}`}
@@ -408,26 +451,42 @@ export function StudentEngagementsPage() {
                         </Chip>
                       }
                     >
-                      <div className="text-lg font-semibold text-ink">{q.prompt}</div>
-                      <div className="mt-4 grid gap-3 md:grid-cols-2">
+                      <div style={{ fontSize: 18, fontWeight: 600 }}>{q.prompt}</div>
+                      <div
+                        style={{
+                          marginTop: 16,
+                          display: 'grid',
+                          gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))',
+                          gap: 10,
+                        }}
+                      >
                         {q.options.map((opt, oi) => (
                           <button
                             key={oi}
                             type="button"
                             disabled={answered || (liveActivity.status === 'live' && secondsLeft === 0)}
                             onClick={() => void submitKahootAnswer(qIdx, oi, q)}
-                            className={`rounded-xl border p-4 text-left text-sm font-medium transition ${
-                              answered && oi === q.correct_index
-                                ? 'border-emerald-500 bg-emerald-500/10'
-                                : 'border-line bg-surface hover:border-accent'
-                            }`}
+                            style={{
+                              padding: 16,
+                              borderRadius: 10,
+                              textAlign: 'left',
+                              fontSize: 14,
+                              fontWeight: 500,
+                              cursor: 'pointer',
+                              border:
+                                answered && oi === q.correct_index
+                                  ? '2px solid var(--good)'
+                                  : '1px solid var(--line)',
+                              background:
+                                answered && oi === q.correct_index ? 'rgba(16, 185, 129, 0.1)' : 'var(--surface)',
+                            }}
                           >
                             {opt}
                           </button>
                         ))}
                       </div>
                       {answered && (
-                        <div className="mt-3 text-sm font-medium text-accent">
+                        <div style={{ marginTop: 12, fontSize: 13, fontWeight: 600, color: 'var(--accent)' }}>
                           Answer recorded! Waiting for next question or leaderboard…
                         </div>
                       )}
@@ -436,18 +495,28 @@ export function StudentEngagementsPage() {
 
                   <Card title="Leaderboard">
                     {leaderboard.length === 0 ? (
-                      <div className="text-sm text-ink-3">Scores will appear here as students answer.</div>
-                    ) : (
-                      <div className="divide-y divide-line">
-                        {leaderboard.map((row, idx) => (
-                          <div key={row.student_id} className="flex items-center justify-between py-2 text-sm">
-                            <span>
-                              <strong>#{idx + 1}</strong> {row.full_name} ({row.roll_no})
-                            </span>
-                            <span className="font-mono text-xs">{row.total_points} pts</span>
-                          </div>
-                        ))}
+                      <div style={{ fontSize: 13, color: 'var(--muted)' }}>
+                        Scores will appear here as students answer.
                       </div>
+                    ) : (
+                      <table>
+                        <thead>
+                          <tr>
+                            <th>Rank</th>
+                            <th>Student</th>
+                            <th style={{ textAlign: 'right' }}>Points</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {leaderboard.map((row, idx) => (
+                            <tr key={row.student_id}>
+                              <td className="mono">#{idx + 1}</td>
+                              <td>{row.full_name} ({row.roll_no})</td>
+                              <td className="mono" style={{ textAlign: 'right' }}>{row.total_points} pts</td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
                     )}
                   </Card>
                 </div>
@@ -459,23 +528,32 @@ export function StudentEngagementsPage() {
               const card = cards[cardIdx];
               if (!card) return <Empty title="No flashcards" body="No cards configured." />;
               return (
-                <div className="space-y-4 text-center">
+                <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 16 }}>
                   <button
                     type="button"
                     onClick={() => setFlipped(!flipped)}
-                    className="mx-auto flex min-h-[260px] w-full max-w-xl flex-col items-center justify-center rounded-2xl border-2 border-accent/40 bg-surface p-8 shadow-sm"
+                    style={{
+                      minHeight: 240,
+                      width: '100%',
+                      maxWidth: 600,
+                      borderRadius: 14,
+                      border: '2px solid var(--accent)',
+                      background: 'var(--surface)',
+                      padding: 28,
+                      cursor: 'pointer',
+                    }}
                   >
-                    <div className="text-xs font-semibold uppercase tracking-wide text-ink-3">
-                      {flipped ? 'Back (Click to flip)' : 'Front (Click to flip)'}
+                    <div className="mono" style={{ fontSize: 11, color: 'var(--muted)' }}>
+                      {flipped ? 'BACK (CLICK TO FLIP)' : 'FRONT (CLICK TO FLIP)'}
                     </div>
-                    <div className="mt-3 text-xl font-semibold text-ink">
+                    <div style={{ marginTop: 12, fontSize: 20, fontWeight: 600 }}>
                       {flipped ? card.back : card.front}
                     </div>
                   </button>
-                  <div className="flex items-center justify-center gap-3">
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
                     <button
                       type="button"
-                      className="btn-ghost border border-line px-4 py-2 text-sm"
+                      className="btn btn-ghost"
                       disabled={cardIdx === 0}
                       onClick={() => {
                         setCardIdx(cardIdx - 1);
@@ -484,12 +562,12 @@ export function StudentEngagementsPage() {
                     >
                       Previous
                     </button>
-                    <span className="text-sm text-ink-2">
+                    <span className="mono" style={{ fontSize: 13 }}>
                       {cardIdx + 1} / {cards.length}
                     </span>
                     <button
                       type="button"
-                      className="btn-primary px-4 py-2 text-sm"
+                      className="btn btn-primary"
                       disabled={cardIdx >= cards.length - 1}
                       onClick={() => {
                         setCardIdx(cardIdx + 1);
@@ -508,29 +586,37 @@ export function StudentEngagementsPage() {
               const rights = [...pairs].map((p) => p.right).sort();
               return (
                 <Card title="Match Column A with Column B">
-                  <div className="grid gap-6 md:grid-cols-2">
-                    <div className="space-y-2">
+                  <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 16 }}>
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
                       {pairs.map((p) => (
                         <button
                           key={p.left}
                           type="button"
                           onClick={() => setSelectedLeft(p.left)}
-                          className={`w-full rounded-lg border p-3 text-left text-sm ${
-                            selectedLeft === p.left
-                              ? 'border-accent bg-accent-soft/30'
-                              : matchedMap[p.left]
-                                ? 'border-emerald-500/50 bg-emerald-500/5'
-                                : 'border-line bg-surface'
-                          }`}
+                          style={{
+                            padding: 12,
+                            borderRadius: 8,
+                            textAlign: 'left',
+                            cursor: 'pointer',
+                            border:
+                              selectedLeft === p.left
+                                ? '2px solid var(--accent)'
+                                : matchedMap[p.left]
+                                  ? '1px solid var(--good)'
+                                  : '1px solid var(--line)',
+                            background: 'var(--surface)',
+                          }}
                         >
-                          <div className="font-medium">{p.left}</div>
+                          <div style={{ fontWeight: 500 }}>{p.left}</div>
                           {matchedMap[p.left] && (
-                            <div className="mt-1 text-xs text-accent">→ {matchedMap[p.left]}</div>
+                            <div className="mono" style={{ fontSize: 11, color: 'var(--accent)', marginTop: 4 }}>
+                              → {matchedMap[p.left]}
+                            </div>
                           )}
                         </button>
                       ))}
                     </div>
-                    <div className="space-y-2">
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
                       {rights.map((r) => (
                         <button
                           key={r}
@@ -540,17 +626,24 @@ export function StudentEngagementsPage() {
                             setMatchedMap({ ...matchedMap, [selectedLeft]: r });
                             setSelectedLeft(null);
                           }}
-                          className="w-full rounded-lg border border-line bg-surface p-3 text-left text-sm hover:border-accent"
+                          style={{
+                            padding: 12,
+                            borderRadius: 8,
+                            textAlign: 'left',
+                            cursor: 'pointer',
+                            border: '1px solid var(--line)',
+                            background: 'var(--surface)',
+                          }}
                         >
                           {r}
                         </button>
                       ))}
                     </div>
                   </div>
-                  <div className="mt-4 flex justify-end">
+                  <div style={{ marginTop: 14, display: 'flex', justifyContent: 'flex-end' }}>
                     <button
                       type="button"
-                      className="btn-primary px-4 py-2 text-sm"
+                      className="btn btn-primary"
                       onClick={() => void submitMatchColumns(pairs)}
                     >
                       Submit Matches
@@ -561,14 +654,15 @@ export function StudentEngagementsPage() {
             })()}
 
             {liveActivity.kind === 'wordcloud' && (
-              <div className="space-y-4">
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
                 <Card
                   title={String(liveActivity.content.prompt ?? 'Brainstorming')}
                   actions={<Chip tone="warn">Countdown: {secondsLeft}s remaining</Chip>}
                 >
-                  <div className="flex gap-2">
+                  <div style={{ display: 'flex', gap: 10 }}>
                     <input
-                      className="flex-1 rounded-md border border-line bg-surface px-3 py-2 text-sm"
+                      className="field"
+                      style={{ flex: 1 }}
                       placeholder="Type a short idea or snapshot…"
                       disabled={liveActivity.status === 'live' && secondsLeft === 0}
                       value={wcInput}
@@ -576,7 +670,7 @@ export function StudentEngagementsPage() {
                     />
                     <button
                       type="button"
-                      className="btn-primary px-4 py-2 text-sm"
+                      className="btn btn-primary"
                       disabled={liveActivity.status === 'live' && secondsLeft === 0}
                       onClick={() => void submitWordcloud()}
                     >
@@ -587,15 +681,13 @@ export function StudentEngagementsPage() {
 
                 {(secondsLeft === 0 || liveActivity.status !== 'live') && (
                   <Card title="Class Word Cloud & Snapshots">
-                    <div className="flex flex-wrap gap-2">
+                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
                       {wordCounts.map(([w, count]) => (
-                        <span
-                          key={w}
-                          className="rounded-full bg-accent-soft px-3 py-1 font-medium text-accent"
-                          style={{ fontSize: `${Math.min(26, 13 + count * 3)}px` }}
-                        >
-                          {w} ({count})
-                        </span>
+                        <Chip key={w} tone="good">
+                          <span style={{ fontSize: `${Math.min(22, 12 + count * 2)}px` }}>
+                            {w} ({count})
+                          </span>
+                        </Chip>
                       ))}
                     </div>
                   </Card>
@@ -607,7 +699,7 @@ export function StudentEngagementsPage() {
               <Card title={liveActivity.title}>
                 <iframe
                   title={liveActivity.title}
-                  className="aspect-video w-full rounded-lg border border-line"
+                  style={{ width: '100%', aspectRatio: '16 / 9', borderRadius: 8, border: '1px solid var(--line)' }}
                   src={`https://www.youtube.com/embed/${String(liveActivity.content.video_id ?? '')}`}
                   allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
                   allowFullScreen
@@ -619,7 +711,7 @@ export function StudentEngagementsPage() {
               <Card title={liveActivity.title}>
                 <iframe
                   title={liveActivity.title}
-                  className="h-[540px] w-full rounded-lg border border-line bg-white"
+                  style={{ width: '100%', height: 540, borderRadius: 8, border: '1px solid var(--line)', background: '#fff' }}
                   src={String(liveActivity.content.embed_url ?? liveActivity.content.url ?? '')}
                   allowFullScreen
                 />
@@ -631,11 +723,11 @@ export function StudentEngagementsPage() {
                 {pdfUrl ? (
                   <iframe
                     title={liveActivity.title}
-                    className="h-[600px] w-full rounded-lg border border-line bg-white"
+                    style={{ width: '100%', height: 600, borderRadius: 8, border: '1px solid var(--line)', background: '#fff' }}
                     src={pdfUrl}
                   />
                 ) : (
-                  <div className="py-12 text-center text-sm text-ink-3">Loading PDF…</div>
+                  <div style={{ padding: 40, textAlign: 'center', color: 'var(--muted)' }}>Loading PDF…</div>
                 )}
               </Card>
             )}

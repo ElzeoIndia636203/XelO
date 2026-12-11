@@ -31,6 +31,7 @@ export function AssignmentsEvalStep({
     }
     return m;
   }, [studentProfiles]);
+
   const { data, loading, error, reload } = useLoad(async () => {
     const [{ data: assigns, error: aErr }, { data: subs, error: sErr }] = await Promise.all([
       supabase
@@ -211,8 +212,8 @@ export function AssignmentsEvalStep({
   if (error) return <Banner tone="err">{errorMessage(error)}</Banner>;
 
   return (
-    <div className="space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-3">
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+      <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', gap: 12 }}>
         <Seg
           label="Evaluation mode"
           value={tab}
@@ -222,25 +223,26 @@ export function AssignmentsEvalStep({
             { value: 'create', label: '+ Create Assignment / Assessment' },
           ]}
         />
-        <Kpis
-          items={[
-            { label: 'Total tasks', value: assignments.length },
-            { label: 'Submissions', value: submissions.length },
-            { label: 'Evaluated', value: submissions.filter((s) => s.evaluated_at != null).length },
-          ]}
-        />
       </div>
+
+      <Kpis
+        items={[
+          { label: 'Total tasks', value: assignments.length },
+          { label: 'Submissions', value: submissions.length },
+          { label: 'Evaluated', value: submissions.filter((s) => s.evaluated_at != null).length },
+        ]}
+      />
 
       {tab === 'create' && (
         <Card title="Create PDF assignment or assessment">
-          <p className="mb-3 text-xs text-ink-3">
+          <p style={{ margin: '0 0 14px', fontSize: 13, color: 'var(--muted)' }}>
             Students submit a PDF. Mark as Graded + select a CO to include scores in CO attainment reports.
           </p>
-          <div className="grid gap-3 md:grid-cols-3">
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(210px, 1fr))', gap: 12 }}>
             <div>
-              <label className="text-xs font-medium text-ink-2">Type</label>
+              <label className="field-label">Type</label>
               <select
-                className="mt-1 w-full rounded-md border border-line bg-surface px-3 py-2 text-sm"
+                className="field"
                 value={kind}
                 onChange={(e) => setKind(e.target.value as 'assignment' | 'assessment')}
               >
@@ -249,46 +251,47 @@ export function AssignmentsEvalStep({
               </select>
             </div>
             <div>
-              <label className="text-xs font-medium text-ink-2">Title</label>
+              <label className="field-label">Title</label>
               <input
-                className="mt-1 w-full rounded-md border border-line bg-surface px-3 py-2 text-sm"
+                className="field"
                 placeholder="e.g. Unit 2 Case Study Submission"
                 value={title}
                 onChange={(e) => setTitle(e.target.value)}
               />
             </div>
             <div>
-              <label className="text-xs font-medium text-ink-2">Due date & time</label>
+              <label className="field-label">Due date & time</label>
               <input
                 type="datetime-local"
-                className="mt-1 w-full rounded-md border border-line bg-surface px-3 py-2 text-sm"
+                className="field"
                 value={dueAt}
                 onChange={(e) => setDueAt(e.target.value)}
               />
             </div>
           </div>
 
-          <div className="mt-3">
-            <label className="text-xs font-medium text-ink-2">Instructions</label>
+          <div style={{ marginTop: 12 }}>
+            <label className="field-label">Instructions</label>
             <textarea
               rows={2}
-              className="mt-1 w-full rounded-md border border-line bg-surface px-3 py-2 text-sm"
+              className="field"
               placeholder="Explain what students should include in their PDF submission…"
               value={instructions}
               onChange={(e) => setInstructions(e.target.value)}
             />
           </div>
 
-          <div className="mt-3 flex flex-wrap items-center gap-4">
-            <label className="flex items-center gap-2 text-sm font-medium">
+          <div style={{ marginTop: 12, display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 16 }}>
+            <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 13, fontWeight: 500 }}>
               <input type="checkbox" checked={graded} onChange={(e) => setGraded(e.target.checked)} />
               Graded (include in faculty file & CO attainment)
             </label>
             {graded && (
-              <div className="flex items-center gap-2">
-                <span className="text-xs text-ink-2">Mapped CO:</span>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                <span style={{ fontSize: 12, color: 'var(--muted)' }}>Mapped CO:</span>
                 <select
-                  className="rounded border border-line bg-surface px-2.5 py-1 text-sm"
+                  className="field field-sm"
+                  style={{ width: 110 }}
                   value={coCode}
                   onChange={(e) => setCoCode(e.target.value)}
                 >
@@ -302,14 +305,25 @@ export function AssignmentsEvalStep({
             )}
           </div>
 
-          <div className="mt-4 space-y-2 rounded-lg border border-line bg-surface-2 p-3">
-            <div className="flex items-center justify-between">
-              <span className="text-xs font-semibold uppercase tracking-wide text-ink-2">
-                Evaluation Questions (Total: {totalFormMarks} marks)
+          <div
+            style={{
+              marginTop: 14,
+              padding: 14,
+              borderRadius: 10,
+              border: '1px solid var(--line)',
+              background: 'var(--surface-2, #f8fafc)',
+              display: 'flex',
+              flexDirection: 'column',
+              gap: 10,
+            }}
+          >
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+              <span className="mono" style={{ fontSize: 12, fontWeight: 600 }}>
+                EVALUATION QUESTIONS (TOTAL: {totalFormMarks} MARKS)
               </span>
               <button
                 type="button"
-                className="btn-ghost text-xs"
+                className="btn btn-ghost field-sm"
                 onClick={() =>
                   setQuestions([
                     ...questions,
@@ -321,9 +335,12 @@ export function AssignmentsEvalStep({
               </button>
             </div>
             {questions.map((q, idx) => (
-              <div key={q.id} className="grid gap-2 md:grid-cols-[1fr_110px_auto]">
+              <div
+                key={q.id}
+                style={{ display: 'grid', gridTemplateColumns: '1fr 110px auto', gap: 8, alignItems: 'center' }}
+              >
                 <input
-                  className="rounded border border-line bg-surface px-2.5 py-1.5 text-sm"
+                  className="field field-sm"
                   placeholder="Question / Rubric criteria"
                   value={q.prompt}
                   onChange={(e) => {
@@ -336,7 +353,7 @@ export function AssignmentsEvalStep({
                   type="number"
                   min={1}
                   max={100}
-                  className="rounded border border-line bg-surface px-2.5 py-1.5 text-sm"
+                  className="field field-sm"
                   value={q.max_marks}
                   onChange={(e) => {
                     const next = [...questions];
@@ -347,7 +364,8 @@ export function AssignmentsEvalStep({
                 {questions.length > 1 && (
                   <button
                     type="button"
-                    className="btn-ghost text-xs text-danger"
+                    className="btn btn-ghost field-sm"
+                    style={{ color: 'var(--bad)' }}
                     onClick={() => setQuestions(questions.filter((_, i) => i !== idx))}
                   >
                     Remove
@@ -357,8 +375,8 @@ export function AssignmentsEvalStep({
             ))}
           </div>
 
-          <div className="mt-4 flex justify-end">
-            <button type="button" className="btn-primary px-4 py-2 text-sm" disabled={creating} onClick={handleCreate}>
+          <div style={{ marginTop: 14, display: 'flex', justifyContent: 'flex-end' }}>
+            <button type="button" className="btn btn-primary" disabled={creating} onClick={handleCreate}>
               {creating ? 'Creating…' : 'Publish Assignment'}
             </button>
           </div>
@@ -372,7 +390,7 @@ export function AssignmentsEvalStep({
             body="Create a PDF assignment or assessment to start collecting and evaluating submissions."
           />
         ) : (
-          <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(260px, 1fr))', gap: 14 }}>
             {assignments.map((a) => {
               const subs = submissions.filter((s) => s.assignment_id === a.id);
               const evalCount = subs.filter((s) => s.evaluated_at != null).length;
@@ -384,9 +402,19 @@ export function AssignmentsEvalStep({
                     setSelectedAssignmentId(a.id);
                     setSelectedSubId('');
                   }}
-                  className="rounded-xl border border-line bg-surface p-4 text-left shadow-sm transition hover:border-accent"
+                  style={{
+                    padding: 16,
+                    borderRadius: 12,
+                    border: '1px solid var(--line)',
+                    background: 'var(--surface)',
+                    textAlign: 'left',
+                    cursor: 'pointer',
+                    display: 'flex',
+                    flexDirection: 'column',
+                    gap: 10,
+                  }}
                 >
-                  <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
                     <Chip tone={a.kind === 'assessment' ? 'warn' : 'neutral'}>{a.kind}</Chip>
                     {a.graded ? (
                       <Chip tone="good">Graded · {a.co_code ?? 'CO1'}</Chip>
@@ -394,11 +422,20 @@ export function AssignmentsEvalStep({
                       <Chip tone="neutral">Ungraded</Chip>
                     )}
                   </div>
-                  <div className="mt-3 text-base font-semibold text-ink">{a.title}</div>
-                  <div className="mt-1 text-xs text-ink-3">
+                  <strong style={{ fontSize: 15 }}>{a.title}</strong>
+                  <span className="mono" style={{ fontSize: 12, color: 'var(--muted)' }}>
                     {a.questions.length} questions · {a.total_marks} marks
-                  </div>
-                  <div className="mt-3 flex items-center justify-between border-t border-line pt-2 text-xs text-ink-2">
+                  </span>
+                  <div
+                    style={{
+                      display: 'flex',
+                      justifyContent: 'space-between',
+                      borderTop: '1px solid var(--line)',
+                      paddingTop: 10,
+                      fontSize: 12,
+                      color: 'var(--muted)',
+                    }}
+                  >
                     <span>Submissions: {subs.length}</span>
                     <span>Evaluated: {evalCount}/{subs.length}</span>
                   </div>
@@ -410,19 +447,19 @@ export function AssignmentsEvalStep({
       )}
 
       {tab === 'portal' && activeAssignment && (
-        <div className="space-y-3">
-          <div className="flex flex-wrap items-center justify-between gap-2">
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+          <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', gap: 10 }}>
             <div>
               <button
                 type="button"
-                className="btn-ghost text-xs text-accent"
+                className="btn btn-ghost field-sm"
                 onClick={() => setSelectedAssignmentId('')}
               >
                 ← Back to all assessment tiles
               </button>
-              <h3 className="mt-1 text-base font-semibold text-ink">{activeAssignment.title}</h3>
+              <h3 style={{ margin: '6px 0 0', fontSize: 16 }}>{activeAssignment.title}</h3>
             </div>
-            <div className="flex items-center gap-2">
+            <div style={{ display: 'flex', gap: 8 }}>
               {activeAssignment.graded && <Chip tone="good">Graded ({activeAssignment.co_code})</Chip>}
               <Chip tone="neutral">{activeAssignment.total_marks} marks</Chip>
             </div>
@@ -431,27 +468,34 @@ export function AssignmentsEvalStep({
           {assignmentSubs.length === 0 ? (
             <Empty title="No submissions yet" body="Students have not uploaded any PDFs for this assignment yet." />
           ) : (
-            <div className="grid gap-4 lg:grid-cols-[280px_1fr]">
+            <div style={{ display: 'grid', gridTemplateColumns: 'minmax(240px, 280px) 1fr', gap: 14, alignItems: 'start' }}>
               <Card title={`Submissions (${assignmentSubs.length})`}>
-                <div className="space-y-2">
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
                   {assignmentSubs.map((s) => {
                     const prof = profileMap.get(s.student_id);
+                    const selected = activeSub?.id === s.id;
                     return (
                       <button
                         key={s.id}
                         type="button"
                         onClick={() => setSelectedSubId(s.id)}
-                        className={`w-full rounded-lg border p-2.5 text-left text-xs transition ${
-                          activeSub?.id === s.id
-                            ? 'border-accent bg-accent-soft/20'
-                            : 'border-line bg-surface hover:bg-surface-2'
-                        }`}
+                        style={{
+                          width: '100%',
+                          padding: 10,
+                          borderRadius: 8,
+                          textAlign: 'left',
+                          cursor: 'pointer',
+                          border: selected ? '1.5px solid var(--accent)' : '1px solid var(--line)',
+                          background: selected ? 'var(--surface-2, #f1f5f9)' : 'var(--surface)',
+                        }}
                       >
-                        <div className="font-semibold text-ink">
+                        <div style={{ fontSize: 13, fontWeight: 600 }}>
                           {prof?.full_name ?? 'Student'} {prof?.roll_no ? `(${prof.roll_no})` : ''}
                         </div>
-                        <div className="mt-0.5 truncate text-ink-3">{s.file_name}</div>
-                        <div className="mt-1.5 flex flex-wrap gap-1">
+                        <div className="mono" style={{ fontSize: 11, color: 'var(--muted)', marginTop: 2 }}>
+                          {s.file_name}
+                        </div>
+                        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4, marginTop: 6 }}>
                           {s.evaluated_at ? (
                             <Chip tone="good">
                               {s.total_awarded ?? 0}/{activeAssignment.total_marks}
@@ -473,27 +517,41 @@ export function AssignmentsEvalStep({
               </Card>
 
               {activeSub && (
-                <div className="grid gap-4 xl:grid-cols-[1.2fr_1fr]">
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(340px, 1fr))', gap: 14 }}>
                   <Card
                     title={activeSub.file_name}
-                    actions={<span className="text-xs text-ink-3">Submitted {formatDateTimeIst(activeSub.submitted_at)}</span>}
+                    actions={<span className="mono" style={{ fontSize: 11, color: 'var(--muted)' }}>Submitted {formatDateTimeIst(activeSub.submitted_at)}</span>}
                   >
                     {pdfUrl ? (
                       <iframe
                         title={activeSub.file_name}
                         src={pdfUrl}
-                        className="h-[560px] w-full rounded-md border border-line bg-white"
+                        style={{ width: '100%', height: 560, borderRadius: 8, border: '1px solid var(--line)', background: '#fff' }}
                       />
                     ) : (
-                      <div className="py-12 text-center text-sm text-ink-3">Loading PDF preview…</div>
+                      <div style={{ padding: 40, textAlign: 'center', color: 'var(--muted)' }}>
+                        Loading PDF preview…
+                      </div>
                     )}
                   </Card>
 
                   <Card title="Online Evaluation & AI/Plag Check">
-                    <div className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-line bg-surface-2 p-3">
+                    <div
+                      style={{
+                        marginBottom: 14,
+                        padding: 12,
+                        borderRadius: 8,
+                        border: '1px solid var(--line)',
+                        background: 'var(--surface-2, #f8fafc)',
+                        display: 'flex',
+                        justifyContent: 'space-between',
+                        alignItems: 'center',
+                        gap: 10,
+                      }}
+                    >
                       <div>
-                        <div className="text-xs font-semibold text-ink">Originality & AI Check</div>
-                        <div className="text-xs text-ink-3">
+                        <strong style={{ fontSize: 13 }}>Originality & AI Check</strong>
+                        <div className="mono" style={{ fontSize: 11, color: 'var(--muted)', marginTop: 2 }}>
                           {activeSub.ai_score != null
                             ? `AI Likelihood: ${activeSub.ai_score}% · Peer Similarity: ${activeSub.plag_score ?? 0}%`
                             : 'Not checked yet'}
@@ -501,7 +559,7 @@ export function AssignmentsEvalStep({
                       </div>
                       <button
                         type="button"
-                        className="btn-ghost border border-line px-3 py-1.5 text-xs"
+                        className="btn btn-assist field-sm"
                         disabled={checkingPlag}
                         onClick={handleAiPlagCheck}
                       >
@@ -510,24 +568,36 @@ export function AssignmentsEvalStep({
                     </div>
 
                     {typeof activeSub.plag_report?.summary === 'string' && (
-                      <div className="mb-3 rounded border border-line bg-surface p-2.5 text-xs text-ink-2">
+                      <div
+                        style={{
+                          marginBottom: 12,
+                          padding: 10,
+                          borderRadius: 8,
+                          border: '1px solid var(--line)',
+                          fontSize: 12,
+                        }}
+                      >
                         {activeSub.plag_report.summary}
                       </div>
                     )}
 
-                    <div className="space-y-3">
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
                       {activeAssignment.questions.map((q) => (
-                        <div key={q.id} className="rounded-md border border-line bg-surface p-2.5">
-                          <div className="flex items-center justify-between gap-2 text-xs font-medium text-ink">
+                        <div
+                          key={q.id}
+                          style={{ padding: 10, borderRadius: 8, border: '1px solid var(--line)' }}
+                        >
+                          <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 13, fontWeight: 500 }}>
                             <span>{q.prompt}</span>
-                            <span className="text-ink-3">Max {q.max_marks}</span>
+                            <span className="mono" style={{ color: 'var(--muted)' }}>Max {q.max_marks}</span>
                           </div>
                           <input
                             type="number"
                             min={0}
                             max={q.max_marks}
                             step="0.5"
-                            className="mt-1.5 w-28 rounded border border-line bg-surface px-2 py-1 text-sm"
+                            className="field field-sm"
+                            style={{ width: 120, marginTop: 6 }}
                             value={qMarks[q.id] ?? 0}
                             onChange={(e) =>
                               setQMarks({
@@ -540,27 +610,27 @@ export function AssignmentsEvalStep({
                       ))}
 
                       <div>
-                        <label className="text-xs font-medium text-ink-2">Evaluator feedback</label>
+                        <label className="field-label">Evaluator feedback</label>
                         <textarea
                           rows={3}
-                          className="mt-1 w-full rounded border border-line bg-surface px-2.5 py-1.5 text-sm"
+                          className="field"
                           value={feedback}
                           onChange={(e) => setFeedback(e.target.value)}
                         />
                       </div>
 
-                      <div className="flex items-center justify-between pt-2">
-                        <span className="text-sm font-semibold">
+                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', paddingTop: 6 }}>
+                        <strong className="mono">
                           Total:{' '}
                           {activeAssignment.questions.reduce(
                             (sum, q) => sum + Math.max(0, Math.min(q.max_marks, Number(qMarks[q.id] ?? 0))),
                             0,
                           )}{' '}
                           / {activeAssignment.total_marks}
-                        </span>
+                        </strong>
                         <button
                           type="button"
-                          className="btn-primary px-4 py-2 text-sm"
+                          className="btn btn-primary"
                           disabled={savingEval}
                           onClick={handleSaveEvaluation}
                         >

@@ -142,105 +142,123 @@ export function StudentAssignmentsPage() {
 
   return (
     <StudentShell activeTab="acad">
-      <div className="mb-4">
-        <h1 className="text-xl font-bold text-ink">Assignments & Assessments</h1>
-        <p className="text-sm text-ink-3">
-          Submit your PDF solutions and track per-question marks and faculty feedback.
-        </p>
-      </div>
-      {msg && <Banner tone={msg.ok ? 'ok' : 'err'}>{msg.text}</Banner>}
-
-      {assignments.length === 0 ? (
-        <Empty
-          title="No assignments or assessments yet"
-          body="Your faculty has not published any PDF assignments or assessments yet."
-        />
-      ) : (
-        <div className="space-y-4">
-          {assignments.map((a) => {
-            const c = courseMap.get(a.course_id);
-            const sub = subMap.get(a.id);
-            return (
-              <Card
-                key={a.id}
-                title={a.title}
-                actions={
-                  <span className="text-xs text-ink-3">
-                    {c?.code ?? ''} · {a.kind.toUpperCase()} · {a.total_marks} marks
-                    {a.due_at ? ` · Due ${formatDateTimeIst(a.due_at)}` : ''}
-                  </span>
-                }
-              >
-                <div className="flex flex-wrap items-center gap-2">
-                  {a.graded ? (
-                    <Chip tone="good">Graded · {a.co_code ?? 'CO1'}</Chip>
-                  ) : (
-                    <Chip tone="neutral">Ungraded</Chip>
-                  )}
-                  {sub ? (
-                    <Chip tone={sub.evaluated_at ? 'good' : 'neutral'}>
-                      {sub.evaluated_at
-                        ? `Evaluated: ${sub.total_awarded ?? 0}/${a.total_marks}`
-                        : `Submitted (${sub.file_name})`}
-                    </Chip>
-                  ) : (
-                    <Chip tone="warn">Not submitted</Chip>
-                  )}
-                </div>
-
-                {a.instructions && (
-                  <p className="mt-3 text-sm text-ink-2">{a.instructions}</p>
-                )}
-
-                <div className="mt-3 rounded-lg border border-line bg-surface-2 p-3">
-                  <div className="text-xs font-semibold uppercase tracking-wide text-ink-3">
-                    Question Breakdown
-                  </div>
-                  <div className="mt-2 space-y-1">
-                    {a.questions.map((q) => (
-                      <div key={q.id} className="flex items-center justify-between text-xs text-ink-2">
-                        <span>{q.prompt}</span>
-                        <span className="font-mono">
-                          {sub?.evaluated_at ? `${sub.question_marks?.[q.id] ?? 0} / ` : ''}
-                          {q.max_marks} marks
-                        </span>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-
-                {sub?.evaluated_at && sub.feedback && (
-                  <div className="mt-3 rounded-lg border border-line bg-surface p-3 text-sm text-ink-2">
-                    <strong>Faculty Feedback:</strong> {sub.feedback}
-                  </div>
-                )}
-
-                <div className="mt-4 flex flex-wrap items-center gap-3">
-                  <label className="btn-primary cursor-pointer px-4 py-2 text-sm">
-                    {uploadingId === a.id
-                      ? 'Uploading PDF…'
-                      : sub
-                        ? 'Re-upload PDF Submission'
-                        : 'Upload PDF Submission'}
-                    <input
-                      type="file"
-                      accept="application/pdf,.pdf"
-                      className="hidden"
-                      disabled={uploadingId === a.id}
-                      onChange={(e) => void handleUpload(a, e.target.files?.[0])}
-                    />
-                  </label>
-                  {sub && (
-                    <span className="text-xs text-ink-3">
-                      Last uploaded {formatDateTimeIst(sub.submitted_at)}
-                    </span>
-                  )}
-                </div>
-              </Card>
-            );
-          })}
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+        <div>
+          <h1 style={{ margin: 0, fontSize: 22 }}>Assignments & Assessments</h1>
+          <p style={{ margin: '4px 0 0', fontSize: 13, color: 'var(--muted)' }}>
+            Submit your PDF solutions and track per-question marks and faculty feedback.
+          </p>
         </div>
-      )}
+        {msg && <Banner tone={msg.ok ? 'ok' : 'err'}>{msg.text}</Banner>}
+
+        {assignments.length === 0 ? (
+          <Empty
+            title="No assignments or assessments yet"
+            body="Your faculty has not published any PDF assignments or assessments yet."
+          />
+        ) : (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+            {assignments.map((a) => {
+              const c = courseMap.get(a.course_id);
+              const sub = subMap.get(a.id);
+              return (
+                <Card
+                  key={a.id}
+                  title={a.title}
+                  actions={
+                    <span className="mono" style={{ fontSize: 12, color: 'var(--muted)' }}>
+                      {c?.code ?? ''} · {a.kind.toUpperCase()} · {a.total_marks} marks
+                      {a.due_at ? ` · Due ${formatDateTimeIst(a.due_at)}` : ''}
+                    </span>
+                  }
+                >
+                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+                    {a.graded ? (
+                      <Chip tone="good">Graded · {a.co_code ?? 'CO1'}</Chip>
+                    ) : (
+                      <Chip tone="neutral">Ungraded</Chip>
+                    )}
+                    {sub ? (
+                      <Chip tone={sub.evaluated_at ? 'good' : 'neutral'}>
+                        {sub.evaluated_at
+                          ? `Evaluated: ${sub.total_awarded ?? 0}/${a.total_marks}`
+                          : `Submitted (${sub.file_name})`}
+                      </Chip>
+                    ) : (
+                      <Chip tone="warn">Not submitted</Chip>
+                    )}
+                  </div>
+
+                  {a.instructions && (
+                    <p style={{ margin: '10px 0 0', fontSize: 13, color: 'var(--muted)' }}>{a.instructions}</p>
+                  )}
+
+                  <div
+                    style={{
+                      marginTop: 12,
+                      padding: 12,
+                      borderRadius: 8,
+                      border: '1px solid var(--line)',
+                      background: 'var(--surface-2, #f8fafc)',
+                    }}
+                  >
+                    <div className="mono" style={{ fontSize: 11, fontWeight: 600, color: 'var(--muted)' }}>
+                      QUESTION BREAKDOWN
+                    </div>
+                    <div style={{ marginTop: 8, display: 'flex', flexDirection: 'column', gap: 6 }}>
+                      {a.questions.map((q) => (
+                        <div key={q.id} style={{ display: 'flex', justifyContent: 'space-between', fontSize: 13 }}>
+                          <span>{q.prompt}</span>
+                          <span className="mono">
+                            {sub?.evaluated_at ? `${sub.question_marks?.[q.id] ?? 0} / ` : ''}
+                            {q.max_marks} marks
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+
+                  {sub?.evaluated_at && sub.feedback && (
+                    <div
+                      style={{
+                        marginTop: 12,
+                        padding: 10,
+                        borderRadius: 8,
+                        border: '1px solid var(--line)',
+                        fontSize: 13,
+                      }}
+                    >
+                      <strong>Faculty Feedback:</strong> {sub.feedback}
+                    </div>
+                  )}
+
+                  <div style={{ marginTop: 14, display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 12 }}>
+                    <label className="btn btn-primary" style={{ cursor: 'pointer' }}>
+                      {uploadingId === a.id
+                        ? 'Uploading PDF…'
+                        : sub
+                          ? 'Re-upload PDF Submission'
+                          : 'Upload PDF Submission'}
+                      <input
+                        type="file"
+                        accept="application/pdf,.pdf"
+                        style={{ display: 'none' }}
+                        disabled={uploadingId === a.id}
+                        onChange={(e) => void handleUpload(a, e.target.files?.[0])}
+                      />
+                    </label>
+                    {sub && (
+                      <span className="mono" style={{ fontSize: 11, color: 'var(--muted)' }}>
+                        Last uploaded {formatDateTimeIst(sub.submitted_at)}
+                      </span>
+                    )}
+                  </div>
+                </Card>
+              );
+            })}
+          </div>
+        )}
+      </div>
     </StudentShell>
   );
 }

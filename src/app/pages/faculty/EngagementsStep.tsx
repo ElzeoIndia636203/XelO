@@ -43,6 +43,17 @@ function toOfficeEmbedUrl(url: string): string {
   return url;
 }
 
+const subBoxStyle: React.CSSProperties = {
+  marginTop: 14,
+  padding: 14,
+  borderRadius: 10,
+  border: '1px solid var(--line)',
+  background: 'var(--surface-2, #f8fafc)',
+  display: 'flex',
+  flexDirection: 'column',
+  gap: 12,
+};
+
 export function EngagementsStep({
   course,
   studentProfiles,
@@ -309,7 +320,7 @@ export function EngagementsStep({
   const list = activities ?? [];
 
   return (
-    <div className="space-y-4">
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
       <Kpis
         items={[
           { label: 'Total activities', value: list.length },
@@ -319,14 +330,21 @@ export function EngagementsStep({
       />
 
       <Card title="Create engagement activity">
-        <p className="mb-3 text-xs text-ink-3">
+        <p style={{ margin: '0 0 14px', fontSize: 13, color: 'var(--muted)' }}>
           Students entering a live engagement are locked in full-screen until you mark it completed or close it.
         </p>
-        <div className="grid gap-3 md:grid-cols-3">
+
+        <div
+          style={{
+            display: 'grid',
+            gridTemplateColumns: 'repeat(auto-fit, minmax(210px, 1fr))',
+            gap: 12,
+          }}
+        >
           <div>
-            <label className="text-xs font-medium text-ink-2">Activity type</label>
+            <label className="field-label">Activity type</label>
             <select
-              className="mt-1 w-full rounded-md border border-line bg-surface px-3 py-2 text-sm"
+              className="field"
               value={kind}
               onChange={(e) => setKind(e.target.value as EngagementKind)}
             >
@@ -338,21 +356,21 @@ export function EngagementsStep({
             </select>
           </div>
           <div>
-            <label className="text-xs font-medium text-ink-2">Activity title</label>
+            <label className="field-label">Activity title</label>
             <input
-              className="mt-1 w-full rounded-md border border-line bg-surface px-3 py-2 text-sm"
+              className="field"
               placeholder="e.g. Stacks & Queues Rapid Quiz"
               value={title}
               onChange={(e) => setTitle(e.target.value)}
             />
           </div>
           <div>
-            <label className="text-xs font-medium text-ink-2">Timer (seconds)</label>
+            <label className="field-label">Timer (seconds)</label>
             <input
               type="number"
               min={10}
               max={600}
-              className="mt-1 w-full rounded-md border border-line bg-surface px-3 py-2 text-sm"
+              className="field"
               value={timerSec}
               onChange={(e) => setTimerSec(Number(e.target.value) || 20)}
             />
@@ -360,21 +378,28 @@ export function EngagementsStep({
         </div>
 
         {kind === 'kahoot_quiz' && (
-          <div className="mt-4 space-y-3 rounded-lg border border-line bg-surface-2 p-3">
-            <div className="flex flex-wrap items-end gap-2">
-              <div className="min-w-[200px] flex-1">
-                <label className="text-xs font-medium text-ink-2">AI Topic</label>
+          <div style={subBoxStyle}>
+            <div
+              style={{
+                display: 'grid',
+                gridTemplateColumns: '2fr 1fr 100px auto',
+                gap: 10,
+                alignItems: 'end',
+              }}
+            >
+              <div>
+                <label className="field-label">AI Topic</label>
                 <input
-                  className="mt-1 w-full rounded-md border border-line bg-surface px-3 py-1.5 text-sm"
+                  className="field field-sm"
                   placeholder="e.g. Binary Search Trees"
                   value={aiTopic}
                   onChange={(e) => setAiTopic(e.target.value)}
                 />
               </div>
               <div>
-                <label className="text-xs font-medium text-ink-2">Difficulty</label>
+                <label className="field-label">Difficulty</label>
                 <select
-                  className="mt-1 block rounded-md border border-line bg-surface px-3 py-1.5 text-sm"
+                  className="field field-sm"
                   value={aiDiff}
                   onChange={(e) => setAiDiff(e.target.value as 'easy' | 'medium' | 'hard')}
                 >
@@ -384,19 +409,19 @@ export function EngagementsStep({
                 </select>
               </div>
               <div>
-                <label className="text-xs font-medium text-ink-2">Questions</label>
+                <label className="field-label">Questions</label>
                 <input
                   type="number"
                   min={1}
                   max={25}
-                  className="mt-1 w-20 rounded-md border border-line bg-surface px-2 py-1.5 text-sm"
+                  className="field field-sm"
                   value={aiCount}
                   onChange={(e) => setAiCount(Math.max(1, Math.min(25, Number(e.target.value) || 5)))}
                 />
               </div>
               <button
                 type="button"
-                className="btn-primary px-3 py-1.5 text-xs"
+                className="btn btn-assist field-sm"
                 disabled={aiBusy}
                 onClick={handleGenerateQuiz}
               >
@@ -404,15 +429,29 @@ export function EngagementsStep({
               </button>
             </div>
 
-            <div className="space-y-2">
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
               {quizQuestions.map((q, idx) => (
-                <div key={idx} className="rounded-md border border-line bg-surface p-3 space-y-2">
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="text-xs font-semibold text-ink-2">Question {idx + 1}</span>
+                <div
+                  key={idx}
+                  style={{
+                    padding: 12,
+                    borderRadius: 8,
+                    border: '1px solid var(--line)',
+                    background: 'var(--surface)',
+                    display: 'flex',
+                    flexDirection: 'column',
+                    gap: 10,
+                  }}
+                >
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                    <span className="mono" style={{ fontSize: 12, fontWeight: 600 }}>
+                      Question {idx + 1}
+                    </span>
                     {quizQuestions.length > 1 && (
                       <button
                         type="button"
-                        className="text-xs text-danger"
+                        className="btn btn-ghost field-sm"
+                        style={{ color: 'var(--bad)' }}
                         onClick={() => setQuizQuestions(quizQuestions.filter((_, i) => i !== idx))}
                       >
                         Remove
@@ -420,7 +459,7 @@ export function EngagementsStep({
                     )}
                   </div>
                   <input
-                    className="w-full rounded border border-line bg-surface px-2.5 py-1.5 text-sm"
+                    className="field field-sm"
                     placeholder="Question prompt"
                     value={q.prompt}
                     onChange={(e) => {
@@ -429,9 +468,9 @@ export function EngagementsStep({
                       setQuizQuestions(next);
                     }}
                   />
-                  <div className="grid gap-2 md:grid-cols-2">
+                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 8 }}>
                     {q.options.map((opt, oi) => (
-                      <div key={oi} className="flex items-center gap-2">
+                      <div key={oi} style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                         <input
                           type="radio"
                           name={`correct-${idx}`}
@@ -441,9 +480,10 @@ export function EngagementsStep({
                             next[idx] = { ...q, correct_index: oi };
                             setQuizQuestions(next);
                           }}
+                          title="Mark as correct option"
                         />
                         <input
-                          className="flex-1 rounded border border-line bg-surface px-2 py-1 text-xs"
+                          className="field field-sm"
                           placeholder={`Option ${oi + 1}`}
                           value={opt}
                           onChange={(e) => {
@@ -459,28 +499,33 @@ export function EngagementsStep({
                   </div>
                 </div>
               ))}
-              <button
-                type="button"
-                className="btn-ghost text-xs"
-                onClick={() =>
-                  setQuizQuestions([
-                    ...quizQuestions,
-                    { prompt: '', options: ['', '', '', ''], correct_index: 0, timer_seconds: timerSec },
-                  ])
-                }
-              >
-                + Add Question
-              </button>
+              <div>
+                <button
+                  type="button"
+                  className="btn btn-ghost field-sm"
+                  onClick={() =>
+                    setQuizQuestions([
+                      ...quizQuestions,
+                      { prompt: '', options: ['', '', '', ''], correct_index: 0, timer_seconds: timerSec },
+                    ])
+                  }
+                >
+                  + Add Question
+                </button>
+              </div>
             </div>
           </div>
         )}
 
         {kind === 'flashcards' && (
-          <div className="mt-4 space-y-2 rounded-lg border border-line bg-surface-2 p-3">
+          <div style={subBoxStyle}>
             {cards.map((c, idx) => (
-              <div key={idx} className="grid gap-2 md:grid-cols-[1fr_1fr_auto]">
+              <div
+                key={idx}
+                style={{ display: 'grid', gridTemplateColumns: '1fr 1fr auto', gap: 8, alignItems: 'center' }}
+              >
                 <input
-                  className="rounded border border-line bg-surface px-2.5 py-1.5 text-sm"
+                  className="field field-sm"
                   placeholder="Front (term / question)"
                   value={c.front}
                   onChange={(e) => {
@@ -490,7 +535,7 @@ export function EngagementsStep({
                   }}
                 />
                 <input
-                  className="rounded border border-line bg-surface px-2.5 py-1.5 text-sm"
+                  className="field field-sm"
                   placeholder="Back (definition / answer)"
                   value={c.back}
                   onChange={(e) => {
@@ -501,29 +546,34 @@ export function EngagementsStep({
                 />
                 <button
                   type="button"
-                  className="btn-ghost text-xs text-danger"
+                  className="btn btn-ghost field-sm"
                   onClick={() => setCards(cards.filter((_, i) => i !== idx))}
                 >
                   Remove
                 </button>
               </div>
             ))}
-            <button
-              type="button"
-              className="btn-ghost text-xs"
-              onClick={() => setCards([...cards, { front: '', back: '' }])}
-            >
-              + Add Flashcard
-            </button>
+            <div>
+              <button
+                type="button"
+                className="btn btn-ghost field-sm"
+                onClick={() => setCards([...cards, { front: '', back: '' }])}
+              >
+                + Add Flashcard
+              </button>
+            </div>
           </div>
         )}
 
         {kind === 'match_columns' && (
-          <div className="mt-4 space-y-2 rounded-lg border border-line bg-surface-2 p-3">
+          <div style={subBoxStyle}>
             {pairs.map((p, idx) => (
-              <div key={idx} className="grid gap-2 md:grid-cols-[1fr_1fr_auto]">
+              <div
+                key={idx}
+                style={{ display: 'grid', gridTemplateColumns: '1fr 1fr auto', gap: 8, alignItems: 'center' }}
+              >
                 <input
-                  className="rounded border border-line bg-surface px-2.5 py-1.5 text-sm"
+                  className="field field-sm"
                   placeholder="Column A item"
                   value={p.left}
                   onChange={(e) => {
@@ -533,7 +583,7 @@ export function EngagementsStep({
                   }}
                 />
                 <input
-                  className="rounded border border-line bg-surface px-2.5 py-1.5 text-sm"
+                  className="field field-sm"
                   placeholder="Column B matching item"
                   value={p.right}
                   onChange={(e) => {
@@ -544,30 +594,32 @@ export function EngagementsStep({
                 />
                 <button
                   type="button"
-                  className="btn-ghost text-xs text-danger"
+                  className="btn btn-ghost field-sm"
                   onClick={() => setPairs(pairs.filter((_, i) => i !== idx))}
                 >
                   Remove
                 </button>
               </div>
             ))}
-            <button
-              type="button"
-              className="btn-ghost text-xs"
-              onClick={() => setPairs([...pairs, { left: '', right: '' }])}
-            >
-              + Add Pair
-            </button>
+            <div>
+              <button
+                type="button"
+                className="btn btn-ghost field-sm"
+                onClick={() => setPairs([...pairs, { left: '', right: '' }])}
+              >
+                + Add Pair
+              </button>
+            </div>
           </div>
         )}
 
         {kind === 'wordcloud' && (
-          <div className="mt-4 rounded-lg border border-line bg-surface-2 p-3">
-            <label className="text-xs font-medium text-ink-2">Brainstorming Prompt</label>
+          <div style={subBoxStyle}>
+            <label className="field-label">Brainstorming Prompt</label>
             <textarea
               rows={2}
-              className="mt-1 w-full rounded border border-line bg-surface px-3 py-2 text-sm"
-              placeholder="e.g. Name one real-world use case of Hash Tables in 1-3 words..."
+              className="field"
+              placeholder="e.g. Name one real-world use case of Hash Tables in 1-3 words…"
               value={wcPrompt}
               onChange={(e) => setWcPrompt(e.target.value)}
             />
@@ -575,12 +627,12 @@ export function EngagementsStep({
         )}
 
         {(kind === 'youtube' || kind === 'ppt') && (
-          <div className="mt-4 rounded-lg border border-line bg-surface-2 p-3">
-            <label className="text-xs font-medium text-ink-2">
+          <div style={subBoxStyle}>
+            <label className="field-label">
               {kind === 'youtube' ? 'YouTube Video URL' : 'PowerPoint / Google Slides / OneDrive URL'}
             </label>
             <input
-              className="mt-1 w-full rounded border border-line bg-surface px-3 py-2 text-sm"
+              className="field"
               placeholder={
                 kind === 'youtube'
                   ? 'https://www.youtube.com/watch?v=...'
@@ -593,20 +645,20 @@ export function EngagementsStep({
         )}
 
         {kind === 'pdf' && (
-          <div className="mt-4 space-y-2 rounded-lg border border-line bg-surface-2 p-3">
-            <label className="text-xs font-medium text-ink-2">Upload PDF (or paste PDF URL)</label>
-            <div className="flex flex-wrap items-center gap-3">
+          <div style={subBoxStyle}>
+            <label className="field-label">Upload PDF (or paste PDF URL)</label>
+            <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 10 }}>
               <input
                 type="file"
                 accept="application/pdf,.pdf"
                 disabled={pdfUploading}
                 onChange={(e) => void handlePdfUpload(e.target.files?.[0])}
               />
-              {pdfUploading && <span className="text-xs text-ink-3">Uploading…</span>}
+              {pdfUploading && <span className="mono" style={{ fontSize: 12 }}>Uploading…</span>}
               {pdfStoragePath && <Chip tone="good">Uploaded: {pdfStoragePath.split('/').pop()}</Chip>}
             </div>
             <input
-              className="w-full rounded border border-line bg-surface px-3 py-1.5 text-sm"
+              className="field field-sm"
               placeholder="Optional external PDF URL"
               value={mediaUrl}
               onChange={(e) => setMediaUrl(e.target.value)}
@@ -614,8 +666,8 @@ export function EngagementsStep({
           </div>
         )}
 
-        <div className="mt-4 flex justify-end">
-          <button type="button" className="btn-primary px-4 py-2 text-sm" disabled={saving} onClick={handleCreate}>
+        <div style={{ marginTop: 14, display: 'flex', justifyContent: 'flex-end' }}>
+          <button type="button" className="btn btn-primary" disabled={saving} onClick={handleCreate}>
             {saving ? 'Saving…' : 'Create Activity'}
           </button>
         </div>
@@ -624,44 +676,55 @@ export function EngagementsStep({
       {list.length === 0 ? (
         <Empty title="No engagements yet" body="Create a Kahoot quiz, flashcards, brainstorm, or media activity above." />
       ) : (
-        <div className="grid gap-4 lg:grid-cols-[320px_1fr]">
+        <div style={{ display: 'grid', gridTemplateColumns: 'minmax(260px, 320px) 1fr', gap: 16, alignItems: 'start' }}>
           <Card title="Activities">
-            <div className="space-y-2">
-              {list.map((a) => (
-                <button
-                  key={a.id}
-                  type="button"
-                  onClick={() => setSelectedId(a.id)}
-                  className={`w-full rounded-lg border p-3 text-left transition ${
-                    activeActivity?.id === a.id
-                      ? 'border-accent bg-accent-soft/20'
-                      : 'border-line bg-surface hover:bg-surface-2'
-                  }`}
-                >
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="text-sm font-medium text-ink">{a.title}</span>
-                    <Chip tone={a.status === 'live' ? 'good' : a.status === 'completed' ? 'neutral' : 'warn'}>
-                      {a.status}
-                    </Chip>
-                  </div>
-                  <div className="mt-1 text-xs text-ink-3">
-                    {KIND_LABELS[a.kind]} · {formatDateTimeIst(a.created_at)}
-                  </div>
-                </button>
-              ))}
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+              {list.map((a) => {
+                const selected = activeActivity?.id === a.id;
+                return (
+                  <button
+                    key={a.id}
+                    type="button"
+                    onClick={() => setSelectedId(a.id)}
+                    style={{
+                      width: '100%',
+                      padding: 12,
+                      borderRadius: 8,
+                      textAlign: 'left',
+                      cursor: 'pointer',
+                      border: selected ? '1.5px solid var(--accent)' : '1px solid var(--line)',
+                      background: selected ? 'var(--surface-2, #f1f5f9)' : 'var(--surface)',
+                    }}
+                  >
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+                      <strong style={{ fontSize: 13 }}>{a.title}</strong>
+                      <Chip tone={a.status === 'live' ? 'good' : a.status === 'completed' ? 'neutral' : 'warn'}>
+                        {a.status}
+                      </Chip>
+                    </div>
+                    <div className="mono" style={{ marginTop: 4, fontSize: 11, color: 'var(--muted)' }}>
+                      {KIND_LABELS[a.kind]} · {formatDateTimeIst(a.created_at)}
+                    </div>
+                  </button>
+                );
+              })}
             </div>
           </Card>
 
           {activeActivity && (
             <Card
               title={activeActivity.title}
-              actions={<Chip tone={activeActivity.status === 'live' ? 'good' : 'neutral'}>{KIND_LABELS[activeActivity.kind]} · {activeActivity.status}</Chip>}
+              actions={
+                <Chip tone={activeActivity.status === 'live' ? 'good' : 'neutral'}>
+                  {KIND_LABELS[activeActivity.kind]} · {activeActivity.status}
+                </Chip>
+              }
             >
-              <div className="flex flex-wrap gap-2">
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
                 {activeActivity.status !== 'live' && (
                   <button
                     type="button"
-                    className="btn-primary px-3 py-1.5 text-xs"
+                    className="btn btn-primary field-sm"
                     onClick={() =>
                       void updateActivityStatus(activeActivity, {
                         status: 'live',
@@ -676,7 +739,7 @@ export function EngagementsStep({
                 {activeActivity.status === 'live' && activeActivity.kind === 'kahoot_quiz' && (
                   <button
                     type="button"
-                    className="btn-primary px-3 py-1.5 text-xs"
+                    className="btn btn-teal field-sm"
                     onClick={() => {
                       const qs = (activeActivity.content.questions as KahootQuestionItem[] | undefined) ?? [];
                       const nextIdx = activeActivity.current_question_index + 1;
@@ -698,14 +761,15 @@ export function EngagementsStep({
                   <>
                     <button
                       type="button"
-                      className="btn-ghost border border-line px-3 py-1.5 text-xs"
+                      className="btn btn-ghost field-sm"
                       onClick={() => void updateActivityStatus(activeActivity, { status: 'completed' })}
                     >
                       Mark Completed (Unlock Students)
                     </button>
                     <button
                       type="button"
-                      className="btn-ghost border border-line px-3 py-1.5 text-xs text-danger"
+                      className="btn btn-ghost field-sm"
+                      style={{ color: 'var(--bad)' }}
                       onClick={() => void updateActivityStatus(activeActivity, { status: 'closed' })}
                     >
                       Close Activity
@@ -715,63 +779,85 @@ export function EngagementsStep({
               </div>
 
               {activeActivity.kind === 'kahoot_quiz' && (
-                <div className="mt-4 space-y-3">
-                  <div className="text-xs font-semibold uppercase tracking-wide text-ink-3">
-                    Live Leaderboard ({leaderboard.length} participants)
+                <div style={{ marginTop: 16 }}>
+                  <div className="mono" style={{ fontSize: 11, color: 'var(--muted)', marginBottom: 8 }}>
+                    LIVE LEADERBOARD ({leaderboard.length} PARTICIPANTS)
                   </div>
                   {leaderboard.length === 0 ? (
-                    <div className="text-sm text-ink-3">Waiting for student responses…</div>
+                    <div style={{ fontSize: 13, color: 'var(--muted)' }}>Waiting for student responses…</div>
                   ) : (
-                    <div className="divide-y divide-line rounded-lg border border-line">
-                      {leaderboard.map((row, idx) => (
-                        <div key={row.student_id} className="flex items-center justify-between px-3 py-2 text-sm">
-                          <span>
-                            <strong>#{idx + 1}</strong> {row.full_name} ({row.roll_no})
-                          </span>
-                          <span className="font-mono text-xs">
-                            {row.total_points} pts · {row.correct_count} correct
-                          </span>
-                        </div>
-                      ))}
-                    </div>
+                    <table>
+                      <thead>
+                        <tr>
+                          <th>Rank</th>
+                          <th>Student</th>
+                          <th style={{ textAlign: 'right' }}>Points</th>
+                          <th style={{ textAlign: 'right' }}>Correct</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {leaderboard.map((row, idx) => (
+                          <tr key={row.student_id}>
+                            <td className="mono">#{idx + 1}</td>
+                            <td>
+                              {row.full_name} {row.roll_no ? `(${row.roll_no})` : ''}
+                            </td>
+                            <td className="mono" style={{ textAlign: 'right' }}>{row.total_points}</td>
+                            <td className="mono" style={{ textAlign: 'right' }}>{row.correct_count}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
                   )}
                 </div>
               )}
 
               {activeActivity.kind === 'wordcloud' && (
-                <div className="mt-4 space-y-4">
-                  <div className="rounded-lg border border-line bg-surface-2 p-3 text-sm font-medium">
-                    Prompt: {String(activeActivity.content.prompt ?? '')}
+                <div style={{ marginTop: 16, display: 'flex', flexDirection: 'column', gap: 12 }}>
+                  <div style={subBoxStyle}>
+                    <strong style={{ fontSize: 13 }}>Prompt: {String(activeActivity.content.prompt ?? '')}</strong>
                   </div>
                   <div>
-                    <div className="mb-2 text-xs font-semibold uppercase tracking-wide text-ink-3">
-                      Word Cloud ({wordCounts.length} terms · {responses.length} snapshots)
+                    <div className="mono" style={{ fontSize: 11, color: 'var(--muted)', marginBottom: 8 }}>
+                      WORD CLOUD ({wordCounts.length} TERMS · {responses.length} SNAPSHOTS)
                     </div>
-                    <div className="flex flex-wrap gap-2 rounded-lg border border-line bg-surface p-4">
+                    <div
+                      style={{
+                        display: 'flex',
+                        flexWrap: 'wrap',
+                        gap: 8,
+                        padding: 14,
+                        borderRadius: 8,
+                        border: '1px solid var(--line)',
+                      }}
+                    >
                       {wordCounts.length === 0 ? (
-                        <span className="text-sm text-ink-3">No brainstorming snapshots submitted yet.</span>
+                        <span style={{ fontSize: 13, color: 'var(--muted)' }}>
+                          No brainstorming snapshots submitted yet.
+                        </span>
                       ) : (
                         wordCounts.map(([word, count]) => (
-                          <span
-                            key={word}
-                            className="rounded-full bg-accent-soft px-3 py-1 font-medium text-accent"
-                            style={{ fontSize: `${Math.min(28, 13 + count * 3)}px` }}
-                          >
-                            {word} ({count})
-                          </span>
+                          <Chip key={word} tone="good">
+                            <span style={{ fontSize: `${Math.min(20, 12 + count * 2)}px` }}>
+                              {word} ({count})
+                            </span>
+                          </Chip>
                         ))
                       )}
                     </div>
                   </div>
-                  <div className="grid gap-2 md:grid-cols-2">
+                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 8 }}>
                     {responses.map((r) => {
                       const prof = profileMap.get(r.student_id);
                       return (
-                        <div key={r.id} className="rounded-md border border-line bg-surface p-2.5 text-sm">
-                          <div className="text-xs font-medium text-ink-3">
+                        <div
+                          key={r.id}
+                          style={{ padding: 10, borderRadius: 8, border: '1px solid var(--line)', fontSize: 13 }}
+                        >
+                          <div className="mono" style={{ fontSize: 11, color: 'var(--muted)' }}>
                             {prof?.full_name ?? 'Student'} {prof?.roll_no ? `(${prof.roll_no})` : ''}
                           </div>
-                          <div className="mt-1">{String((r.answer_json as { text?: string })?.text ?? '')}</div>
+                          <div style={{ marginTop: 4 }}>{String((r.answer_json as { text?: string })?.text ?? '')}</div>
                         </div>
                       );
                     })}
@@ -784,7 +870,7 @@ export function EngagementsStep({
                 activeActivity.kind === 'youtube' ||
                 activeActivity.kind === 'ppt' ||
                 activeActivity.kind === 'pdf') && (
-                <div className="mt-4 text-sm text-ink-2">
+                <div style={{ marginTop: 14, fontSize: 13, color: 'var(--muted)' }}>
                   Responses / completions recorded: <strong>{responses.length}</strong>
                 </div>
               )}
