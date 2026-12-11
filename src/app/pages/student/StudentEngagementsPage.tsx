@@ -104,7 +104,6 @@ export function StudentEngagementsPage({ embeddedCourseId }: { embeddedCourseId?
     profile?.full_name || 'Student',
   );
   const remoteMediaRef = useRef<HTMLVideoElement | null>(null);
-  const myCamRef = useRef<HTMLVideoElement | null>(null);
 
   useEffect(() => {
     if (remoteMediaRef.current) {
@@ -116,12 +115,6 @@ export function StudentEngagementsPage({ embeddedCourseId }: { embeddedCourseId?
       }
     }
   }, [meet.remoteStream]);
-
-  useEffect(() => {
-    if (myCamRef.current) {
-      myCamRef.current.srcObject = meet.cameraStream;
-    }
-  }, [meet.cameraStream]);
 
   // Mark student left_early (absent) if they close/leave before faculty marks completed/closed
   useEffect(() => {
@@ -165,7 +158,15 @@ export function StudentEngagementsPage({ embeddedCourseId }: { embeddedCourseId?
         .single();
       if (cancelled || !row) return;
       const act = row as EngagementActivity;
-      setLiveActivity(act);
+      setLiveActivity((prev) =>
+        prev &&
+        prev.id === act.id &&
+        prev.status === act.status &&
+        prev.current_question_index === act.current_question_index &&
+        prev.updated_at === act.updated_at
+          ? prev
+          : act,
+      );
 
       if (act.status === 'completed' || act.status === 'closed') {
         void exitFullscreen();
@@ -237,10 +238,15 @@ export function StudentEngagementsPage({ embeddedCourseId }: { embeddedCourseId?
     return () => window.clearInterval(t);
   }, [liveActivity]);
 
-  // Load PDF / PPT signed URL when entering media engagement
+  const liveId = liveActivity?.id ?? '';
+  const liveKind = liveActivity?.kind ?? '';
+  const liveStoragePath = String(liveActivity?.content?.storage_path ?? '');
+  const liveDirectUrl = String(liveActivity?.content?.embed_url ?? liveActivity?.content?.url ?? '');
+
+  // Load PDF / PPT signed URL once per activity (never reload iframe on status poll)
   useEffect(() => {
     let cancelled = false;
-    if (!liveActivity || (liveActivity.kind !== 'pdf' && liveActivity.kind !== 'ppt')) {
+    if (!liveId || (liveKind !== 'pdf' && liveKind !== 'ppt')) {
       Promise.resolve().then(() => {
         if (!cancelled) {
           setPdfUrl('');
@@ -251,30 +257,28 @@ export function StudentEngagementsPage({ embeddedCourseId }: { embeddedCourseId?
         cancelled = true;
       };
     }
-    const sp = liveActivity.content.storage_path as string | null | undefined;
-    const direct = String(liveActivity.content.embed_url ?? liveActivity.content.url ?? '');
-    if (liveActivity.kind === 'pdf') {
-      if (sp) {
+    if (liveKind === 'pdf') {
+      if (liveStoragePath) {
         supabase.storage
           .from('class-files')
-          .createSignedUrl(sp, 3600)
+          .createSignedUrl(liveStoragePath, 3600)
           .then(({ data: signed }) => {
-            if (!cancelled) setPdfUrl(signed?.signedUrl ?? direct);
+            if (!cancelled) setPdfUrl(signed?.signedUrl ?? liveDirectUrl);
           });
       } else {
         Promise.resolve().then(() => {
-          if (!cancelled) setPdfUrl(direct);
+          if (!cancelled) setPdfUrl(liveDirectUrl);
         });
       }
-    } else if (liveActivity.kind === 'ppt') {
-      const driveMatch = direct.match(/drive\.google\.com\/file\/d\/([^/]+)/);
+    } else if (liveKind === 'ppt') {
+      const driveMatch = liveDirectUrl.match(/drive\.google\.com\/file\/d\/([^/]+)/);
       const fallbackUrl = driveMatch?.[1]
         ? `https://drive.google.com/file/d/${driveMatch[1]}/preview`
-        : direct;
-      if (sp) {
+        : liveDirectUrl;
+      if (liveStoragePath) {
         supabase.storage
           .from('class-files')
-          .createSignedUrl(sp, 3600)
+          .createSignedUrl(liveStoragePath, 3600)
           .then(({ data: signed }) => {
             const url = signed?.signedUrl
               ? `https://view.officeapps.live.com/op/embed.aspx?src=${encodeURIComponent(signed.signedUrl)}`
@@ -290,7 +294,7 @@ export function StudentEngagementsPage({ embeddedCourseId }: { embeddedCourseId?
     return () => {
       cancelled = true;
     };
-  }, [liveActivity]);
+  }, [liveId, liveKind, liveStoragePath, liveDirectUrl]);
 
   const enterActivity = async (act: EngagementActivity) => {
     setMsg(null);
@@ -532,6 +536,7 @@ export function StudentEngagementsPage({ embeddedCourseId }: { embeddedCourseId?
                 >
                   {meet.canSpeak ? (meet.studentMicOn ? '🎤 Mic On (Click to Mute)' : '🎤 Unmute Mic (Allowed)') : '🔒 Mic Locked'}
                 </button>
+                <Chip tone="good">● Cam On</Chip>
                 <Chip tone="warn">Locked until faculty closes</Chip>
               </div>
             )}
@@ -1162,36 +1167,6 @@ export function StudentEngagementsPage({ embeddedCourseId }: { embeddedCourseId?
               </Card>
             )}
           </div>
-
-          {liveActivity.status === 'live' && meet.cameraStream && (
-            <div
-              style={{
-                position: 'fixed',
-                left: 20,
-                bottom: 20,
-                zIndex: 9200,
-                width: 150,
-                borderRadius: 12,
-                background: '#1C1C1E',
-                color: '#FFFFFF',
-                border: '1px solid rgba(255,255,255,0.16)',
-                overflow: 'hidden',
-                boxShadow: '0 12px 28px rgba(0,0,0,0.35)',
-              }}
-            >
-              <video
-                ref={myCamRef}
-                muted
-                autoPlay
-                playsInline
-                style={{ width: '100%', height: 100, objectFit: 'cover', display: 'block', background: '#000' }}
-              />
-              <div className="mono" style={{ padding: '4px 8px', fontSize: 10, display: 'flex', justifyContent: 'space-between' }}>
-                <span>You</span>
-                <span style={{ color: '#34D399' }}>● Cam On</span>
-              </div>
-            </div>
-          )}
 
           {liveActivity.status === 'live' &&
             (meet.presenterState.micOn || meet.presenterState.camOn || meet.remoteStream) && (

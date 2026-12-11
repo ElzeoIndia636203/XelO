@@ -149,9 +149,14 @@ export function EngagementsStep({
     }
   }, [meet.localStream, presenterStageOpen]);
 
+  const activeId = activeActivity?.id ?? '';
+  const activeKind = activeActivity?.kind ?? '';
+  const activeStoragePath = String(activeActivity?.content?.storage_path ?? '');
+  const activeDirectUrl = String(activeActivity?.content?.embed_url ?? activeActivity?.content?.url ?? '');
+
   useEffect(() => {
     let cancelled = false;
-    if (!activeActivity || (activeActivity.kind !== 'pdf' && activeActivity.kind !== 'ppt')) {
+    if (!activeId || (activeKind !== 'pdf' && activeKind !== 'ppt')) {
       Promise.resolve().then(() => {
         if (!cancelled) {
           setFacultyPdfUrl('');
@@ -162,42 +167,40 @@ export function EngagementsStep({
         cancelled = true;
       };
     }
-    const sp = activeActivity.content.storage_path as string | null | undefined;
-    const direct = String(activeActivity.content.embed_url ?? activeActivity.content.url ?? '');
-    if (activeActivity.kind === 'pdf') {
-      if (sp) {
+    if (activeKind === 'pdf') {
+      if (activeStoragePath) {
         supabase.storage
           .from('class-files')
-          .createSignedUrl(sp, 3600)
+          .createSignedUrl(activeStoragePath, 3600)
           .then(({ data: signed }) => {
-            if (!cancelled) setFacultyPdfUrl(signed?.signedUrl ?? direct);
+            if (!cancelled) setFacultyPdfUrl(signed?.signedUrl ?? activeDirectUrl);
           });
       } else {
         Promise.resolve().then(() => {
-          if (!cancelled) setFacultyPdfUrl(direct);
+          if (!cancelled) setFacultyPdfUrl(activeDirectUrl);
         });
       }
-    } else if (activeActivity.kind === 'ppt') {
-      if (sp) {
+    } else if (activeKind === 'ppt') {
+      if (activeStoragePath) {
         supabase.storage
           .from('class-files')
-          .createSignedUrl(sp, 3600)
+          .createSignedUrl(activeStoragePath, 3600)
           .then(({ data: signed }) => {
             const url = signed?.signedUrl
               ? `https://view.officeapps.live.com/op/embed.aspx?src=${encodeURIComponent(signed.signedUrl)}`
-              : toOfficeEmbedUrl(direct);
+              : toOfficeEmbedUrl(activeDirectUrl);
             if (!cancelled) setFacultyPptUrl(url);
           });
       } else {
         Promise.resolve().then(() => {
-          if (!cancelled) setFacultyPptUrl(toOfficeEmbedUrl(direct));
+          if (!cancelled) setFacultyPptUrl(toOfficeEmbedUrl(activeDirectUrl));
         });
       }
     }
     return () => {
       cancelled = true;
     };
-  }, [activeActivity]);
+  }, [activeId, activeKind, activeStoragePath, activeDirectUrl]);
 
   useEffect(() => {
     if (!activeActivity) return;
