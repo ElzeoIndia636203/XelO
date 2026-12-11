@@ -11,7 +11,16 @@ import { ConsoleShell, type NavItem } from '../../components/ConsoleShell';
 import { HierarchyMeetingsCard } from '../../components/HierarchyMeetingsCard';
 import { InteractiveAcademicCalendar } from '../../components/InteractiveAcademicCalendar';
 import { RolePortalToggle } from '../../components/RolePortalToggle';
-import { StaffProfilePanel } from '../../components/StaffProfilePanel';
+import {
+  StaffProfilePanel,
+  readLocalSectionTimetables,
+  writeLocalSectionTimetables,
+} from '../../components/StaffProfilePanel';
+import {
+  TIMETABLE_DAYS,
+  timetableCellKey,
+  type SectionTimetableRecord,
+} from '../../../lib/logic/staffProfile';
 import { FeedbackLoopTab } from './FeedbackLoopTab';
 
 // ── types ──────────────────────────────────────────────────────────────────
@@ -442,6 +451,8 @@ export default function HodConsole() {
   };
   const [courses, setCourses] = useState<Course[]>([]);
   const [approvals, setApprovals] = useState<ApprovalItem[]>([]);
+  const [sectionTimetables, setSectionTimetables] = useState<SectionTimetableRecord[]>([]);
+  const [previewTimetableId, setPreviewTimetableId] = useState<string | null>(null);
   const [approvalKindFilter, setApprovalKindFilter] = useState<string>('all');
   const [atRisk, setAtRisk] = useState<AtRiskStudent[]>([]);
   const [atRiskCourseFilter, setAtRiskCourseFilter] = useState('');
@@ -632,9 +643,21 @@ export default function HodConsole() {
     setErr('');
     void loadDeptConfig();
     try {
-      // load pending approvals via SECURITY DEFINER RPC first so they never get blocked by secondary queries
-      const { data: rpcApprovals, error: appErr } = await supabase.rpc('hod_pending_approvals');
+      const [approvalsRes, ttRes] = await Promise.all([
+        supabase.rpc('hod_pending_approvals'),
+        supabase.rpc('hod_pending_timetables'),
+      ]);
+      const rpcApprovals = approvalsRes.data;
+      const appErr = approvalsRes.error;
       if (seq !== loadSeqRef.current) return;
+
+      const remoteTts =
+        !ttRes.error && Array.isArray(ttRes.data)
+          ? (ttRes.data as SectionTimetableRecord[])
+          : readLocalSectionTimetables().filter(
+              (t) => t.status === 'sent' || t.status === 'approved' || t.status === 'declined',
+            );
+      setSectionTimetables(remoteTts);
 
       // load courses this HOD oversees (plain columns to avoid PostgREST embed failures)
       const instId = profile?.institution_id ?? (await supabase.rpc('my_institution')).data;
@@ -885,8 +908,9 @@ export default function HodConsole() {
     return () => { if (liveTimer.current) clearInterval(liveTimer.current); };
   }, [tab, loadLive]);
 
+  const pendingTimetables = sectionTimetables.filter((t) => t.status === 'sent');
   const liveCount = courses.filter(c => c.live_now).length;
-  const pendingCount = approvals.length;
+  const pendingCount = approvals.length + pendingTimetables.length;
 
   // overview KPIs
   const kpis = [
@@ -897,6 +921,69 @@ export default function HodConsole() {
     { label: 'At risk', value: courses.reduce((a, c) => a + c.at_risk, 0) },
     { label: 'Waiting for you', value: pendingCount },
   ];
+
+  async function decideTimetable(timetableId: string, classLabel: string, approve: boolean) {
+    const text = (planRemark[timetableId] ?? '').trim();
+    if (!approve && !text) {
+      setErr('A remark is required to decline a faculty timetable.');
+      return;
+    }
+    setApprovingId(timetableId);
+    setErr('');
+    setNotice('');
+    try {
+      const { error } = await supabase.rpc('decide_staff_timetable', {
+        p_timetable_id: timetableId,
+        p_approve: approve,
+        p_remark: text,
+      });
+      if (error) {
+        const isMissing =
+          error.code === 'PGRST202' ||
+          error.code === '42883' ||
+          /does not exist|schema cache/i.test(error.message);
+        if (!isMissing) {
+          setErr(errorMessage(error.message));
+          return;
+        }
+        const localList = readLocalSectionTimetables().map((t) =>
+          t.id === timetableId
+            ? {
+                ...t,
+                status: (approve ? 'approved' : 'declined') as SectionTimetableRecord['status'],
+                hod_remark: text,
+                decided_at: new Date().toISOString(),
+              }
+            : t,
+        );
+        writeLocalSectionTimetables(localList);
+        setSectionTimetables(localList);
+      } else {
+        setSectionTimetables((prev) =>
+          prev.map((t) =>
+            t.id === timetableId
+              ? {
+                  ...t,
+                  status: (approve ? 'approved' : 'declined') as SectionTimetableRecord['status'],
+                  hod_remark: text,
+                  decided_at: new Date().toISOString(),
+                }
+              : t,
+          ),
+        );
+      }
+      setNotice(
+        approve
+          ? `Timetable for ${classLabel} approved and published to students.`
+          : `Timetable for ${classLabel} declined with remark.`,
+      );
+      setPreviewTimetableId(null);
+    } catch (e) {
+      setErr(errorMessage(e));
+    } finally {
+      setApprovingId(null);
+    }
+  }
 
   async function decideSessionPlan(courseId: string, code: string, approve: boolean) {
     const text = (planRemark[courseId] ?? '').trim();
@@ -1748,7 +1835,130 @@ export default function HodConsole() {
               })}
             </div>
           )}
-          {visibleApprovals.length === 0 && <div style={{ color: 'var(--muted)' }}>Nothing waiting. All clear.</div>}
+          {visibleApprovals.length === 0 && pendingTimetables.length === 0 && (
+            <div style={{ color: 'var(--muted)' }}>Nothing waiting. All clear.</div>
+          )}
+
+          {pendingTimetables.length > 0 && (
+            <div style={{ marginBottom: 20 }}>
+              <h2 style={{ fontSize: '1.05rem', fontWeight: 700, margin: '0 0 10px' }}>
+                Pending Faculty Timetables ({pendingTimetables.length})
+              </h2>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+                {pendingTimetables.map((tt) => {
+                  const isOpen = previewTimetableId === tt.id;
+                  const slotCount = Object.values(tt.entries ?? {}).filter((s) => s.subject?.trim()).length;
+                  return (
+                    <div
+                      key={tt.id}
+                      style={{
+                        border: '1px solid var(--border)',
+                        borderRadius: 10,
+                        padding: '12px 14px',
+                        background: 'var(--surface)',
+                        display: 'flex',
+                        flexDirection: 'column',
+                        gap: 10,
+                      }}
+                    >
+                      <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', gap: 10 }}>
+                        <div>
+                          <div style={{ fontWeight: 700, fontSize: '0.95rem' }}>
+                            {tt.class_label}
+                          </div>
+                          <div style={{ fontSize: '0.8rem', color: 'var(--muted)' }}>
+                            Faculty: <strong>{tt.faculty_name || 'Faculty'}</strong> · {tt.period_count} periods/day · {slotCount} scheduled slots
+                          </div>
+                        </div>
+                        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center' }}>
+                          <input
+                            type="text"
+                            placeholder="Remark (required to decline)"
+                            value={planRemark[tt.id] ?? ''}
+                            onChange={(e) =>
+                              setPlanRemark((prev) => ({ ...prev, [tt.id]: e.target.value }))
+                            }
+                            style={{ borderRadius: 4, border: '1px solid var(--border)', padding: '5px 8px', fontSize: '0.8rem' }}
+                          />
+                          <button
+                            type="button"
+                            className="btn-outline"
+                            style={{ fontSize: '0.8rem', padding: '4px 12px' }}
+                            onClick={() => setPreviewTimetableId(isOpen ? null : tt.id)}
+                          >
+                            {isOpen ? 'Hide schedule' : 'Preview timetable'}
+                          </button>
+                          <button
+                            type="button"
+                            disabled={approvingId === tt.id}
+                            onClick={() => void decideTimetable(tt.id, tt.class_label, true)}
+                            className="btn-primary"
+                            style={{ fontSize: '0.8rem', padding: '4px 12px' }}
+                          >
+                            {approvingId === tt.id ? 'Approving…' : 'Approve & Publish'}
+                          </button>
+                          <button
+                            type="button"
+                            disabled={approvingId === tt.id}
+                            onClick={() => void decideTimetable(tt.id, tt.class_label, false)}
+                            className="btn-outline"
+                            style={{ fontSize: '0.8rem', padding: '4px 12px', color: '#dc2626', borderColor: '#dc2626' }}
+                          >
+                            Decline
+                          </button>
+                        </div>
+                      </div>
+
+                      {isOpen && (
+                        <div style={{ overflowX: 'auto', borderTop: '1px solid var(--border-soft)', paddingTop: 10 }}>
+                          <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '0.8rem' }}>
+                            <thead>
+                              <tr>
+                                <th style={{ textAlign: 'left', padding: '4px 8px' }}>Day</th>
+                                {(tt.periods ?? []).map((p) => (
+                                  <th key={p.periodNo} style={{ textAlign: 'left', padding: '4px 8px' }}>
+                                    <div>{p.label}</div>
+                                    <div className="mono" style={{ fontSize: '0.72rem', color: 'var(--muted)', fontWeight: 400 }}>
+                                      {p.startTime}–{p.endTime}
+                                    </div>
+                                  </th>
+                                ))}
+                              </tr>
+                            </thead>
+                            <tbody>
+                              {TIMETABLE_DAYS.map((day) => (
+                                <tr key={day} style={{ borderTop: '1px solid var(--border-soft)' }}>
+                                  <td className="mono" style={{ padding: '6px 8px', fontWeight: 600 }}>{day}</td>
+                                  {(tt.periods ?? []).map((p) => {
+                                    const slot = tt.entries?.[timetableCellKey(day, p.periodNo)];
+                                    return (
+                                      <td key={p.periodNo} style={{ padding: '6px 8px' }}>
+                                        {slot && slot.subject?.trim() ? (
+                                          <div>
+                                            <strong>{slot.subject}</strong>
+                                            <div style={{ fontSize: '0.72rem', color: 'var(--muted)' }}>
+                                              {[slot.kind, slot.roomOrBatch].filter(Boolean).join(' · ')}
+                                            </div>
+                                          </div>
+                                        ) : (
+                                          <span style={{ color: 'var(--muted)' }}>—</span>
+                                        )}
+                                      </td>
+                                    );
+                                  })}
+                                </tr>
+                              ))}
+                            </tbody>
+                          </table>
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
           {visibleApprovals.length > 0 && (
             <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '0.88rem' }}>
               <thead>

@@ -11,12 +11,110 @@ export interface TimetablePeriodConfig {
 export type TimetableSlotKind = 'lab' | 'lecture' | 'tutorial' | 'mentoring' | 'free';
 
 export interface TimetableSlotEntry {
+  courseId?: string;
+  courseCode?: string;
+  classLabel?: string;
   subject: string;
   roomOrBatch: string;
   kind: TimetableSlotKind;
 }
 
 export type TimetableEntriesMap = Record<string, TimetableSlotEntry>;
+
+export interface SectionTimetableRecord {
+  id: string;
+  institution_id: string;
+  department_id: string | null;
+  faculty_id: string;
+  faculty_name?: string;
+  class_label: string;
+  semester: string;
+  section: string;
+  period_count: number;
+  periods: TimetablePeriodConfig[];
+  entries: TimetableEntriesMap;
+  status: 'draft' | 'sent' | 'approved' | 'declined';
+  hod_remark: string;
+  submitted_at: string | null;
+  decided_at: string | null;
+  updated_at: string;
+}
+
+export interface CourseDropdownItem {
+  id: string;
+  code: string;
+  title: string;
+  programme?: string;
+  semester: string;
+  section: string;
+  plan_status: string;
+  department_id?: string;
+}
+
+/** Strict filter: faculty can select ONLY HOD-approved courses when feeding timetable slots. */
+export function filterApprovedCoursesForTimetable<T extends CourseDropdownItem>(
+  courses: readonly T[],
+): T[] {
+  return courses.filter((c) => c.plan_status === 'approved');
+}
+
+/** Build unique Class/Section options from HOD-approved courses. */
+export function buildClassOptionsFromApprovedCourses(
+  courses: readonly CourseDropdownItem[],
+): Array<{ key: string; label: string; semester: string; section: string; departmentId: string }> {
+  const approved = filterApprovedCoursesForTimetable(courses);
+  const byKey = new Map<
+    string,
+    { key: string; label: string; semester: string; section: string; departmentId: string }
+  >();
+  for (const c of approved) {
+    const sem = c.semester.trim();
+    const sec = c.section.trim();
+    const key = `${sem.toLowerCase()}::${sec.toLowerCase()}`;
+    if (!byKey.has(key)) {
+      const prog = c.programme?.trim() ? `${c.programme.trim()} · ` : '';
+      const label = `${prog}${sem ? `Sem ${sem}` : 'Current Sem'}${sec ? ` · ${sec}` : ''}`;
+      byKey.set(key, {
+        key,
+        label,
+        semester: sem,
+        section: sec,
+        departmentId: c.department_id ?? '',
+      });
+    }
+  }
+  return Array.from(byKey.values());
+}
+
+/**
+ * Filter approved section timetables relevant to a student's currently enrolled active courses
+ * (strictly status === 'approved' and matching section + semester, or containing an enrolled course).
+ */
+export function matchApprovedTimetablesForStudent(
+  timetables: readonly SectionTimetableRecord[],
+  enrolledCourses: ReadonlyArray<{
+    id: string;
+    semester: string;
+    section: string;
+    final_status?: string;
+  }>,
+): SectionTimetableRecord[] {
+  const currentCourses = enrolledCourses.filter((c) => c.final_status !== 'coe_accepted');
+  const targetCourses = currentCourses.length > 0 ? currentCourses : enrolledCourses;
+  if (targetCourses.length === 0) return [];
+
+  const enrolledIds = new Set(targetCourses.map((c) => c.id));
+  const sectionSemPairs = new Set(
+    targetCourses.map((c) => `${c.semester.trim().toLowerCase()}::${c.section.trim().toLowerCase()}`),
+  );
+
+  return timetables.filter((tt) => {
+    if (tt.status !== 'approved') return false;
+    const ttKey = `${tt.semester.trim().toLowerCase()}::${tt.section.trim().toLowerCase()}`;
+    if (sectionSemPairs.has(ttKey)) return true;
+    return Object.values(tt.entries ?? {}).some((slot) => Boolean(slot.courseId && enrolledIds.has(slot.courseId)));
+  });
+}
 
 export interface EmailValidationResult {
   valid: boolean;

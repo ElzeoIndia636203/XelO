@@ -38,6 +38,7 @@ const MESSAGES: Record<string, string> = {
   empty_response: 'No data was returned from the server.',
   outcomes_required: 'Add at least one course outcome before sending to the HOD.',
   plan_locked: 'This course plan is locked while sent or approved.',
+  course_not_approved: 'Only courses approved by the HOD can be selected in the timetable.',
   not_editable: 'This item cannot be edited in its current state.',
   cannot_approve_own: 'You cannot approve your own course plan.',
   empty_roster: 'The uploaded roster contains no students.',

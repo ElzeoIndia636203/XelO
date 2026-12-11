@@ -9,6 +9,13 @@ import { errorMessage } from '../../../lib/errors';
 import { formatDateIst, formatDateTimeIst, todayIso } from '../../../lib/format';
 import { enterFullscreen } from '../../../lib/fullscreen';
 import { attendancePct, internalOutOf100, sessionMarks } from '../../../lib/logic/rubric';
+import {
+  TIMETABLE_DAYS,
+  matchApprovedTimetablesForStudent,
+  timetableCellKey,
+  type SectionTimetableRecord,
+} from '../../../lib/logic/staffProfile';
+import { readLocalSectionTimetables } from '../../components/StaffProfilePanel';
 import { studentQueryKeys } from '../../../lib/queryClient';
 import { useSession } from '../../../lib/session';
 import { rpc, supabase } from '../../../lib/supabase';
@@ -557,6 +564,13 @@ export function StudentHomePage() {
             />
           );
         })() : null}
+
+        {data ? (
+          <CurrentSemTimetableSection
+            enrolledCourses={data.courses}
+            uid={uid}
+          />
+        ) : null}
 
         {data ? (
           <HomeDualPulse
@@ -1179,3 +1193,137 @@ export function StudentHomePage() {
     </StudentShell>
   );
 }
+
+function CurrentSemTimetableSection({
+  enrolledCourses,
+  uid,
+}: {
+  enrolledCourses: StudentHomeSummary['courses'];
+  uid: string;
+}) {
+  const { data: approvedTimetables = [], isLoading } = useQuery<SectionTimetableRecord[]>({
+    queryKey: ['student', 'approved-timetables', uid],
+    enabled: Boolean(uid),
+    queryFn: async () => {
+      try {
+        const res = await rpc<SectionTimetableRecord[]>('student_approved_timetables');
+        if (Array.isArray(res) && res.length > 0) return res;
+      } catch {
+        // Fallback when migration 0141 is not yet pushed on remote DB
+      }
+      return matchApprovedTimetablesForStudent(readLocalSectionTimetables(), enrolledCourses);
+    },
+  });
+
+  const active = approvedTimetables[0] ?? null;
+  const dayNames = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'] as const;
+  const todayDayName = dayNames[new Date().getDay()] ?? 'Mon';
+
+  return (
+    <section id="current-sem-timetable" aria-label="Current semester timetable">
+      <Card
+        title="Current Semester Timetable"
+        actions={
+          active ? (
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, alignItems: 'center' }}>
+              <Chip tone="neutral">{active.class_label}</Chip>
+              <Chip tone="good">Approved by HOD</Chip>
+            </div>
+          ) : (
+            <Chip tone="neutral">Current Sem</Chip>
+          )
+        }
+        flush={Boolean(active)}
+      >
+        {isLoading ? (
+          <div style={{ padding: 14, fontSize: 13, color: 'var(--muted)' }}>
+            Loading current semester timetable…
+          </div>
+        ) : !active ? (
+          <div style={{ fontSize: 13, color: 'var(--muted)' }}>
+            No HOD-approved timetable published for your current semester section yet. Once your faculty submits and HOD approves your section timetable, it appears here automatically.
+          </div>
+        ) : (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+            <div style={{ overflowX: 'auto' }}>
+              <table className="responsive-table">
+                <thead>
+                  <tr>
+                    <th>Day</th>
+                    {(active.periods ?? []).map((p) => (
+                      <th key={p.periodNo}>
+                        <div>{p.label}</div>
+                        <div className="mono" style={{ fontSize: 11, fontWeight: 400, color: 'var(--muted)' }}>
+                          {p.startTime} – {p.endTime}
+                        </div>
+                      </th>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody>
+                  {TIMETABLE_DAYS.map((day) => {
+                    const isToday = day === todayDayName;
+                    return (
+                      <tr
+                        key={day}
+                        style={
+                          isToday
+                            ? { background: 'rgba(13, 148, 136, 0.08)' }
+                            : undefined
+                        }
+                      >
+                        <td data-label="Day" className="mono">
+                          <strong>{day}</strong>
+                          {isToday ? (
+                            <span style={{ marginLeft: 6, fontSize: 10, color: 'var(--teal)', fontWeight: 700 }}>
+                              TODAY
+                            </span>
+                          ) : null}
+                        </td>
+                        {(active.periods ?? []).map((p) => {
+                          const key = timetableCellKey(day, p.periodNo);
+                          // Merge across multiple faculty approved timetables for this same section cleanly
+                          const matchedEntry = approvedTimetables
+                            .map((tt) => ({
+                              slot: tt.entries?.[key],
+                              facultyName: tt.faculty_name,
+                            }))
+                            .find((x) => x.slot && x.slot.subject?.trim());
+                          const slot = matchedEntry?.slot;
+                          return (
+                            <td
+                              key={p.periodNo}
+                              data-label={`${p.label} (${p.startTime}-${p.endTime})`}
+                            >
+                              {slot && slot.subject?.trim() ? (
+                                <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
+                                  <strong style={{ fontSize: 12 }}>{slot.subject}</strong>
+                                  <div style={{ fontSize: 11, color: 'var(--muted)' }}>
+                                    {[
+                                      slot.kind ? slot.kind.toUpperCase() : '',
+                                      slot.roomOrBatch,
+                                      matchedEntry?.facultyName,
+                                    ]
+                                      .filter(Boolean)
+                                      .join(' · ')}
+                                  </div>
+                                </div>
+                              ) : (
+                                <span style={{ color: 'var(--muted)' }}>—</span>
+                              )}
+                            </td>
+                          );
+                        })}
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        )}
+      </Card>
+    </section>
+  );
+}
+

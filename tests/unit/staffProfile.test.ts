@@ -1,12 +1,16 @@
 import { describe, expect, it } from 'vitest';
 import {
+  buildClassOptionsFromApprovedCourses,
   buildDefaultPeriods,
+  filterApprovedCoursesForTimetable,
+  matchApprovedTimetablesForStudent,
   resizePeriods,
   summarizeTimetableLoad,
   timetableCellKey,
   validateMobileNumber,
   validateOfficialEmail,
   validatePeriodTimes,
+  type SectionTimetableRecord,
 } from '../../src/lib/logic/staffProfile';
 
 describe('staffProfile logic (validation & dynamic timetable)', () => {
@@ -79,5 +83,78 @@ describe('staffProfile logic (validation & dynamic timetable)', () => {
       labCount: 1,
       lectureCount: 1,
     });
+  });
+
+  it('shows only HOD-approved courses in timetable dropdown and matches approved section timetables for students', () => {
+    const courses = [
+      { id: 'c1', code: 'CSL-101', title: 'C Lab', programme: 'B.Tech', semester: 'IV', section: 'SY-B', plan_status: 'approved', department_id: 'd1' },
+      { id: 'c2', code: 'CSL-102', title: 'Draft Lab', programme: 'B.Tech', semester: 'IV', section: 'SY-B', plan_status: 'draft', department_id: 'd1' },
+      { id: 'c3', code: 'CSL-103', title: 'Declined Lab', programme: 'B.Tech', semester: 'IV', section: 'SY-B', plan_status: 'declined', department_id: 'd1' },
+    ];
+    const approved = filterApprovedCoursesForTimetable(courses);
+    expect(approved.map((c) => c.id)).toEqual(['c1']);
+
+    const classOpts = buildClassOptionsFromApprovedCourses(courses);
+    expect(classOpts).toHaveLength(1);
+    expect(classOpts[0]!.label).toBe('B.Tech · Sem IV · SY-B');
+
+    const tts: SectionTimetableRecord[] = [
+      {
+        id: 't1',
+        institution_id: 'i1',
+        department_id: 'd1',
+        faculty_id: 'f1',
+        class_label: 'B.Tech · Sem IV · SY-B',
+        semester: 'IV',
+        section: 'SY-B',
+        period_count: 4,
+        periods: buildDefaultPeriods(4),
+        entries: { 'Mon:1': { courseId: 'c1', courseCode: 'CSL-101', subject: 'C Lab', roomOrBatch: 'Lab 3', kind: 'lab' as const } },
+        status: 'approved' as const,
+        hod_remark: '',
+        submitted_at: null,
+        decided_at: null,
+        updated_at: '',
+      },
+      {
+        id: 't2',
+        institution_id: 'i1',
+        department_id: 'd1',
+        faculty_id: 'f1',
+        class_label: 'B.Tech · Sem IV · SY-B',
+        semester: 'IV',
+        section: 'SY-B',
+        period_count: 4,
+        periods: buildDefaultPeriods(4),
+        entries: {},
+        status: 'sent' as const, // not yet approved by HOD -> hidden from students
+        hod_remark: '',
+        submitted_at: null,
+        decided_at: null,
+        updated_at: '',
+      },
+      {
+        id: 't3',
+        institution_id: 'i1',
+        department_id: 'd1',
+        faculty_id: 'f2',
+        class_label: 'B.Tech · Sem IV · SY-A',
+        semester: 'IV',
+        section: 'SY-A',
+        period_count: 4,
+        periods: buildDefaultPeriods(4),
+        entries: {},
+        status: 'approved' as const, // different section -> hidden from SY-B student
+        hod_remark: '',
+        submitted_at: null,
+        decided_at: null,
+        updated_at: '',
+      },
+    ];
+
+    const matched = matchApprovedTimetablesForStudent(tts, [
+      { id: 'c1', semester: 'IV', section: 'SY-B', final_status: 'open' },
+    ]);
+    expect(matched.map((t) => t.id)).toEqual(['t1']);
   });
 });

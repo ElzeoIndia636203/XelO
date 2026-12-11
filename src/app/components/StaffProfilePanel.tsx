@@ -6,13 +6,16 @@ import { formatDateTimeIst } from '../../lib/format';
 import { useLoad } from '../../lib/hooks';
 import {
   TIMETABLE_DAYS,
+  buildClassOptionsFromApprovedCourses,
   buildDefaultPeriods,
+  filterApprovedCoursesForTimetable,
   resizePeriods,
   summarizeTimetableLoad,
   timetableCellKey,
   validateMobileNumber,
   validateOfficialEmail,
   validatePeriodTimes,
+  type SectionTimetableRecord,
   type TimetableEntriesMap,
   type TimetablePeriodConfig,
   type TimetableSlotEntry,
@@ -120,6 +123,25 @@ function readLocalStaffProfile(userId: string): StaffProfile | null {
   }
 }
 
+const LOCAL_SECTION_TT_KEY = 'xeio.section_timetables.v1';
+
+export function readLocalSectionTimetables(): SectionTimetableRecord[] {
+  try {
+    const raw = window.localStorage.getItem(LOCAL_SECTION_TT_KEY);
+    return raw ? (JSON.parse(raw) as SectionTimetableRecord[]) : [];
+  } catch {
+    return [];
+  }
+}
+
+export function writeLocalSectionTimetables(list: SectionTimetableRecord[]): void {
+  try {
+    window.localStorage.setItem(LOCAL_SECTION_TT_KEY, JSON.stringify(list));
+  } catch {
+    // ignore storage quota
+  }
+}
+
 function isMissingSchemaError(err: unknown): boolean {
   const code = (err as { code?: string })?.code ?? '';
   const msg = (err as { message?: string })?.message ?? String(err ?? '');
@@ -144,7 +166,7 @@ export function StaffProfilePanel({
 
   const { data, loading, error, reload } = useLoad(async () => {
     const uid = profile?.id ?? '';
-    const [{ data: sp, error: spErr }, courses, departments, schools, hierRes] = await Promise.all([
+    const [{ data: sp, error: spErr }, courses, departments, schools, hierRes, ttRes] = await Promise.all([
       supabase.from('staff_profiles').select('*').eq('user_id', uid).maybeSingle(),
       fetchAll<Course>((from, to) =>
         supabase
@@ -163,6 +185,11 @@ export function StaffProfilePanel({
       rpc<ReportingHierarchy>('get_staff_reporting_hierarchy', { p_user_id: uid }).catch(
         () => null,
       ),
+      supabase
+        .from('section_timetables')
+        .select('*')
+        .eq('faculty_id', uid)
+        .order('updated_at', { ascending: false }),
     ]);
 
     const tableMissing = Boolean(spErr) && isMissingSchemaError(spErr);
@@ -263,12 +290,19 @@ export function StaffProfilePanel({
         }
       : localSp;
 
+    const remoteTimetables = !ttRes.error && Array.isArray(ttRes.data)
+      ? (ttRes.data as SectionTimetableRecord[])
+      : [];
+    const localTimetables = readLocalSectionTimetables().filter((t) => t.faculty_id === uid);
+    const mergedTimetables = remoteTimetables.length > 0 ? remoteTimetables : localTimetables;
+
     return {
       staffProfile: merged,
       tableMissing,
       courses,
       departments,
       hierarchy,
+      sectionTimetables: mergedTimetables,
     };
   }, [
     profile?.id,
@@ -295,6 +329,7 @@ export function StaffProfilePanel({
       courses={data?.courses ?? []}
       courseBaseRoute={courseBaseRoute}
       initial={data?.staffProfile ?? null}
+      initialTimetables={data?.sectionTimetables ?? []}
       tableMissing={data?.tableMissing ?? false}
       onSaved={reload}
     />
@@ -310,6 +345,7 @@ function StaffProfileEditor({
   courses,
   courseBaseRoute,
   initial,
+  initialTimetables,
   tableMissing,
   onSaved,
 }: {
@@ -321,6 +357,7 @@ function StaffProfileEditor({
   courses: Course[];
   courseBaseRoute: string;
   initial: StaffProfile | null;
+  initialTimetables: readonly SectionTimetableRecord[];
   tableMissing: boolean;
   onSaved: () => void;
 }) {
@@ -418,19 +455,66 @@ function StaffProfileEditor({
       : [{ language: 'English', read: true, write: true, speak: true }],
   );
 
+  // Strictly HOD-approved courses only for Timetable feed
+  const approvedCourses = useMemo(
+    () => filterApprovedCoursesForTimetable(courses),
+    [courses],
+  );
+  const classOptions = useMemo(
+    () => buildClassOptionsFromApprovedCourses(approvedCourses),
+    [approvedCourses],
+  );
+
+  const defaultSectionTt = initialTimetables[0] ?? null;
+  const defaultClassOpt = classOptions[0] ?? null;
+
+  const [ttClassLabel, setTtClassLabel] = useState<string>(
+    defaultSectionTt?.class_label || defaultClassOpt?.label || 'B.Tech · Sem IV · SY-A',
+  );
+  const [ttSemester, setTtSemester] = useState<string>(
+    defaultSectionTt?.semester || defaultClassOpt?.semester || '',
+  );
+  const [ttSection, setTtSection] = useState<string>(
+    defaultSectionTt?.section || defaultClassOpt?.section || '',
+  );
+
   // Timetable State: Period count + editable start/end times + Mon-Sat slot matrix
   const initialCount = Math.max(
     1,
-    Math.min(12, initial?.period_count ?? initial?.timetable_periods?.length ?? 6),
+    Math.min(
+      12,
+      defaultSectionTt?.period_count ??
+        initial?.period_count ??
+        initial?.timetable_periods?.length ??
+        6,
+    ),
   );
   const [periodCount, setPeriodCount] = useState<number>(initialCount);
   const [periods, setPeriods] = useState<TimetablePeriodConfig[]>(() =>
-    initial?.timetable_periods && initial.timetable_periods.length > 0
-      ? resizePeriods(initial.timetable_periods, initialCount)
-      : buildDefaultPeriods(initialCount),
+    defaultSectionTt?.periods && defaultSectionTt.periods.length > 0
+      ? resizePeriods(defaultSectionTt.periods, initialCount)
+      : initial?.timetable_periods && initial.timetable_periods.length > 0
+        ? resizePeriods(initial.timetable_periods, initialCount)
+        : buildDefaultPeriods(initialCount),
   );
   const [timetableEntries, setTimetableEntries] = useState<TimetableEntriesMap>(
-    () => (initial?.timetable_entries as TimetableEntriesMap | undefined) ?? {},
+    () =>
+      (defaultSectionTt?.entries as TimetableEntriesMap | undefined) ??
+      (initial?.timetable_entries as TimetableEntriesMap | undefined) ??
+      {},
+  );
+  const [submittingTt, setSubmittingTt] = useState(false);
+
+  const activeSectionRecord = useMemo(
+    () =>
+      initialTimetables.find(
+        (t) =>
+          t.class_label.trim().toLowerCase() === ttClassLabel.trim().toLowerCase() ||
+          (ttSection &&
+            t.section.trim().toLowerCase() === ttSection.trim().toLowerCase() &&
+            t.semester.trim().toLowerCase() === ttSemester.trim().toLowerCase()),
+      ) ?? defaultSectionTt,
+    [initialTimetables, ttClassLabel, ttSection, ttSemester, defaultSectionTt],
   );
 
   const [saving, setSaving] = useState(false);
@@ -625,6 +709,108 @@ function StaffProfileEditor({
       setMsg({ text: errorMessage(err), ok: false });
     } finally {
       setVerifyingKey(null);
+    }
+  }
+
+  function handleSelectTimetableClass(label: string) {
+    setTtClassLabel(label);
+    const opt = classOptions.find((o) => o.label === label);
+    if (opt) {
+      setTtSemester(opt.semester);
+      setTtSection(opt.section);
+    }
+    const existing = initialTimetables.find(
+      (t) => t.class_label.trim().toLowerCase() === label.trim().toLowerCase(),
+    );
+    if (existing) {
+      const cnt = Math.max(1, Math.min(12, existing.period_count || existing.periods.length || 6));
+      setPeriodCount(cnt);
+      setPeriods(
+        existing.periods.length > 0 ? resizePeriods(existing.periods, cnt) : buildDefaultPeriods(cnt),
+      );
+      setTimetableEntries(existing.entries ?? {});
+    }
+  }
+
+  function saveLocalSectionTimetableFallback(sendForApproval: boolean): SectionTimetableRecord {
+    const existingList = readLocalSectionTimetables();
+    const nowIso = new Date().toISOString();
+    const nextRec: SectionTimetableRecord = {
+      id: activeSectionRecord?.id ?? `local-tt-${Date.now()}`,
+      institution_id: profile?.institution_id ?? '',
+      department_id: departmentId || hierarchy?.department_id || null,
+      faculty_id: profile?.id ?? '',
+      faculty_name: fullName.trim() || profile?.full_name || '',
+      class_label: ttClassLabel.trim() || 'Class',
+      semester: ttSemester.trim(),
+      section: ttSection.trim(),
+      period_count: periodCount,
+      periods,
+      entries: timetableEntries,
+      status: sendForApproval ? 'sent' : 'draft',
+      hod_remark: '',
+      submitted_at: sendForApproval ? nowIso : activeSectionRecord?.submitted_at ?? null,
+      decided_at: activeSectionRecord?.decided_at ?? null,
+      updated_at: nowIso,
+    };
+    const filtered = existingList.filter(
+      (x) =>
+        !(
+          x.faculty_id === nextRec.faculty_id &&
+          x.class_label.trim().toLowerCase() === nextRec.class_label.trim().toLowerCase()
+        ),
+    );
+    writeLocalSectionTimetables([nextRec, ...filtered]);
+    return nextRec;
+  }
+
+  async function handleSaveOrSubmitTimetable(sendForApproval: boolean) {
+    if (!profile?.id || !profile.institution_id) return;
+    if (periodErrors.length > 0) {
+      setMsg({ text: `Fix timetable periods first: ${periodErrors[0]}`, ok: false });
+      return;
+    }
+    if (!ttClassLabel.trim()) {
+      setMsg({ text: 'Select or enter Class / Section before saving the timetable.', ok: false });
+      return;
+    }
+
+    setSubmittingTt(true);
+    setMsg(null);
+    try {
+      try {
+        await rpc<string>('submit_staff_timetable', {
+          p_class_label: ttClassLabel.trim(),
+          p_semester: ttSemester.trim(),
+          p_section: ttSection.trim(),
+          p_department_id: departmentId || hierarchy?.department_id || null,
+          p_period_count: periodCount,
+          p_periods: periods,
+          p_entries: timetableEntries,
+          p_send_for_approval: sendForApproval,
+        });
+        saveLocalSectionTimetableFallback(sendForApproval);
+        setMsg({
+          text: sendForApproval
+            ? `Timetable for ${ttClassLabel.trim()} saved and sent to HOD for approval.`
+            : `Timetable draft saved for ${ttClassLabel.trim()}.`,
+          ok: true,
+        });
+      } catch (err) {
+        if (!isMissingSchemaError(err)) throw err;
+        saveLocalSectionTimetableFallback(sendForApproval);
+        setMsg({
+          text: sendForApproval
+            ? `Timetable for ${ttClassLabel.trim()} saved & queued for HOD approval (apply migration 0141 for cross-device sync).`
+            : `Timetable draft saved for ${ttClassLabel.trim()}.`,
+          ok: true,
+        });
+      }
+      onSaved();
+    } catch (err) {
+      setMsg({ text: errorMessage(err), ok: false });
+    } finally {
+      setSubmittingTt(false);
     }
   }
 
@@ -1671,46 +1857,146 @@ function StaffProfileEditor({
           ) : (
             <>
               <Card
-                title="Period Setup · How many periods per day?"
+                title="Class & Period Setup · Timetable Feed"
                 actions={
-                  <Chip tone={periodErrors.length === 0 ? 'good' : 'bad'}>
-                    {periodCount} periods/day · {timetableStats.assignedSlots}/{timetableStats.totalSlots} fed
-                  </Chip>
+                  <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
+                    {activeSectionRecord ? (
+                      <Chip
+                        tone={
+                          activeSectionRecord.status === 'approved'
+                            ? 'good'
+                            : activeSectionRecord.status === 'sent'
+                              ? 'warn'
+                              : activeSectionRecord.status === 'declined'
+                                ? 'bad'
+                                : 'neutral'
+                        }
+                      >
+                        {activeSectionRecord.status === 'approved'
+                          ? 'HOD Approved · Live for Students'
+                          : activeSectionRecord.status === 'sent'
+                            ? 'Pending HOD Approval'
+                            : activeSectionRecord.status === 'declined'
+                              ? 'Declined by HOD'
+                              : 'Draft'}
+                      </Chip>
+                    ) : null}
+                    <Chip tone={periodErrors.length === 0 ? 'good' : 'bad'}>
+                      {periodCount} periods/day · {timetableStats.assignedSlots}/{timetableStats.totalSlots} fed
+                    </Chip>
+                  </div>
                 }
               >
+                {activeSectionRecord?.status === 'declined' && activeSectionRecord.hod_remark ? (
+                  <div style={{ marginBottom: 12 }}>
+                    <Banner tone="err">HOD remark: {activeSectionRecord.hod_remark}</Banner>
+                  </div>
+                ) : null}
+
+                {approvedCourses.length === 0 ? (
+                  <div style={{ marginBottom: 12 }}>
+                    <Banner tone="info">
+                      Only courses approved by the HOD appear in the Timetable course dropdown. Submit a course plan and get HOD approval first.
+                    </Banner>
+                  </div>
+                ) : null}
+
                 <div
                   style={{
-                    display: 'flex',
-                    flexWrap: 'wrap',
-                    gap: 14,
-                    alignItems: 'flex-end',
+                    display: 'grid',
+                    gridTemplateColumns: 'repeat(auto-fit, minmax(190px, 1fr))',
+                    gap: 12,
                     marginBottom: 14,
+                    padding: 12,
+                    borderRadius: 10,
+                    border: '1px solid var(--border-soft)',
+                    background: 'var(--surface-alt)',
                   }}
                 >
-                  <label className="field-label">
-                    How many periods per day? (1–12)
+                  <div>
+                    <label className="field-label">Class / Section</label>
+                    {classOptions.length > 0 ? (
+                      <select
+                        className="field field-sm"
+                        style={fullField}
+                        value={ttClassLabel}
+                        onChange={(e) => handleSelectTimetableClass(e.target.value)}
+                      >
+                        {!classOptions.some((o) => o.label === ttClassLabel) && ttClassLabel ? (
+                          <option value={ttClassLabel}>{ttClassLabel}</option>
+                        ) : null}
+                        {classOptions.map((o) => (
+                          <option key={o.key} value={o.label}>
+                            {o.label}
+                          </option>
+                        ))}
+                      </select>
+                    ) : (
+                      <input
+                        className="field field-sm"
+                        style={fullField}
+                        placeholder="e.g. B.Tech · Sem IV · SY-B"
+                        value={ttClassLabel}
+                        onChange={(e) => setTtClassLabel(e.target.value)}
+                      />
+                    )}
+                  </div>
+                  <div>
+                    <label className="field-label">Semester</label>
+                    <input
+                      className="field field-sm"
+                      style={fullField}
+                      placeholder="e.g. IV"
+                      value={ttSemester}
+                      onChange={(e) => setTtSemester(e.target.value)}
+                    />
+                  </div>
+                  <div>
+                    <label className="field-label">Section / Division</label>
+                    <input
+                      className="field field-sm"
+                      style={fullField}
+                      placeholder="e.g. SY-B"
+                      value={ttSection}
+                      onChange={(e) => setTtSection(e.target.value)}
+                    />
+                  </div>
+                  <div>
+                    <label className="field-label">How many periods per day? (1–12)</label>
                     <input
                       type="number"
                       min={1}
                       max={12}
                       className="field field-sm mono"
-                      style={{ width: 120 }}
+                      style={fullField}
                       value={periodCount}
                       onChange={(e) => handlePeriodCountChange(Number(e.target.value))}
                     />
-                  </label>
-                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
-                    {[4, 5, 6, 7, 8].map((n) => (
-                      <button
-                        key={n}
-                        type="button"
-                        className={`btn field-sm ${periodCount === n ? 'btn-primary' : ''}`}
-                        onClick={() => handlePeriodCountChange(n)}
-                      >
-                        {n} periods
-                      </button>
-                    ))}
                   </div>
+                </div>
+
+                <div
+                  style={{
+                    display: 'flex',
+                    flexWrap: 'wrap',
+                    gap: 6,
+                    alignItems: 'center',
+                    marginBottom: 14,
+                  }}
+                >
+                  <span style={{ fontSize: 12, color: 'var(--muted)', marginRight: 4 }}>
+                    Quick period count:
+                  </span>
+                  {[4, 5, 6, 7, 8].map((n) => (
+                    <button
+                      key={n}
+                      type="button"
+                      className={`btn field-sm ${periodCount === n ? 'btn-primary' : ''}`}
+                      onClick={() => handlePeriodCountChange(n)}
+                    >
+                      {n} periods
+                    </button>
+                  ))}
                 </div>
 
                 {periodErrors.length > 0 ? (
@@ -1781,27 +2067,39 @@ function StaffProfileEditor({
               </Card>
 
               <Card
-                title="Feed Weekly Timetable (Mon – Sat)"
+                title="Feed Weekly Timetable (Mon – Sat · HOD-Approved Courses Only)"
                 actions={
-                  <span className="mono" style={{ fontSize: 12, color: 'var(--muted)' }}>
-                    {timetableStats.labCount} Labs · {timetableStats.lectureCount} Lectures
-                  </span>
+                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center' }}>
+                    <span className="mono" style={{ fontSize: 12, color: 'var(--muted)' }}>
+                      {timetableStats.labCount} Labs · {timetableStats.lectureCount} Lectures
+                    </span>
+                    <button
+                      type="button"
+                      className="btn field-sm"
+                      disabled={submittingTt}
+                      onClick={() => void handleSaveOrSubmitTimetable(false)}
+                    >
+                      Save Timetable Draft
+                    </button>
+                    <button
+                      type="button"
+                      className="btn btn-teal field-sm"
+                      disabled={submittingTt}
+                      onClick={() => void handleSaveOrSubmitTimetable(true)}
+                    >
+                      {submittingTt ? 'Sending…' : 'Save & Send to HOD'}
+                    </button>
+                  </div>
                 }
                 flush
               >
-                <datalist id="faculty-courses-datalist">
-                  {courses.map((c) => (
-                    <option key={c.id} value={`${c.code} · ${c.title}`} />
-                  ))}
-                </datalist>
-
                 <div style={{ overflowX: 'auto' }}>
                   <table>
                     <thead>
                       <tr>
                         <th>Day</th>
                         {periods.map((p) => (
-                          <th key={p.periodNo} style={{ minWidth: 165 }}>
+                          <th key={p.periodNo} style={{ minWidth: 205 }}>
                             <div>{p.label}</div>
                             <div className="mono" style={{ fontSize: 11, fontWeight: 400, color: 'var(--muted)' }}>
                               {p.startTime} – {p.endTime}
@@ -1818,6 +2116,9 @@ function StaffProfileEditor({
                           </td>
                           {periods.map((p) => {
                             const cell = timetableEntries[timetableCellKey(day, p.periodNo)] ?? {
+                              courseId: '',
+                              courseCode: '',
+                              classLabel: ttClassLabel,
                               subject: '',
                               roomOrBatch: '',
                               kind: 'lecture' as TimetableSlotKind,
@@ -1825,20 +2126,45 @@ function StaffProfileEditor({
                             return (
                               <td key={p.periodNo} data-label={`${p.label} (${p.startTime}-${p.endTime})`}>
                                 <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-                                  <input
-                                    list="faculty-courses-datalist"
+                                  <select
                                     className="field field-sm"
-                                    placeholder="Course / Subject"
-                                    value={cell.subject}
-                                    onChange={(e) =>
-                                      updateTimetableCell(day, p.periodNo, { subject: e.target.value })
-                                    }
-                                  />
+                                    aria-label={`${day} ${p.label} approved course`}
+                                    value={cell.courseId ?? ''}
+                                    onChange={(e) => {
+                                      const cid = e.target.value;
+                                      const picked = approvedCourses.find((c) => c.id === cid);
+                                      if (!picked) {
+                                        updateTimetableCell(day, p.periodNo, {
+                                          courseId: '',
+                                          courseCode: '',
+                                          subject: '',
+                                          classLabel: ttClassLabel,
+                                          kind: 'free',
+                                        });
+                                      } else {
+                                        updateTimetableCell(day, p.periodNo, {
+                                          courseId: picked.id,
+                                          courseCode: picked.code,
+                                          classLabel: `${picked.programme ? `${picked.programme} · ` : ''}Sem ${picked.semester} · ${picked.section}`,
+                                          subject: `${picked.code} · ${picked.title}`,
+                                          roomOrBatch: cell.roomOrBatch || `${picked.section}`,
+                                          kind: cell.kind === 'free' ? 'lab' : cell.kind,
+                                        });
+                                      }
+                                    }}
+                                  >
+                                    <option value="">— Free / No class —</option>
+                                    {approvedCourses.map((c) => (
+                                      <option key={c.id} value={c.id}>
+                                        {c.code} · {c.title} ({c.section})
+                                      </option>
+                                    ))}
+                                  </select>
                                   <div style={{ display: 'flex', gap: 4 }}>
                                     <input
                                       className="field field-sm"
                                       style={{ flex: 1, minWidth: 70 }}
-                                      placeholder="Batch / Room"
+                                      placeholder="Class / Room"
                                       value={cell.roomOrBatch}
                                       onChange={(e) =>
                                         updateTimetableCell(day, p.periodNo, {
@@ -1848,7 +2174,7 @@ function StaffProfileEditor({
                                     />
                                     <select
                                       className="field field-sm"
-                                      style={{ width: 84 }}
+                                      style={{ width: 88 }}
                                       aria-label={`${day} ${p.label} slot type`}
                                       value={cell.kind}
                                       onChange={(e) =>
