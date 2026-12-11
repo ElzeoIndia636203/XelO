@@ -127,9 +127,9 @@ function isEnglishTechJob(title: string, description: string, tags: string[] = [
   ) {
     return false;
   }
-  // Require tech/CS/engineering role keywords
+  // Require tech/CS/engineering role or tech internship keywords
   const techTitle =
-    /\b(software|developer|engineer|programmer|sde|swe|frontend|front-end|backend|back-end|full[- ]?stack|devops|cloud|sre|data|ml|ai|machine learning|cyber\s?security|infosec|qa|sdet|test|android|ios|mobile|web|python|java|react|node|golang|rust|linux|network|sysadmin|systems|database|sql|it\s+intern|tech)\b/i;
+    /\b(software|developer|engineer|engineering|programmer|sde|swe|frontend|front-end|backend|back-end|full[- ]?stack|fullstack|devops|cloud|sre|data|ml|ai|machine learning|analytics|cyber\s?security|security|infosec|qa|sdet|test|android|ios|mobile|web|python|java|react|node|golang|rust|linux|network|sysadmin|systems|database|sql|intern(ship)?|apprentice|co-?op|tech)\b/i;
   if (techTitle.test(title)) return true;
   if (tags.some((tg) => techTitle.test(tg))) return true;
   return false;
@@ -249,8 +249,10 @@ async function fetchRemotive(nowIso: string): Promise<NormalizedJob[]> {
   const urls = [
     'https://remotive.com/api/remote-jobs?category=software-dev&limit=25',
     'https://remotive.com/api/remote-jobs?category=data&limit=10',
+    'https://remotive.com/api/remote-jobs?search=intern&limit=15',
   ];
   const out: NormalizedJob[] = [];
+  const seenIds = new Set<string>();
   for (const url of urls) {
     try {
       const res = await fetchWithTimeout(url, {}, 12_000);
@@ -272,12 +274,15 @@ async function fetchRemotive(nowIso: string): Promise<NormalizedJob[]> {
       };
       for (const j of data.jobs ?? []) {
         if (!j.id || !j.title || !j.company_name || !j.url) continue;
+        const extId = String(j.id);
+        if (seenIds.has(extId)) continue;
+        seenIds.add(extId);
         const desc = stripHtml(j.description ?? '');
         const tags = Array.isArray(j.tags) ? j.tags : [];
         if (!isEnglishTechJob(String(j.title), desc, tags)) continue;
         const loc = String(j.candidate_required_location || 'Remote').trim();
         out.push({
-          external_id: String(j.id),
+          external_id: extId,
           source: 'remotive',
           title: String(j.title).trim(),
           company: String(j.company_name).trim(),
@@ -321,7 +326,8 @@ async function fetchArbeitnow(nowIso: string): Promise<NormalizedJob[]> {
         created_at?: number;
       }>;
     };
-    const out: NormalizedJob[] = [];
+    const internships: NormalizedJob[] = [];
+    const regular: NormalizedJob[] = [];
     for (const j of data.data ?? []) {
       if (!j.slug || !j.title || !j.company_name || !j.url) continue;
       const desc = stripHtml(j.description ?? '');
@@ -329,7 +335,11 @@ async function fetchArbeitnow(nowIso: string): Promise<NormalizedJob[]> {
       if (!isEnglishTechJob(String(j.title), desc, tags)) continue;
       const postedMs = typeof j.created_at === 'number' ? j.created_at * 1000 : Date.now();
       const loc = String(j.location || (j.remote ? 'Remote' : 'Europe')).trim();
-      out.push({
+      const jType = inferJobType(
+        String(j.title),
+        Array.isArray(j.job_types) && j.job_types[0] ? j.job_types[0] : 'full_time',
+      );
+      const item: NormalizedJob = {
         external_id: String(j.slug),
         source: 'arbeitnow',
         title: String(j.title).trim(),
@@ -337,10 +347,7 @@ async function fetchArbeitnow(nowIso: string): Promise<NormalizedJob[]> {
         location: loc,
         country: inferCountry(loc),
         remote_type: j.remote ? 'remote' : 'onsite',
-        job_type: inferJobType(
-          String(j.title),
-          Array.isArray(j.job_types) && j.job_types[0] ? j.job_types[0] : 'full_time',
-        ),
+        job_type: jType,
         field: inferField(String(j.title), tags.join(' ')),
         experience_level: inferExperience(String(j.title)),
         salary_text: '',
@@ -350,96 +357,125 @@ async function fetchArbeitnow(nowIso: string): Promise<NormalizedJob[]> {
         posted_at: new Date(postedMs).toISOString(),
         synced_at: nowIso,
         active: true,
-      });
-      if (out.length >= 20) break;
+      };
+      if (jType === 'internship') {
+        if (internships.length < 15) internships.push(item);
+      } else if (regular.length < 15) {
+        regular.push(item);
+      }
+      if (internships.length >= 15 && regular.length >= 15) break;
     }
-    return out;
+    return [...internships, ...regular];
   } catch {
     return [];
   }
 }
 
-async function fetchTheMuse(nowIso: string): Promise<NormalizedJob[]> {
-  const endpoints = [
-    'https://www.themuse.com/api/public/jobs?category=Software%20Engineering&location=Bangalore%2C%20India&page=1',
-    'https://www.themuse.com/api/public/jobs?category=Software%20Engineering&location=Pune%2C%20India&page=1',
-    'https://www.themuse.com/api/public/jobs?category=Software%20Engineering&location=Hyderabad%2C%20India&page=1',
-    'https://www.themuse.com/api/public/jobs?category=Software%20Engineering&location=Mumbai%2C%20India&page=1',
-    'https://www.themuse.com/api/public/jobs?category=Software%20Engineering&level=Internship&page=1',
-    'https://www.themuse.com/api/public/jobs?category=Software%20Engineering&level=Entry%20Level&page=1',
-    'https://www.themuse.com/api/public/jobs?category=Software%20Engineering&page=1',
+async function fetchAshbyPublicBoards(nowIso: string): Promise<NormalizedJob[]> {
+  const boards = [
+    { slug: 'openai', company: 'OpenAI' },
+    { slug: 'perplexity', company: 'Perplexity' },
+    { slug: 'ramp', company: 'Ramp' },
+    { slug: 'supabase', company: 'Supabase' },
   ];
+  const cutoffMs = Date.now() - 30 * 24 * 60 * 60 * 1000;
   const out: NormalizedJob[] = [];
-  const seenIds = new Set<string>();
 
-  for (const url of endpoints) {
-    try {
-      const res = await fetchWithTimeout(url, {}, 12_000);
-      if (!res.ok) continue;
-      const data = (await res.json()) as {
-        results?: Array<{
-          id?: number;
-          name?: string;
-          contents?: string;
-          publication_date?: string;
-          locations?: Array<{ name?: string }>;
-          levels?: Array<{ name?: string; short_name?: string }>;
-          company?: { name?: string };
-          refs?: { landing_page?: string };
-        }>;
-      };
-      for (const j of data.results ?? []) {
-        if (!j.id || !j.name || !j.company?.name || !j.refs?.landing_page) continue;
-        const extId = String(j.id);
-        if (seenIds.has(extId)) continue;
-        seenIds.add(extId);
-        const desc = stripHtml(j.contents ?? '');
-        const loc = j.locations?.map((l) => l.name).filter(Boolean).join(', ') || 'Flexible';
-        const isRemote = /remote|flexible/i.test(loc);
-        const levelHint = j.levels?.map((l) => `${l.name ?? ''} ${l.short_name ?? ''}`).join(' ') ?? '';
-        const isIntern = /intern/i.test(levelHint) || /\bintern\b/i.test(String(j.name));
-        out.push({
-          external_id: extId,
-          source: 'themuse',
-          title: String(j.name).trim(),
-          company: String(j.company.name).trim(),
-          location: loc,
-          country: inferCountry(loc),
-          remote_type: isRemote ? 'remote' : 'hybrid',
-          job_type: isIntern ? 'internship' : inferJobType(String(j.name), 'full_time'),
-          field: inferField(String(j.name)),
-          experience_level: inferExperience(String(j.name), levelHint),
-          salary_text: '',
-          description: desc,
-          required_skills: extractSkills(String(j.name), desc),
-          apply_url: String(j.refs.landing_page).trim(),
-          posted_at: j.publication_date ? new Date(j.publication_date).toISOString() : nowIso,
-          synced_at: nowIso,
-          active: true,
+  await Promise.all(
+    boards.map(async ({ slug, company }) => {
+      try {
+        const res = await fetchWithTimeout(
+          `https://api.ashbyhq.com/posting-api/job-board/${slug}`,
+          {},
+          10_000,
+        );
+        if (!res.ok) return;
+        const data = (await res.json()) as {
+          jobs?: Array<{
+            id?: string;
+            title?: string;
+            location?: string;
+            employmentType?: string;
+            jobUrl?: string;
+            descriptionPlain?: string;
+            publishedAt?: string;
+            department?: string;
+          }>;
+        };
+        const candidates = (data.jobs ?? []).filter((j) => {
+          if (!j.id || !j.title || !j.jobUrl) return false;
+          if (!isEnglishTechJob(String(j.title), String(j.descriptionPlain ?? ''), [String(j.department ?? '')])) {
+            return false;
+          }
+          const ms = j.publishedAt ? new Date(j.publishedAt).getTime() : Date.now();
+          return Number.isNaN(ms) || ms >= cutoffMs;
         });
+
+        // Prioritize internships & India roles first
+        candidates.sort((a, b) => {
+          const aScore =
+            (/\bintern|trainee|apprentice/i.test(String(a.title)) ? 4 : 0) +
+            (/\bindia|bengaluru|bangalore|pune|hyderabad|mumbai/i.test(String(a.location ?? '')) ? 2 : 0);
+          const bScore =
+            (/\bintern|trainee|apprentice/i.test(String(b.title)) ? 4 : 0) +
+            (/\bindia|bengaluru|bangalore|pune|hyderabad|mumbai/i.test(String(b.location ?? '')) ? 2 : 0);
+          return bScore - aScore;
+        });
+
+        for (const j of candidates.slice(0, 6)) {
+          const desc = String(j.descriptionPlain ?? '').trim().slice(0, 8000) || `${j.title} opening at ${company}.`;
+          const loc = String(j.location || 'Worldwide').trim();
+          out.push({
+            external_id: `ashby-${slug}-${j.id}`,
+            source: 'company_career',
+            title: String(j.title).trim(),
+            company,
+            location: loc,
+            country: inferCountry(loc),
+            remote_type: /remote/i.test(loc) ? 'remote' : /hybrid/i.test(loc) ? 'hybrid' : 'onsite',
+            job_type: inferJobType(String(j.title), j.employmentType),
+            field: inferField(String(j.title), j.department),
+            experience_level: inferExperience(String(j.title)),
+            salary_text: '',
+            description: desc,
+            required_skills: extractSkills(String(j.title), desc),
+            apply_url: String(j.jobUrl).trim(),
+            posted_at: j.publishedAt ? new Date(j.publishedAt).toISOString() : nowIso,
+            synced_at: nowIso,
+            active: true,
+          });
+        }
+      } catch {
+        // Ignore transient Ashby board failure
       }
-    } catch {
-      // Ignore transient feed failure
-    }
-  }
+    }),
+  );
+
   return out;
 }
 
 async function fetchGreenhouse(nowIso: string): Promise<NormalizedJob[]> {
   const boards = [
-    { slug: 'razorpay', company: 'Razorpay' },
-    { slug: 'postman', company: 'Postman' },
-    { slug: 'browserstack', company: 'BrowserStack' },
     { slug: 'groww', company: 'Groww' },
-    { slug: 'phonepe', company: 'PhonePe' },
-    { slug: 'meesho', company: 'Meesho' },
+    { slug: 'stripe', company: 'Stripe' },
+    { slug: 'databricks', company: 'Databricks' },
+    { slug: 'coinbase', company: 'Coinbase' },
+    { slug: 'rubrik', company: 'Rubrik' },
+    { slug: 'zscaler', company: 'Zscaler' },
+    { slug: 'mongodb', company: 'MongoDB' },
+    { slug: 'elastic', company: 'Elastic' },
+    { slug: 'airbnb', company: 'Airbnb' },
+    { slug: 'cloudflare', company: 'Cloudflare' },
+    { slug: 'gitlab', company: 'GitLab' },
   ];
+  const cutoffMs = Date.now() - 30 * 24 * 60 * 60 * 1000;
   const out: NormalizedJob[] = [];
+
   await Promise.all(
     boards.map(async ({ slug, company }) => {
       try {
         const res = await fetchWithTimeout(
-          `https://boards-api.greenhouse.io/v1/boards/${slug}/jobs?content=true`,
+          `https://boards-api.greenhouse.io/v1/boards/${slug}/jobs`,
           {},
           10_000,
         );
@@ -451,37 +487,69 @@ async function fetchGreenhouse(nowIso: string): Promise<NormalizedJob[]> {
             absolute_url?: string;
             location?: { name?: string };
             updated_at?: string;
-            content?: string;
           }>;
         };
-        let count = 0;
-        for (const j of data.jobs ?? []) {
-          if (!j.id || !j.title || !j.absolute_url) continue;
-          const desc = stripHtml(j.content ?? '');
-          if (!isEnglishTechJob(String(j.title), desc)) continue;
-          const loc = String(j.location?.name || 'India').trim();
-          out.push({
-            external_id: `${slug}-${j.id}`,
-            source: 'greenhouse',
-            title: String(j.title).trim(),
-            company,
-            location: loc,
-            country: inferCountry(loc),
-            remote_type: /remote/i.test(loc) ? 'remote' : /hybrid/i.test(loc) ? 'hybrid' : 'onsite',
-            job_type: inferJobType(String(j.title), 'full_time'),
-            field: inferField(String(j.title)),
-            experience_level: inferExperience(String(j.title)),
-            salary_text: '',
-            description: desc,
-            required_skills: extractSkills(String(j.title), desc),
-            apply_url: String(j.absolute_url).trim(),
-            posted_at: j.updated_at ? new Date(j.updated_at).toISOString() : nowIso,
-            synced_at: nowIso,
-            active: true,
-          });
-          count += 1;
-          if (count >= 6) break;
-        }
+        const recentTech = (data.jobs ?? []).filter((j) => {
+          if (!j.id || !j.title || !j.absolute_url) return false;
+          if (!isEnglishTechJob(String(j.title), '')) return false;
+          const ms = j.updated_at ? new Date(j.updated_at).getTime() : Date.now();
+          return Number.isNaN(ms) || ms >= cutoffMs;
+        });
+
+        const internPicks = recentTech
+          .filter((j) => inferJobType(String(j.title)) === 'internship')
+          .slice(0, 3);
+        const regularPicks = recentTech
+          .filter((j) => inferJobType(String(j.title)) !== 'internship')
+          .sort((a, b) => {
+            const aIn = inferCountry(String(a.location?.name ?? '')) === 'India' ? 1 : 0;
+            const bIn = inferCountry(String(b.location?.name ?? '')) === 'India' ? 1 : 0;
+            return bIn - aIn;
+          })
+          .slice(0, 3);
+
+        const picked = [...internPicks, ...regularPicks];
+        await Promise.all(
+          picked.map(async (j) => {
+            let desc = `${String(j.title).trim()} at ${company} (${String(j.location?.name || 'Global').trim()}).`;
+            try {
+              const dRes = await fetchWithTimeout(
+                `https://boards-api.greenhouse.io/v1/boards/${slug}/jobs/${j.id}`,
+                {},
+                6_000,
+              );
+              if (dRes.ok) {
+                const detail = (await dRes.json()) as { content?: string };
+                if (detail.content) {
+                  const clean = stripHtml(detail.content);
+                  if (clean) desc = clean;
+                }
+              }
+            } catch {
+              // Keep compact fallback summary if detail lookup times out
+            }
+            const loc = String(j.location?.name || 'India').trim();
+            out.push({
+              external_id: `${slug}-${j.id}`,
+              source: 'greenhouse',
+              title: String(j.title).trim(),
+              company,
+              location: loc,
+              country: inferCountry(loc),
+              remote_type: /remote/i.test(loc) ? 'remote' : /hybrid/i.test(loc) ? 'hybrid' : 'onsite',
+              job_type: inferJobType(String(j.title), 'full_time'),
+              field: inferField(String(j.title)),
+              experience_level: inferExperience(String(j.title)),
+              salary_text: '',
+              description: desc,
+              required_skills: extractSkills(String(j.title), desc),
+              apply_url: String(j.absolute_url).trim(),
+              posted_at: j.updated_at ? new Date(j.updated_at).toISOString() : nowIso,
+              synced_at: nowIso,
+              active: true,
+            });
+          }),
+        );
       } catch {
         // Ignore individual ATS board failure
       }
@@ -493,8 +561,7 @@ async function fetchGreenhouse(nowIso: string): Promise<NormalizedJob[]> {
 async function fetchLever(nowIso: string): Promise<NormalizedJob[]> {
   const boards = [
     { slug: 'cred', company: 'CRED' },
-    { slug: 'fampay', company: 'FamPay' },
-    { slug: 'atlassian', company: 'Atlassian' },
+    { slug: 'palantir', company: 'Palantir' },
   ];
   const out: NormalizedJob[] = [];
   await Promise.all(
@@ -511,12 +578,23 @@ async function fetchLever(nowIso: string): Promise<NormalizedJob[]> {
           createdAt?: number;
           categories?: { location?: string; commitment?: string; team?: string };
         }>;
-        let count = 0;
-        for (const j of items ?? []) {
+        const valid = (items ?? []).filter((j) => {
           const url = j.hostedUrl || j.applyUrl;
-          if (!j.id || !j.text || !url) continue;
+          if (!j.id || !j.text || !url) return false;
           const desc = String(j.descriptionPlain ?? '').trim().slice(0, 8000);
-          if (!isEnglishTechJob(String(j.text), desc)) continue;
+          return isEnglishTechJob(String(j.text), desc);
+        });
+
+        const internPicks = valid
+          .filter((j) => inferJobType(String(j.text), j.categories?.commitment) === 'internship')
+          .slice(0, 4);
+        const regularPicks = valid
+          .filter((j) => inferJobType(String(j.text), j.categories?.commitment) !== 'internship')
+          .slice(0, 4);
+
+        for (const j of [...internPicks, ...regularPicks]) {
+          const url = j.hostedUrl || j.applyUrl;
+          const desc = String(j.descriptionPlain ?? '').trim().slice(0, 8000);
           const loc = String(j.categories?.location || 'India').trim();
           out.push({
             external_id: `${slug}-${j.id}`,
@@ -537,8 +615,6 @@ async function fetchLever(nowIso: string): Promise<NormalizedJob[]> {
             synced_at: nowIso,
             active: true,
           });
-          count += 1;
-          if (count >= 6) break;
         }
       } catch {
         // Ignore individual Lever board failure
@@ -1122,7 +1198,7 @@ Deno.serve(withHandler(async (req: Request, { origin }) => {
           }
         }
       }
-    } else if (!rolesList.includes('super_admin')) {
+    } else if (!rolesList.includes('super_admin') && !forceNews) {
       const { data: latest } = await admin
         .from('placement_jobs')
         .select('synced_at')
@@ -1132,7 +1208,7 @@ Deno.serve(withHandler(async (req: Request, { origin }) => {
         .maybeSingle();
       if (latest?.synced_at) {
         const ageMs = Date.now() - new Date(latest.synced_at as string).getTime();
-        if (ageMs < 55 * 60 * 1000) {
+        if (ageMs < 5 * 60 * 1000) {
           return json({ ok: true, skipped: true, synced_at: latest.synced_at }, 200, origin);
         }
       }
@@ -1154,7 +1230,7 @@ Deno.serve(withHandler(async (req: Request, { origin }) => {
   const [
     remotive,
     arbeitnow,
-    themuse,
+    ashby,
     greenhouse,
     lever,
     jobicy,
@@ -1167,7 +1243,7 @@ Deno.serve(withHandler(async (req: Request, { origin }) => {
   ] = await Promise.all([
     fetchRemotive(nowIso),
     fetchArbeitnow(nowIso),
-    fetchTheMuse(nowIso),
+    fetchAshbyPublicBoards(nowIso),
     fetchGreenhouse(nowIso),
     fetchLever(nowIso),
     fetchJobicy(nowIso),
@@ -1187,7 +1263,7 @@ Deno.serve(withHandler(async (req: Request, { origin }) => {
   const rawAll = [
     ...remotive,
     ...arbeitnow,
-    ...themuse,
+    ...ashby,
     ...greenhouse,
     ...lever,
     ...jobicy,
@@ -1237,7 +1313,7 @@ Deno.serve(withHandler(async (req: Request, { origin }) => {
       by_source: {
         remotive: remotive.length,
         arbeitnow: arbeitnow.length,
-        themuse: themuse.length,
+        ashby: ashby.length,
         greenhouse: greenhouse.length,
         lever: lever.length,
         jobicy: jobicy.length,

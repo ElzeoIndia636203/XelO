@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
   Banner,
@@ -120,9 +120,10 @@ export function StudentPlacementsPage() {
       supabase
         .from('placement_jobs')
         .select('*')
+        .eq('active', true)
         .gte('posted_at', new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString())
         .order('posted_at', { ascending: false })
-        .limit(150),
+        .limit(300),
       supabase
         .from('student_cv_profiles')
         .select('*')
@@ -331,11 +332,12 @@ export function StudentPlacementsPage() {
     try {
       const res = await fn<{ ok: boolean; synced?: number; skipped?: boolean }>('sync-jobs', {
         source: 'student_refresh',
+        force: true,
       });
       if (res.skipped) {
-        setStatusMsg({ ok: true, text: 'Feed is already up to date (synced within the last hour).' });
+        setStatusMsg({ ok: true, text: 'Feed is already up to date (synced recently).' });
       } else {
-        setStatusMsg({ ok: true, text: `Synced ${res.synced ?? 0} recent jobs and career news.` });
+        setStatusMsg({ ok: true, text: `Synced ${res.synced ?? 0} recent jobs, internships, and career news.` });
       }
       reload();
     } catch (err) {
@@ -360,6 +362,18 @@ export function StudentPlacementsPage() {
       setSyncing(false);
     }
   }
+
+  const autoSyncedMissingRef = useRef(false);
+  useEffect(() => {
+    if (!data || autoSyncedMissingRef.current) return;
+    const hasInternships = data.jobs.some(isInternshipJob);
+    if (!hasInternships) {
+      autoSyncedMissingRef.current = true;
+      void fn('sync-jobs', { source: 'auto_fill_internships', force: true })
+        .then(() => reload())
+        .catch(() => {});
+    }
+  }, [data, reload]);
 
   useEffect(() => {
     const id = window.setInterval(() => {
