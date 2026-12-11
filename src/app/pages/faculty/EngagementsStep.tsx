@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Banner, Card, Chip, Empty, Kpis, Loading } from '../../../components/ui';
+import { downloadCsv } from '../../../lib/csv';
 import { errorMessage } from '../../../lib/errors';
 import { formatDateTimeIst } from '../../../lib/format';
 import { useLoad } from '../../../lib/hooks';
@@ -129,6 +130,7 @@ export function EngagementsStep({
   const [leaderboard, setLeaderboard] = useState<EngagementLeaderboardRow[]>([]);
   const meet = useFacultyBroadcast(activeActivity?.id ?? null, activeActivity?.status === 'live');
   const [presenterStageOpen, setPresenterStageOpen] = useState(false);
+  const [showCompletedPreview, setShowCompletedPreview] = useState(false);
   const [facultyPdfUrl, setFacultyPdfUrl] = useState('');
   const [facultyPptUrl, setFacultyPptUrl] = useState('');
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -486,6 +488,11 @@ export function EngagementsStep({
         .update({ ...patch, updated_at: new Date().toISOString() })
         .eq('id', act.id);
       if (upErr) throw upErr;
+      if (patch.status === 'completed' || patch.status === 'closed') {
+        meet.stopMedia();
+        setPresenterStageOpen(false);
+        setShowCompletedPreview(false);
+      }
       onNotify(`Activity updated (${patch.status ?? 'next question'}).`, true);
       reload();
     } catch (e) {
@@ -1334,7 +1341,24 @@ export function EngagementsStep({
                 </div>
               )}
 
-              {activeActivity.kind === 'ppt' && (
+              {(activeActivity.kind === 'ppt' ||
+                activeActivity.kind === 'pdf' ||
+                activeActivity.kind === 'youtube') &&
+                (activeActivity.status === 'completed' || activeActivity.status === 'closed') && (
+                  <div style={{ marginTop: 12 }}>
+                    <button
+                      type="button"
+                      className="btn field-sm"
+                      onClick={() => setShowCompletedPreview((v) => !v)}
+                    >
+                      {showCompletedPreview ? 'Hide Slides / Media Preview' : 'Show Slides / Media Preview'}
+                    </button>
+                  </div>
+                )}
+
+              {activeActivity.kind === 'ppt' &&
+                ((activeActivity.status !== 'completed' && activeActivity.status !== 'closed') ||
+                  showCompletedPreview) && (
                 <div style={{ marginTop: 14 }}>
                   {facultyPptUrl ? (
                     <iframe
@@ -1349,7 +1373,9 @@ export function EngagementsStep({
                 </div>
               )}
 
-              {activeActivity.kind === 'pdf' && (
+              {activeActivity.kind === 'pdf' &&
+                ((activeActivity.status !== 'completed' && activeActivity.status !== 'closed') ||
+                  showCompletedPreview) && (
                 <div style={{ marginTop: 14 }}>
                   {facultyPdfUrl ? (
                     <iframe
@@ -1363,7 +1389,9 @@ export function EngagementsStep({
                 </div>
               )}
 
-              {activeActivity.kind === 'youtube' && (
+              {activeActivity.kind === 'youtube' &&
+                ((activeActivity.status !== 'completed' && activeActivity.status !== 'closed') ||
+                  showCompletedPreview) && (
                 <div style={{ marginTop: 14 }}>
                   <iframe
                     title={activeActivity.title}
@@ -1409,13 +1437,36 @@ export function EngagementsStep({
 
                 return (
                   <div style={{ marginTop: 18 }}>
-                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
+                    <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', gap: 8, marginBottom: 8 }}>
                       <span className="mono" style={{ fontSize: 11, color: 'var(--muted)' }}>
                         ENGAGEMENT ATTENDANCE REPORT
                       </span>
-                      <span className="mono" style={{ fontSize: 11 }}>
-                        Present: <strong>{presentCount}</strong> · Absent: <strong>{absentCount}</strong>
-                      </span>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                        <span className="mono" style={{ fontSize: 11 }}>
+                          Present: <strong>{presentCount}</strong> · Absent: <strong>{absentCount}</strong>
+                        </span>
+                        {attRows.length > 0 && (
+                          <button
+                            type="button"
+                            className="btn field-sm"
+                            onClick={() =>
+                              downloadCsv(
+                                `${course.code}-${activeActivity.title.replace(/[^a-zA-Z0-9_-]+/g, '_')}-attendance.csv`,
+                                ['Roll No', 'Student Name', 'Status', 'Joined At', 'Left Early At'],
+                                attRows.map((r) => [
+                                  r.roll || '—',
+                                  r.name,
+                                  r.status,
+                                  r.joinedAt ? formatDateTimeIst(r.joinedAt) : '—',
+                                  r.leftAt ? formatDateTimeIst(r.leftAt) : '—',
+                                ]),
+                              )
+                            }
+                          >
+                            Download Attendance CSV
+                          </button>
+                        )}
+                      </div>
                     </div>
                     {attRows.length === 0 ? (
                       <div style={{ fontSize: 13, color: 'var(--muted)' }}>No students enrolled yet.</div>
