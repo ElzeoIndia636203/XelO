@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { AttendanceRegisterCard } from '../../components/AttendanceRegisterCard';
+import { CourseFilePreviewModal } from '../../components/CourseFilePreviewModal';
 import { Banner, Card, Chip, Elzeo, Empty, Kpis, Loading, Seg, Wordmark } from '../../../components/ui';
 import { PrintableReportFrame } from '../../../components/DigitalReportFooter';
 import { computeReport, loadCourseData } from '../../../lib/api/report';
@@ -95,6 +96,7 @@ export function ReportsStep({
   const [manualFlagKind, setManualFlagKind] = useState<'slow' | 'fast'>('slow');
   const [manualFlagNote, setManualFlagNote] = useState('');
   const [busyKey, setBusyKey] = useState<string | null>(null);
+  const [courseFilePreviewOpen, setCourseFilePreviewOpen] = useState(false);
 
   if (loading && !dataset) {
     return <Loading label="Computing accreditation report…" />;
@@ -446,7 +448,24 @@ export function ReportsStep({
                 <button type="button" className="btn field-sm" onClick={exportActualLogXlsx}>
                   Actual log (Excel)
                 </button>
-                <button type="button" className="btn btn-primary field-sm" onClick={() => window.print()}>
+                <button
+                  type="button"
+                  className="btn btn-teal field-sm"
+                  onClick={() => {
+                    reload();
+                    setCourseFilePreviewOpen(true);
+                  }}
+                >
+                  Preview course file (Cover · Index · PDF)
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-primary field-sm"
+                  onClick={() => {
+                    reload();
+                    setCourseFilePreviewOpen(true);
+                  }}
+                >
                   Print / save as PDF
                 </button>
               </div>
@@ -604,6 +623,17 @@ export function ReportsStep({
             <span>· course file prepared with</span>
             <Elzeo />
           </div>
+
+          <CourseFilePreviewModal
+            open={courseFilePreviewOpen}
+            onClose={() => setCourseFilePreviewOpen(false)}
+            dataset={currentDataset}
+            report={report}
+            facultyName={reportFacultyName}
+            internalSummary={intSumVal}
+            bosSuggestions={bosVal}
+            overallSummary={overSumVal}
+          />
         </div>
       ) : null}
 
