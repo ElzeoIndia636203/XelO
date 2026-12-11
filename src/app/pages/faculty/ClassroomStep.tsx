@@ -62,7 +62,6 @@ export function ClassroomStep({
   onNotify: (msg: string, ok: boolean) => void;
   onRefresh: () => void;
 }) {
-  const [classroomTab, setClassroomTab] = useState<'timeline' | 'engagements' | 'evaluations'>('timeline');
   const { data, loading, error, reload } = useLoad(async () => {
     const items = await fetchAll<ClassItemRow>((from, to) =>
       supabase
@@ -337,32 +336,6 @@ export function ClassroomStep({
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-      <Seg
-        label="Classroom view"
-        value={classroomTab}
-        onChange={setClassroomTab}
-        options={[
-          { value: 'timeline', label: 'Timeline & Tasks' },
-          { value: 'engagements', label: 'Engagements' },
-          { value: 'evaluations', label: 'Assignments & Eval' },
-        ]}
-      />
-
-      {classroomTab === 'engagements' ? (
-        <EngagementsStep
-          course={course}
-          studentProfiles={studentProfiles}
-          onNotify={onNotify}
-        />
-      ) : classroomTab === 'evaluations' ? (
-        <AssignmentsEvalStep
-          course={course}
-          outcomes={outcomes}
-          studentProfiles={studentProfiles}
-          onNotify={onNotify}
-        />
-      ) : (
-        <>
       <Card>
         <div
           style={{
@@ -855,8 +828,6 @@ export function ClassroomStep({
           </div>
         )}
       </Modal>
-        </>
-      )}
     </div>
   );
 }
