@@ -92,8 +92,9 @@ export function StudentEngagementsPage({ embeddedCourseId }: { embeddedCourseId?
   const [wcInput, setWcInput] = useState('');
   const [wcResponses, setWcResponses] = useState<EngagementResponse[]>([]);
 
-  // PDF signed URL
+  // PDF / PPT signed URLs
   const [pdfUrl, setPdfUrl] = useState('');
+  const [pptEmbedUrl, setPptEmbedUrl] = useState('');
   const [audioMuted, setAudioMuted] = useState(false);
 
   const meet = useStudentMeetViewer(
@@ -236,30 +237,55 @@ export function StudentEngagementsPage({ embeddedCourseId }: { embeddedCourseId?
     return () => window.clearInterval(t);
   }, [liveActivity]);
 
-  // Load PDF signed URL when entering PDF engagement
+  // Load PDF / PPT signed URL when entering media engagement
   useEffect(() => {
     let cancelled = false;
-    if (!liveActivity || liveActivity.kind !== 'pdf') {
+    if (!liveActivity || (liveActivity.kind !== 'pdf' && liveActivity.kind !== 'ppt')) {
       Promise.resolve().then(() => {
-        if (!cancelled) setPdfUrl('');
+        if (!cancelled) {
+          setPdfUrl('');
+          setPptEmbedUrl('');
+        }
       });
       return () => {
         cancelled = true;
       };
     }
     const sp = liveActivity.content.storage_path as string | null | undefined;
-    const direct = liveActivity.content.url as string | null | undefined;
-    if (sp) {
-      supabase.storage
-        .from('class-files')
-        .createSignedUrl(sp, 3600)
-        .then(({ data: signed }) => {
-          if (!cancelled) setPdfUrl(signed?.signedUrl ?? direct ?? '');
+    const direct = String(liveActivity.content.embed_url ?? liveActivity.content.url ?? '');
+    if (liveActivity.kind === 'pdf') {
+      if (sp) {
+        supabase.storage
+          .from('class-files')
+          .createSignedUrl(sp, 3600)
+          .then(({ data: signed }) => {
+            if (!cancelled) setPdfUrl(signed?.signedUrl ?? direct);
+          });
+      } else {
+        Promise.resolve().then(() => {
+          if (!cancelled) setPdfUrl(direct);
         });
-    } else {
-      Promise.resolve().then(() => {
-        if (!cancelled) setPdfUrl(direct ?? '');
-      });
+      }
+    } else if (liveActivity.kind === 'ppt') {
+      const driveMatch = direct.match(/drive\.google\.com\/file\/d\/([^/]+)/);
+      const fallbackUrl = driveMatch?.[1]
+        ? `https://drive.google.com/file/d/${driveMatch[1]}/preview`
+        : direct;
+      if (sp) {
+        supabase.storage
+          .from('class-files')
+          .createSignedUrl(sp, 3600)
+          .then(({ data: signed }) => {
+            const url = signed?.signedUrl
+              ? `https://view.officeapps.live.com/op/embed.aspx?src=${encodeURIComponent(signed.signedUrl)}`
+              : fallbackUrl;
+            if (!cancelled) setPptEmbedUrl(url);
+          });
+      } else {
+        Promise.resolve().then(() => {
+          if (!cancelled) setPptEmbedUrl(fallbackUrl);
+        });
+      }
     }
     return () => {
       cancelled = true;
@@ -1107,23 +1133,20 @@ export function StudentEngagementsPage({ embeddedCourseId }: { embeddedCourseId?
               </Card>
             )}
 
-            {liveActivity.kind === 'ppt' && (() => {
-              const rawUrl = String(liveActivity.content.embed_url ?? liveActivity.content.url ?? '');
-              const driveMatch = rawUrl.match(/drive\.google\.com\/file\/d\/([^/]+)/);
-              const safeEmbed = driveMatch?.[1]
-                ? `https://drive.google.com/file/d/${driveMatch[1]}/preview`
-                : rawUrl;
-              return (
-                <Card title={liveActivity.title}>
+            {liveActivity.kind === 'ppt' && (
+              <Card title={liveActivity.title}>
+                {pptEmbedUrl ? (
                   <iframe
                     title={liveActivity.title}
                     style={{ width: '100%', height: 540, borderRadius: 8, border: '1px solid var(--line)', background: '#fff' }}
-                    src={safeEmbed}
+                    src={pptEmbedUrl}
                     allowFullScreen
                   />
-                </Card>
-              );
-            })()}
+                ) : (
+                  <div style={{ padding: 40, textAlign: 'center', color: 'var(--muted)' }}>Loading presentation…</div>
+                )}
+              </Card>
+            )}
 
             {liveActivity.kind === 'pdf' && (
               <Card title={liveActivity.title}>

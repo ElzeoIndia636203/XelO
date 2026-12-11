@@ -116,6 +116,8 @@ export function EngagementsStep({
   const [mediaUrl, setMediaUrl] = useState('');
   const [pdfUploading, setPdfUploading] = useState(false);
   const [pdfStoragePath, setPdfStoragePath] = useState('');
+  const [pptUploading, setPptUploading] = useState(false);
+  const [pptStoragePath, setPptStoragePath] = useState('');
   const [saving, setSaving] = useState(false);
 
   // Live monitor state
@@ -128,6 +130,7 @@ export function EngagementsStep({
   const meet = useFacultyBroadcast(activeActivity?.id ?? null, activeActivity?.status === 'live');
   const [presenterStageOpen, setPresenterStageOpen] = useState(false);
   const [facultyPdfUrl, setFacultyPdfUrl] = useState('');
+  const [facultyPptUrl, setFacultyPptUrl] = useState('');
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editTitle, setEditTitle] = useState('');
   const [editUrl, setEditUrl] = useState('');
@@ -148,27 +151,48 @@ export function EngagementsStep({
 
   useEffect(() => {
     let cancelled = false;
-    if (!activeActivity || activeActivity.kind !== 'pdf') {
+    if (!activeActivity || (activeActivity.kind !== 'pdf' && activeActivity.kind !== 'ppt')) {
       Promise.resolve().then(() => {
-        if (!cancelled) setFacultyPdfUrl('');
+        if (!cancelled) {
+          setFacultyPdfUrl('');
+          setFacultyPptUrl('');
+        }
       });
       return () => {
         cancelled = true;
       };
     }
     const sp = activeActivity.content.storage_path as string | null | undefined;
-    const direct = activeActivity.content.url as string | null | undefined;
-    if (sp) {
-      supabase.storage
-        .from('class-files')
-        .createSignedUrl(sp, 3600)
-        .then(({ data: signed }) => {
-          if (!cancelled) setFacultyPdfUrl(signed?.signedUrl ?? direct ?? '');
+    const direct = String(activeActivity.content.embed_url ?? activeActivity.content.url ?? '');
+    if (activeActivity.kind === 'pdf') {
+      if (sp) {
+        supabase.storage
+          .from('class-files')
+          .createSignedUrl(sp, 3600)
+          .then(({ data: signed }) => {
+            if (!cancelled) setFacultyPdfUrl(signed?.signedUrl ?? direct);
+          });
+      } else {
+        Promise.resolve().then(() => {
+          if (!cancelled) setFacultyPdfUrl(direct);
         });
-    } else {
-      Promise.resolve().then(() => {
-        if (!cancelled) setFacultyPdfUrl(direct ?? '');
-      });
+      }
+    } else if (activeActivity.kind === 'ppt') {
+      if (sp) {
+        supabase.storage
+          .from('class-files')
+          .createSignedUrl(sp, 3600)
+          .then(({ data: signed }) => {
+            const url = signed?.signedUrl
+              ? `https://view.officeapps.live.com/op/embed.aspx?src=${encodeURIComponent(signed.signedUrl)}`
+              : toOfficeEmbedUrl(direct);
+            if (!cancelled) setFacultyPptUrl(url);
+          });
+      } else {
+        Promise.resolve().then(() => {
+          if (!cancelled) setFacultyPptUrl(toOfficeEmbedUrl(direct));
+        });
+      }
     }
     return () => {
       cancelled = true;
@@ -254,6 +278,31 @@ export function EngagementsStep({
     }
   };
 
+  const handlePptUpload = async (file: File | undefined) => {
+    if (!file) return;
+    if (!/\.(ppt|pptx)$/i.test(file.name)) {
+      onNotify('Please upload a .ppt or .pptx file.', false);
+      return;
+    }
+    setPptUploading(true);
+    try {
+      const safeName = file.name.replace(/[^a-zA-Z0-9._-]/g, '_');
+      const path = `${course.id}/engagements/${Date.now()}-${safeName}`;
+      const { error: upErr } = await supabase.storage.from('class-files').upload(path, file, {
+        contentType: 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+        upsert: false,
+      });
+      if (upErr) throw upErr;
+      setPptStoragePath(path);
+      if (!title.trim()) setTitle(file.name.replace(/\.(ppt|pptx)$/i, ''));
+      onNotify('Presentation uploaded.', true);
+    } catch (e) {
+      onNotify(errorMessage(e), false);
+    } finally {
+      setPptUploading(false);
+    }
+  };
+
   const handleCreate = async () => {
     if (!title.trim()) {
       onNotify('Enter a title for the engagement activity.', false);
@@ -295,11 +344,15 @@ export function EngagementsStep({
       }
       content = { url: mediaUrl.trim(), video_id: vid };
     } else if (kind === 'ppt') {
-      if (!mediaUrl.trim()) {
-        onNotify('Enter a PowerPoint / Google Slides URL.', false);
+      if (!pptStoragePath && !mediaUrl.trim()) {
+        onNotify('Upload a .ppt/.pptx file or enter a presentation URL.', false);
         return;
       }
-      content = { url: mediaUrl.trim(), embed_url: toOfficeEmbedUrl(mediaUrl.trim()) };
+      content = {
+        storage_path: pptStoragePath || null,
+        url: mediaUrl.trim() || null,
+        embed_url: mediaUrl.trim() ? toOfficeEmbedUrl(mediaUrl.trim()) : null,
+      };
     } else if (kind === 'pdf') {
       if (!pdfStoragePath && !mediaUrl.trim()) {
         onNotify('Upload a PDF or provide a PDF URL.', false);
@@ -766,18 +819,34 @@ export function EngagementsStep({
           </div>
         )}
 
-        {(kind === 'youtube' || kind === 'ppt') && (
+        {kind === 'youtube' && (
           <div style={subBoxStyle}>
-            <label className="field-label">
-              {kind === 'youtube' ? 'YouTube Video URL' : 'PowerPoint / Google Slides / OneDrive URL'}
-            </label>
+            <label className="field-label">YouTube Video URL</label>
             <input
               className="field"
-              placeholder={
-                kind === 'youtube'
-                  ? 'https://www.youtube.com/watch?v=...'
-                  : 'https://docs.google.com/presentation/d/.../edit'
-              }
+              placeholder="https://www.youtube.com/watch?v=..."
+              value={mediaUrl}
+              onChange={(e) => setMediaUrl(e.target.value)}
+            />
+          </div>
+        )}
+
+        {kind === 'ppt' && (
+          <div style={subBoxStyle}>
+            <label className="field-label">Upload PPT / PPTX (or paste Google Slides / Drive / OneDrive URL)</label>
+            <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 10 }}>
+              <input
+                type="file"
+                accept=".ppt,.pptx,application/vnd.ms-powerpoint,application/vnd.openxmlformats-officedocument.presentationml.presentation"
+                disabled={pptUploading}
+                onChange={(e) => void handlePptUpload(e.target.files?.[0])}
+              />
+              {pptUploading && <span className="mono" style={{ fontSize: 12 }}>Uploading…</span>}
+              {pptStoragePath && <Chip tone="good">Uploaded: {pptStoragePath.split('/').pop()}</Chip>}
+            </div>
+            <input
+              className="field field-sm"
+              placeholder="Optional Google Slides / Drive / OneDrive URL"
               value={mediaUrl}
               onChange={(e) => setMediaUrl(e.target.value)}
             />
@@ -1258,12 +1327,16 @@ export function EngagementsStep({
 
               {activeActivity.kind === 'ppt' && (
                 <div style={{ marginTop: 14 }}>
-                  <iframe
-                    title={activeActivity.title}
-                    style={{ width: '100%', height: 420, borderRadius: 8, border: '1px solid var(--line)', background: '#fff' }}
-                    src={toOfficeEmbedUrl(String(activeActivity.content.embed_url ?? activeActivity.content.url ?? ''))}
-                    allowFullScreen
-                  />
+                  {facultyPptUrl ? (
+                    <iframe
+                      title={activeActivity.title}
+                      style={{ width: '100%', height: 420, borderRadius: 8, border: '1px solid var(--line)', background: '#fff' }}
+                      src={facultyPptUrl}
+                      allowFullScreen
+                    />
+                  ) : (
+                    <div style={{ padding: 24, textAlign: 'center', color: 'var(--muted)' }}>Loading presentation…</div>
+                  )}
                 </div>
               )}
 
@@ -1489,12 +1562,16 @@ export function EngagementsStep({
           >
             <div style={{ minWidth: 0, display: 'flex', flexDirection: 'column', gap: 10 }}>
               {activeActivity.kind === 'ppt' && (
-                <iframe
-                  title={activeActivity.title}
-                  style={{ width: '100%', flex: 1, minHeight: 540, borderRadius: 12, border: '1px solid rgba(255,255,255,0.16)', background: '#fff' }}
-                  src={toOfficeEmbedUrl(String(activeActivity.content.embed_url ?? activeActivity.content.url ?? ''))}
-                  allowFullScreen
-                />
+                facultyPptUrl ? (
+                  <iframe
+                    title={activeActivity.title}
+                    style={{ width: '100%', flex: 1, minHeight: 540, borderRadius: 12, border: '1px solid rgba(255,255,255,0.16)', background: '#fff' }}
+                    src={facultyPptUrl}
+                    allowFullScreen
+                  />
+                ) : (
+                  <div style={{ padding: 40, textAlign: 'center' }}>Loading presentation…</div>
+                )
               )}
               {activeActivity.kind === 'pdf' && (
                 facultyPdfUrl ? (
