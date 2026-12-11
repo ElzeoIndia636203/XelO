@@ -829,14 +829,32 @@ export interface PdfAssignmentQuestion {
   max_marks: number;
 }
 
+export interface PdfAnnotationStroke {
+  id: string;
+  page: number;
+  type: 'pen' | 'highlight' | 'note';
+  color: string;
+  width?: number;
+  points?: Array<[number, number]>;
+  x?: number;
+  y?: number;
+  text?: string;
+}
+
 export interface PdfAssignment {
   id: string;
   course_id: string;
   created_by: string;
   title: string;
-  kind: 'assignment' | 'assessment';
+  kind: 'assignment' | 'class_test' | 'assessment';
   instructions: string;
   due_at: string | null;
+  allow_late_submission?: boolean;
+  question_file_path?: string;
+  question_file_name?: string;
+  class_test_active?: boolean;
+  class_test_activated_at?: string | null;
+  scores_released?: boolean;
   graded: boolean;
   co_code: string | null;
   questions: PdfAssignmentQuestion[];
@@ -861,6 +879,8 @@ export interface PdfAssignmentSubmission {
   ai_score: number | null;
   plag_score: number | null;
   plag_report: Record<string, unknown>;
+  is_late?: boolean;
+  annotations?: PdfAnnotationStroke[];
   submitted_at: string;
 }
 

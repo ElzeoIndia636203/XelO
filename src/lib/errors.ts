@@ -61,6 +61,8 @@ const MESSAGES: Record<string, string> = {
   invalid_ai_json: 'Assist returned invalid output and this run was not charged.',
   invalid_ai_shape: 'Assist output did not pass schema validation and was not charged.',
   ai_invalid_output: 'Assist returned invalid output and this run was not charged.',
+  invalid_assignment_questions: 'Assist could not draft assignment questions and this run was not charged.',
+  invalid_assignment_question_item: 'Assist returned incomplete questions and this run was not charged.',
   db_insert_failed: 'Failed to save generated items. Please try again.',
   already_submitted: 'This test has already been submitted.',
   deadline_passed: 'Time is up. This assessment can no longer be submitted.',

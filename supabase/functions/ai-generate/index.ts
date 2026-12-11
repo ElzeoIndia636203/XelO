@@ -108,6 +108,15 @@ const BodySchema = z.discriminatedUnion('kind', [
     assignment_id: z.string().uuid(),
     submission_id: z.string().uuid(),
   }),
+  z.object({
+    kind: z.literal('assignment_questions'),
+    course_id: z.string().uuid(),
+    title: z.string().min(2).max(200),
+    difficulty: z.enum(['easy', 'medium', 'hard']),
+    task_kind: z.enum(['assignment', 'class_test']).default('assignment'),
+    graded: z.boolean().default(true),
+    count: z.number().int().min(1).max(12).default(4),
+  }),
 ]);
 
 Deno.serve(withHandler(async (req: Request, { origin }) => {
@@ -580,6 +589,47 @@ Deno.serve(withHandler(async (req: Request, { origin }) => {
               options: opts,
               correct_index: idx,
               timer_seconds: Math.max(10, Math.min(120, Math.round(Number(item.timer_seconds ?? defaultTimer)))),
+            };
+          });
+        },
+      );
+
+      await admin.from('ai_runs').update({ status: 'completed' }).eq('id', runId);
+      return json({ questions, run_id: runId }, 200, origin);
+    }
+
+    if (parsed.data.kind === 'assignment_questions') {
+      const targetCount = parsed.data.count;
+      const isGraded = parsed.data.graded;
+      const label = parsed.data.task_kind === 'class_test' ? 'Class Test' : 'Assignment';
+      const questions = await callLlmJson(
+        {
+          task: 'academic',
+          system: isGraded
+            ? `You are XeIO Assist drafting ${label} problems for university students who will submit written/coding PDF answers. Return ONLY valid JSON {"questions":[{"prompt":"...","max_marks":5}]}. Generate exactly ${targetCount} clear, well-scoped questions matched to the requested difficulty with sensible integer max_marks.`
+            : `You are XeIO Assist drafting ungraded practice ${label} problems. Return ONLY valid JSON {"questions":[{"prompt":"...","max_marks":0}]}. Generate exactly ${targetCount} clear questions with max_marks set to 0.`,
+          user: `Course: ${course.code} ${course.title}\nType: ${label}\nTitle / Topic: ${parsed.data.title}\nDifficulty: ${parsed.data.difficulty}\nGraded: ${isGraded ? 'Yes' : 'No (set max_marks to 0)'}\nNumber of questions: ${targetCount}`,
+          maxTokens: 3072,
+        },
+        (raw) => {
+          const obj = raw as { questions?: unknown[] };
+          if (!obj || !Array.isArray(obj.questions) || obj.questions.length === 0) {
+            throw new Error('invalid_assignment_questions');
+          }
+          return obj.questions.slice(0, targetCount).map((q, idx) => {
+            const item = q as { prompt?: unknown; max_marks?: unknown };
+            const prompt = typeof item?.prompt === 'string' ? item.prompt.trim() : '';
+            if (!prompt) {
+              throw new Error('invalid_assignment_question_item');
+            }
+            const parsedMarks = Number(item?.max_marks ?? (isGraded ? 5 : 0));
+            const maxMarks = isGraded
+              ? Math.max(1, Math.min(100, Number.isFinite(parsedMarks) ? Math.round(parsedMarks) : 5))
+              : 0;
+            return {
+              id: `q${idx + 1}`,
+              prompt,
+              max_marks: maxMarks,
             };
           });
         },
