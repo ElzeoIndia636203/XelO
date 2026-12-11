@@ -1059,7 +1059,10 @@ Deno.serve(withHandler(async (req: Request, { origin }) => {
               const e = entry as { level?: unknown; stem?: unknown; options?: unknown[]; answer?: unknown };
               const stem = typeof e?.stem === 'string' ? e.stem.trim() : '';
               const options = Array.isArray(e?.options) ? e.options.map((o) => String(o).trim()).filter(Boolean).slice(0, 4) : [];
-              const ans = Math.max(0, Math.min(Math.max(0, options.length - 1), Math.round(Number(e?.answer ?? 0))));
+              const rawAns = Number(e?.answer);
+              const ans = Number.isFinite(rawAns)
+                ? Math.max(0, Math.min(Math.max(0, options.length - 1), Math.round(rawAns)))
+                : 0;
               const lvl = e?.level === 'hard' || e?.level === 'medium' || e?.level === 'easy' ? e.level : 'easy';
               return { level: lvl, stem, options, answer: ans };
             });
