@@ -1017,16 +1017,23 @@ export function StudentEngagementsPage({ embeddedCourseId }: { embeddedCourseId?
               </Card>
             )}
 
-            {liveActivity.kind === 'ppt' && (
-              <Card title={liveActivity.title}>
-                <iframe
-                  title={liveActivity.title}
-                  style={{ width: '100%', height: 540, borderRadius: 8, border: '1px solid var(--line)', background: '#fff' }}
-                  src={String(liveActivity.content.embed_url ?? liveActivity.content.url ?? '')}
-                  allowFullScreen
-                />
-              </Card>
-            )}
+            {liveActivity.kind === 'ppt' && (() => {
+              const rawUrl = String(liveActivity.content.embed_url ?? liveActivity.content.url ?? '');
+              const driveMatch = rawUrl.match(/drive\.google\.com\/file\/d\/([^/]+)/);
+              const safeEmbed = driveMatch?.[1]
+                ? `https://drive.google.com/file/d/${driveMatch[1]}/preview`
+                : rawUrl;
+              return (
+                <Card title={liveActivity.title}>
+                  <iframe
+                    title={liveActivity.title}
+                    style={{ width: '100%', height: 540, borderRadius: 8, border: '1px solid var(--line)', background: '#fff' }}
+                    src={safeEmbed}
+                    allowFullScreen
+                  />
+                </Card>
+              );
+            })()}
 
             {liveActivity.kind === 'pdf' && (
               <Card title={liveActivity.title}>

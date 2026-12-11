@@ -37,6 +37,10 @@ function toOfficeEmbedUrl(url: string): string {
   if (url.includes('docs.google.com/presentation') && !url.includes('/embed')) {
     return url.replace(/\/edit.*$/, '/embed?start=false&loop=false&delayms=3000');
   }
+  const driveMatch = url.match(/drive\.google\.com\/file\/d\/([^/]+)/);
+  if (driveMatch?.[1]) {
+    return `https://drive.google.com/file/d/${driveMatch[1]}/preview`;
+  }
   if (url.includes('view.officeapps.live.com')) return url;
   if (/\.(ppt|pptx)(\?|$)/i.test(url)) {
     return `https://view.officeapps.live.com/op/embed.aspx?src=${encodeURIComponent(url)}`;
@@ -692,7 +696,7 @@ export function EngagementsStep({
       {list.length === 0 ? (
         <Empty title="No engagements yet" body="Create a live quiz, flashcards, brainstorm, or media activity above." />
       ) : (
-        <div style={{ display: 'grid', gridTemplateColumns: 'minmax(260px, 320px) 1fr', gap: 16, alignItems: 'start' }}>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
           <Card title="Activities">
             <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
               {list.map((a) => {
@@ -741,6 +745,7 @@ export function EngagementsStep({
                   <button
                     type="button"
                     className="btn btn-primary field-sm"
+                    title="Launches live and locks student screens in fullscreen"
                     onClick={() =>
                       void updateActivityStatus(activeActivity, {
                         status: 'live',
@@ -749,7 +754,7 @@ export function EngagementsStep({
                       })
                     }
                   >
-                    Launch Live (Lock Student Fullscreen)
+                    Launch Live
                   </button>
                 )}
                 {activeActivity.status === 'live' && activeActivity.kind === 'kahoot_quiz' && (
@@ -778,9 +783,10 @@ export function EngagementsStep({
                     <button
                       type="button"
                       className="btn btn-ghost field-sm"
+                      title="Marks completed and unlocks student screens"
                       onClick={() => void updateActivityStatus(activeActivity, { status: 'completed' })}
                     >
-                      Mark Completed (Unlock Students)
+                      Mark Completed
                     </button>
                     <button
                       type="button"
