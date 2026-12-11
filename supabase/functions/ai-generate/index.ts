@@ -122,6 +122,12 @@ const BodySchema = z.discriminatedUnion('kind', [
     course_id: z.string().uuid(),
     question_id: z.string().uuid(),
   }),
+  z.object({
+    kind: z.literal('resolve_bank_overlaps'),
+    course_id: z.string().uuid(),
+    session_id: z.string().uuid(),
+    bank: z.enum(['pre', 'post']).default('post'),
+  }),
 ]);
 
 Deno.serve(withHandler(async (req: Request, { origin }) => {
@@ -978,6 +984,160 @@ Deno.serve(withHandler(async (req: Request, { origin }) => {
     const { data: coRow } = session.co_id
       ? await admin.from('course_outcomes').select('code, statement').eq('id', session.co_id).single()
       : { data: null };
+
+    if (parsed.data.kind === 'resolve_bank_overlaps') {
+      const requestedBank = parsed.data.bank;
+      const { data: allBankRows, error: fetchBankErr } = await admin
+        .from('bank_items')
+        .select('id, bank, level, stem, options, answer, approved')
+        .eq('session_id', session.id);
+
+      if (fetchBankErr) {
+        throw new Error('db_read_failed');
+      }
+
+      const preItems = (allBankRows ?? []).filter((r) => r.bank === 'pre');
+      const postItems = (allBankRows ?? []).filter((r) => r.bank === 'post');
+
+      // Prefer modifying the requested bank unless the requested bank is already approved and the other side is unapproved
+      const requestedList = requestedBank === 'pre' ? preItems : postItems;
+      const otherList = requestedBank === 'pre' ? postItems : preItems;
+      const requestedAllApproved = requestedList.length > 0 && requestedList.every((r) => Boolean(r.approved));
+      const otherAllApproved = otherList.length > 0 && otherList.every((r) => Boolean(r.approved));
+
+      const targetBank: 'pre' | 'post' =
+        requestedAllApproved && !otherAllApproved
+          ? requestedBank === 'pre'
+            ? 'post'
+            : 'pre'
+          : requestedBank;
+
+      const targetRows = targetBank === 'pre' ? preItems : postItems;
+      const peerRows = targetBank === 'pre' ? postItems : preItems;
+
+      const colliding = targetRows.filter((row) =>
+        peerRows.some((peer) => tokenSimilarity(String(row.stem ?? ''), String(peer.stem ?? '')) >= 0.8),
+      );
+
+      if (colliding.length === 0) {
+        await admin.rpc('refund_ai_credit', {
+          p_run_id: runId,
+          p_reason: 'no_bank_overlaps_remaining',
+        });
+        return json({ replaced_count: 0, remaining_overlaps: 0, bank: targetBank }, 200, origin);
+      }
+
+      const avoidStems = [
+        ...peerRows.map((r) => String(r.stem ?? '')),
+        ...targetRows.filter((r) => !colliding.some((c) => c.id === r.id)).map((r) => String(r.stem ?? '')),
+      ];
+
+      let remainingQueue = [...colliding];
+      let replacedCount = 0;
+
+      for (let pass = 0; pass < 2 && remainingQueue.length > 0; pass += 1) {
+        const neededSpec = remainingQueue.map((r, i) => ({
+          slot: i + 1,
+          level: String(r.level ?? 'easy'),
+          old_stem: String(r.stem ?? ''),
+        }));
+
+        const generated = await callLlmJson(
+          {
+            task: 'bank',
+            system:
+              'You are XeIO Assist replacing overlapping MCQ bank questions. Return ONLY valid JSON {"items":[{"level":"easy|medium|hard","stem":"...","options":["A","B","C","D"],"answer":0}]}. Each replacement question MUST cover a different angle/concept within the same session topic so its wording and structure do NOT overlap with ANY existing question in either bank. Keep exact count and levels.',
+            user: `Course: ${course.code} ${course.title}\nSession S${session.n}: ${session.topic}\nCO: ${coRow?.code ?? 'CO1'} (${coRow?.statement ?? ''}), BTL L${session.btl}\nBank being updated: ${targetBank}-test\nReplace these ${neededSpec.length} item(s) matching each level cleanly:\n${JSON.stringify(neededSpec)}\n\nStrictly avoid matching or paraphrasing any of these existing stems:\n${avoidStems.slice(0, 90).join(' | ')}`,
+            maxTokens: 3500,
+          },
+          (raw) => {
+            const obj = raw as { items?: unknown[] };
+            if (!obj || !Array.isArray(obj.items) || obj.items.length === 0) {
+              throw new Error('invalid_ai_shape');
+            }
+            return obj.items.map((entry) => {
+              const e = entry as { level?: unknown; stem?: unknown; options?: unknown[]; answer?: unknown };
+              const stem = typeof e?.stem === 'string' ? e.stem.trim() : '';
+              const options = Array.isArray(e?.options) ? e.options.map((o) => String(o).trim()).filter(Boolean).slice(0, 4) : [];
+              const ans = Math.max(0, Math.min(Math.max(0, options.length - 1), Math.round(Number(e?.answer ?? 0))));
+              const lvl = e?.level === 'hard' || e?.level === 'medium' || e?.level === 'easy' ? e.level : 'easy';
+              return { level: lvl, stem, options, answer: ans };
+            });
+          },
+        );
+
+        const nextRemaining: typeof remainingQueue = [];
+        const pool = [...generated];
+
+        for (const orig of remainingQueue) {
+          const origLevel = String(orig.level ?? 'easy');
+          const matchIdx = pool.findIndex(
+            (cand) =>
+              cand.stem.length >= 6 &&
+              cand.options.length >= 2 &&
+              cand.level === origLevel &&
+              !avoidStems.some((s) => tokenSimilarity(cand.stem, s) >= 0.72),
+          );
+          const fallbackIdx =
+            matchIdx >= 0
+              ? matchIdx
+              : pool.findIndex(
+                  (cand) =>
+                    cand.stem.length >= 6 &&
+                    cand.options.length >= 2 &&
+                    !avoidStems.some((s) => tokenSimilarity(cand.stem, s) >= 0.72),
+                );
+
+          if (fallbackIdx < 0) {
+            nextRemaining.push(orig);
+            continue;
+          }
+
+          const picked = pool.splice(fallbackIdx, 1)[0]!;
+          const { error: updErr } = await admin
+            .from('bank_items')
+            .update({
+              stem: picked.stem,
+              options: picked.options,
+              answer: picked.answer,
+              approved: false,
+            })
+            .eq('id', orig.id);
+
+          if (updErr) {
+            nextRemaining.push(orig);
+            continue;
+          }
+
+          avoidStems.push(picked.stem);
+          replacedCount += 1;
+        }
+
+        remainingQueue = nextRemaining;
+      }
+
+      await admin.from('ai_runs').update({ status: 'completed' }).eq('id', runId);
+      await admin.rpc('audit', {
+        p_action: 'ai_resolve_bank_overlaps',
+        p_object_type: 'session',
+        p_object_id: session.id,
+        p_detail: {
+          run_id: runId,
+          bank: targetBank,
+          replaced_count: replacedCount,
+          remaining_overlaps: remainingQueue.length,
+        },
+        p_institution_id: course.institution_id,
+        p_actor_id: authData.user.id,
+      });
+
+      return json({
+        replaced_count: replacedCount,
+        remaining_overlaps: remainingQueue.length,
+        bank: targetBank,
+        run_id: runId,
+      }, 200, origin);
+    }
 
     if (parsed.data.kind === 'lab_candidates') {
       const { data: existingQs } = await admin

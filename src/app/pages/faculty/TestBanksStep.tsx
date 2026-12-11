@@ -100,10 +100,14 @@ export function TestBanksStep({
     const list = itemsBySession.get(s.id) ?? [];
     const pre = list.filter((i) => i.bank === 'pre');
     const post = list.filter((i) => i.bank === 'post');
-    if (overlaps(pre, post).length > 0) return [];
-    const jobs: Array<{ session: SessionRow; bank: BankType }> = [];
-    if (!isBankCompleteAndApproved(pre) && isBankDraftReady(pre)) jobs.push({ session: s, bank: 'pre' });
-    if (!isBankCompleteAndApproved(post) && isBankDraftReady(post)) jobs.push({ session: s, bank: 'post' });
+    const hasOverlap = overlaps(pre, post).length > 0;
+    const jobs: Array<{ session: SessionRow; bank: BankType; hasOverlap: boolean }> = [];
+    if (!isBankCompleteAndApproved(pre) && isBankDraftReady(pre)) {
+      jobs.push({ session: s, bank: 'pre', hasOverlap });
+    }
+    if (!isBankCompleteAndApproved(post) && isBankDraftReady(post)) {
+      jobs.push({ session: s, bank: 'post', hasOverlap });
+    }
     return jobs;
   });
 
@@ -134,17 +138,82 @@ export function TestBanksStep({
     }
   }
 
+  async function resolveOverlapsForSession(sessionId: string, preferredBank: BankType) {
+    const res = await fn<{ replaced_count: number; remaining_overlaps: number; bank: BankType }>(
+      'ai-generate',
+      {
+        kind: 'resolve_bank_overlaps',
+        course_id: course.id,
+        session_id: sessionId,
+        bank: preferredBank,
+      },
+    );
+    if (res.remaining_overlaps > 0) {
+      throw new Error('bank_overlap');
+    }
+    return res;
+  }
+
   async function approveSingle(bank: BankType) {
     setBusyKey(`app-${bank}`);
     try {
-      await rpc('approve_bank', {
-        p_session_id: activeSession.id,
-        p_bank: bank,
-      });
-      onNotify(`Approved ${bank}-test bank for S${activeSession.n}.`, true);
+      let replacedCount = 0;
+      if (overlapList.length > 0) {
+        onNotify(
+          `Found ${overlapList.length} overlap(s). Removing overlaps and generating replacement question(s)…`,
+          true,
+        );
+        const res = await resolveOverlapsForSession(activeSession.id, bank);
+        replacedCount = res.replaced_count;
+      }
+
+      try {
+        await rpc('approve_bank', {
+          p_session_id: activeSession.id,
+          p_bank: bank,
+        });
+      } catch (innerErr) {
+        const msg = innerErr instanceof Error ? innerErr.message : String(innerErr);
+        if (!msg.includes('bank_overlap') || replacedCount > 0) {
+          throw innerErr;
+        }
+        const res = await resolveOverlapsForSession(activeSession.id, bank);
+        replacedCount = res.replaced_count;
+        await rpc('approve_bank', {
+          p_session_id: activeSession.id,
+          p_bank: bank,
+        });
+      }
+
+      onNotify(
+        replacedCount > 0
+          ? `Replaced ${replacedCount} overlapping question(s) and approved ${bank}-test bank for S${activeSession.n}.`
+          : `Approved ${bank}-test bank for S${activeSession.n}.`,
+        true,
+      );
       onRefresh();
     } catch (err) {
       onNotify(errorMessage(err), false);
+      onRefresh();
+    } finally {
+      setBusyKey(null);
+    }
+  }
+
+  async function resolveOverlapsOnly() {
+    if (overlapList.length === 0) return;
+    const preferred: BankType = postApproved && !preApproved ? 'pre' : 'post';
+    setBusyKey('fix-overlap');
+    try {
+      const res = await resolveOverlapsForSession(activeSession.id, preferred);
+      onNotify(
+        `Replaced ${res.replaced_count} overlapping question(s) in ${res.bank}-test bank for S${activeSession.n}.`,
+        true,
+      );
+      onRefresh();
+    } catch (err) {
+      onNotify(errorMessage(err), false);
+      onRefresh();
     } finally {
       setBusyKey(null);
     }
@@ -154,8 +223,13 @@ export function TestBanksStep({
     if (readyToApproveList.length === 0) return;
     setBusyKey('app-all');
     let count = 0;
+    const resolvedSessions = new Set<string>();
     try {
       for (const job of readyToApproveList) {
+        if (job.hasOverlap && !resolvedSessions.has(job.session.id)) {
+          await resolveOverlapsForSession(job.session.id, job.bank);
+          resolvedSessions.add(job.session.id);
+        }
         await rpc('approve_bank', { p_session_id: job.session.id, p_bank: job.bank });
         count++;
       }
@@ -359,7 +433,11 @@ export function TestBanksStep({
               disabled={busyKey !== null}
               onClick={() => void approveSingle('pre')}
             >
-              Approve pre-test bank
+              {busyKey === 'app-pre'
+                ? overlapList.length > 0
+                  ? 'Replacing overlaps & approving…'
+                  : 'Approving…'
+                : 'Approve pre-test bank'}
             </button>
           )}
 
@@ -372,9 +450,26 @@ export function TestBanksStep({
               disabled={busyKey !== null}
               onClick={() => void approveSingle('post')}
             >
-              Approve post-test bank
+              {busyKey === 'app-post'
+                ? overlapList.length > 0
+                  ? 'Replacing overlaps & approving…'
+                  : 'Approving…'
+                : 'Approve post-test bank'}
             </button>
           )}
+
+          {overlapList.length > 0 ? (
+            <button
+              type="button"
+              className="btn field-sm"
+              disabled={busyKey !== null}
+              onClick={() => void resolveOverlapsOnly()}
+            >
+              {busyKey === 'fix-overlap'
+                ? 'Replacing overlaps…'
+                : `Replace ${overlapList.length} overlap(s) with Assist`}
+            </button>
+          ) : null}
         </div>
       </Card>
 

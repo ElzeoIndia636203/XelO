@@ -3,6 +3,7 @@ import {
   getSessionDraftGate,
   isSessionCompletedForPrep,
   isTransientJudgeFailure,
+  overlaps,
 } from '../../src/lib/logic/flows';
 
 describe('lab prep sequential session gating & failure classification', () => {
@@ -65,5 +66,14 @@ describe('lab prep sequential session gating & failure classification', () => {
     expect(isTransientJudgeFailure('judge_unavailable')).toBe(true);
     expect(isTransientJudgeFailure('c failed hidden case 4: wrong_answer')).toBe(false);
     expect(isTransientJudgeFailure('python failed case 1: runtime_error')).toBe(false);
+  });
+
+  it('detects bank overlaps cleanly and clears once colliding stems are replaced', () => {
+    const pre = [{ id: 'p1', stem: 'Which function reads a line of text from user input?' }];
+    const postWithOverlap = [{ id: 'q1', stem: 'Which function reads a line of text from user?' }];
+    expect(overlaps(pre, postWithOverlap).length).toBe(1);
+
+    const postReplaced = [{ id: 'q1', stem: 'What is the output of print(type(42)) in Python?' }];
+    expect(overlaps(pre, postReplaced).length).toBe(0);
   });
 });
