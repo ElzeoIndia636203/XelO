@@ -172,7 +172,12 @@ export function StudentShell({
             </span>
           </div>
 
-          <nav aria-label="Student navigation" className="no-print student-nav st-nav-list">
+          <nav
+            aria-label="Student navigation"
+            className="no-print student-nav st-nav-list"
+            data-glass-host=""
+          >
+            <GlassLayer material="clear" tint={0.14} blur={4} swell={false} pull={false} />
             {navItems
               .filter((item) => item.visible)
               .map((item) => {
@@ -185,8 +190,9 @@ export function StudentShell({
                     data-glass-host={active ? '' : undefined}
                     onClick={item.id === 'lab' ? enterFullscreen : undefined}
                     className={`st-nav-link${active ? ' active' : ''}`}
+                    style={{ position: 'relative', zIndex: 1 }}
                   >
-                    {active ? <GlassLayer material="tinted" tint={0.28} blur={4} pull={false} /> : null}
+                    {active ? <GlassLayer material="tinted" tint={0.36} blur={3} pull={true} /> : null}
                     <span className="lg-content">
                       <span className="nav-icon st-nav-icon">{NAV_ICONS[item.id] ?? null}</span>
                       <span className="nav-label">{item.label}</span>
