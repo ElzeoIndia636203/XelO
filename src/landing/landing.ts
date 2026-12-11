@@ -893,7 +893,7 @@ export function mountLanding(root: HTMLElement): void {
       submitBtn.addEventListener('click', () => void submitContactForm());
 
       const bodyChildren: Array<HTMLElement | string> = [
-        el('div', { class: 'xl-nav-actions' }, [
+        el('div', { class: 'xl-modal-hd' }, [
           el('div', {}, [
             el('h2', { id: 'mailTitle' }, ['Write to the XeIO team']),
             el('p', { class: 'xl-float-sub' }, ['We reply within one working day.']),

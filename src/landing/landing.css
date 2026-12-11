@@ -8,6 +8,23 @@ body {
   margin: 0;
 }
 
+html,
+body,
+.xl,
+.xl * {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+
+html::-webkit-scrollbar,
+body::-webkit-scrollbar,
+.xl::-webkit-scrollbar,
+.xl *::-webkit-scrollbar {
+  display: none;
+  width: 0;
+  height: 0;
+}
+
 .xl {
   --paper: #ffffff;
   --paper-2: #f5f7fb;
@@ -962,13 +979,30 @@ body {
   width: 100%;
   max-width: 620px;
   max-height: calc(100vh - 40px);
-  overflow: auto;
+  overflow-y: auto;
+  overflow-x: hidden;
+  scrollbar-width: none;
+  -ms-overflow-style: none;
   background: var(--surface);
   color: var(--ink);
   border: 1px solid var(--line);
   border-radius: 26px;
   box-shadow: 0 40px 100px -30px rgba(0, 0, 0, 0.5);
   animation: xlPop 0.25s ease both;
+}
+
+.xl-modal-card::-webkit-scrollbar {
+  display: none;
+  width: 0;
+  height: 0;
+}
+
+.xl-modal-hd {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  width: 100%;
 }
 
 .xl-modal-body {
