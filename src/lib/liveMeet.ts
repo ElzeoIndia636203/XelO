@@ -13,13 +13,26 @@ export interface RaisedHand {
 export interface PresenterState {
   micOn: boolean;
   camOn: boolean;
+  screenSharing: boolean;
   note: string;
   slideIndex: number;
+}
+
+export interface AnnotationStroke {
+  color: string;
+  width: number;
+  points: Array<{ x: number; y: number }>;
+}
+
+export interface QuickPollState {
+  id: string;
+  question: string;
 }
 
 export function useFacultyBroadcast(activityId: string | null, isLive: boolean) {
   const [micOn, setMicOn] = useState(false);
   const [camOn, setCamOn] = useState(false);
+  const [screenSharing, setScreenSharing] = useState(false);
   const [localStream, setLocalStream] = useState<MediaStream | null>(null);
   const [peersCount, setPeersCount] = useState(0);
   const [raisedHands, setRaisedHands] = useState<RaisedHand[]>([]);
@@ -27,22 +40,30 @@ export function useFacultyBroadcast(activityId: string | null, isLive: boolean) 
   const [studentStreams, setStudentStreams] = useState<Map<string, MediaStream>>(() => new Map());
   const [presenterNote, setPresenterNote] = useState('');
   const [slideIndex, setSlideIndex] = useState(0);
+  const [quickPoll, setQuickPoll] = useState<QuickPollState | null>(null);
+  const [pollVotes, setPollVotes] = useState<{ yes: number; confused: number }>({ yes: 0, confused: 0 });
   const [mediaError, setMediaError] = useState<string | null>(null);
 
   const channelRef = useRef<RealtimeChannel | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
   const pcsRef = useRef<Map<string, RTCPeerConnection>>(new Map());
   const studentRecvPcsRef = useRef<Map<string, RTCPeerConnection>>(new Map());
-  const stateRef = useRef<PresenterState>({ micOn: false, camOn: false, note: '', slideIndex: 0 });
+  const stateRef = useRef<PresenterState>({
+    micOn: false,
+    camOn: false,
+    screenSharing: false,
+    note: '',
+    slideIndex: 0,
+  });
 
   useEffect(() => {
-    stateRef.current = { micOn, camOn, note: presenterNote, slideIndex };
+    stateRef.current = { micOn, camOn, screenSharing, note: presenterNote, slideIndex };
     channelRef.current?.send({
       type: 'broadcast',
       event: 'presenter_state',
       payload: stateRef.current,
     });
-  }, [micOn, camOn, presenterNote, slideIndex]);
+  }, [micOn, camOn, screenSharing, presenterNote, slideIndex]);
 
   const createOfferForStudent = useCallback(async (studentId: string) => {
     const ch = channelRef.current;
@@ -180,6 +201,14 @@ export function useFacultyBroadcast(activityId: string | null, isLive: boolean) 
       });
     });
 
+    ch.on('broadcast', { event: 'quick_poll_vote' }, ({ payload }) => {
+      const p = payload as { choice?: 'yes' | 'confused' };
+      if (p.choice === 'yes' || p.choice === 'confused') {
+        const c = p.choice;
+        setPollVotes((prev) => ({ ...prev, [c]: prev[c] + 1 }));
+      }
+    });
+
     ch.subscribe();
 
     return () => {
@@ -239,6 +268,82 @@ export function useFacultyBroadcast(activityId: string | null, isLive: boolean) 
     setLocalStream(null);
     setMicOn(false);
     setCamOn(false);
+    setScreenSharing(false);
+  }, []);
+
+  const startScreenShare = useCallback(async () => {
+    setMediaError(null);
+    try {
+      const displayStream = await navigator.mediaDevices.getDisplayMedia({
+        video: true,
+        audio: true,
+      });
+      const prev = streamRef.current;
+      if (prev) {
+        for (const t of prev.getTracks()) t.stop();
+      }
+      streamRef.current = displayStream;
+      setLocalStream(displayStream);
+      setScreenSharing(true);
+      setCamOn(false);
+      displayStream.getVideoTracks()[0]?.addEventListener('ended', () => {
+        setScreenSharing(false);
+      });
+      for (const sid of pcsRef.current.keys()) {
+        void createOfferForStudent(sid);
+      }
+      await channelRef.current?.send({
+        type: 'broadcast',
+        event: 'faculty_stream_ready',
+        payload: { micOn: true, camOn: false, screenSharing: true },
+      });
+    } catch (err) {
+      setMediaError(err instanceof Error ? err.message : 'Screen share cancelled.');
+    }
+  }, [createOfferForStudent]);
+
+  const sendAnnotationStroke = useCallback((stroke: AnnotationStroke) => {
+    void channelRef.current?.send({
+      type: 'broadcast',
+      event: 'annotation_stroke',
+      payload: stroke,
+    });
+  }, []);
+
+  const clearAnnotations = useCallback(() => {
+    void channelRef.current?.send({
+      type: 'broadcast',
+      event: 'annotation_clear',
+      payload: {},
+    });
+  }, []);
+
+  const sendLaser = useCallback((pos: { x: number; y: number } | null) => {
+    void channelRef.current?.send({
+      type: 'broadcast',
+      event: 'laser_pos',
+      payload: pos ?? { off: true },
+    });
+  }, []);
+
+  const launchQuickPoll = useCallback((question: string) => {
+    const poll = { id: String(Date.now()), question };
+    setQuickPoll(poll);
+    setPollVotes({ yes: 0, confused: 0 });
+    void channelRef.current?.send({
+      type: 'broadcast',
+      event: 'quick_poll',
+      payload: poll,
+    });
+  }, []);
+
+  const closeQuickPoll = useCallback(() => {
+    setQuickPoll(null);
+    void channelRef.current?.send({
+      type: 'broadcast',
+      event: 'quick_poll',
+      payload: null,
+    });
   }, []);
 
   const allowStudentToSpeak = useCallback(async (studentId: string) => {
@@ -271,6 +376,7 @@ export function useFacultyBroadcast(activityId: string | null, isLive: boolean) 
   return {
     micOn,
     camOn,
+    screenSharing,
     localStream,
     peersCount,
     raisedHands,
@@ -280,12 +386,20 @@ export function useFacultyBroadcast(activityId: string | null, isLive: boolean) 
     setPresenterNote,
     slideIndex,
     setSlideIndex,
+    quickPoll,
+    pollVotes,
     mediaError,
     startMedia,
+    startScreenShare,
     stopMedia,
     allowStudentToSpeak,
     revokeStudentMic,
     clearHand,
+    sendAnnotationStroke,
+    clearAnnotations,
+    sendLaser,
+    launchQuickPoll,
+    closeQuickPoll,
   };
 }
 
@@ -303,9 +417,14 @@ export function useStudentMeetViewer(
   const [presenterState, setPresenterState] = useState<PresenterState>({
     micOn: false,
     camOn: false,
+    screenSharing: false,
     note: '',
     slideIndex: 0,
   });
+  const [remoteStrokes, setRemoteStrokes] = useState<AnnotationStroke[]>([]);
+  const [remoteLaser, setRemoteLaser] = useState<{ x: number; y: number } | null>(null);
+  const [activePoll, setActivePoll] = useState<QuickPollState | null>(null);
+  const [pollVoted, setPollVoted] = useState(false);
   const [handRaised, setHandRaised] = useState(false);
   const channelRef = useRef<RealtimeChannel | null>(null);
   const pcRef = useRef<RTCPeerConnection | null>(null);
@@ -390,6 +509,30 @@ export function useStudentMeetViewer(
     ch.on('broadcast', { event: 'presenter_state' }, ({ payload }) => {
       const st = payload as PresenterState;
       if (st) setPresenterState(st);
+    });
+
+    ch.on('broadcast', { event: 'annotation_stroke' }, ({ payload }) => {
+      const stroke = payload as AnnotationStroke;
+      if (stroke?.points) setRemoteStrokes((prev) => [...prev, stroke]);
+    });
+
+    ch.on('broadcast', { event: 'annotation_clear' }, () => {
+      setRemoteStrokes([]);
+    });
+
+    ch.on('broadcast', { event: 'laser_pos' }, ({ payload }) => {
+      const p = payload as { x?: number; y?: number; off?: boolean };
+      if (p?.off || typeof p?.x !== 'number' || typeof p?.y !== 'number') {
+        setRemoteLaser(null);
+      } else {
+        setRemoteLaser({ x: p.x, y: p.y });
+      }
+    });
+
+    ch.on('broadcast', { event: 'quick_poll' }, ({ payload }) => {
+      const poll = payload as QuickPollState | null;
+      setActivePoll(poll);
+      setPollVoted(false);
     });
 
     ch.on('broadcast', { event: 'faculty_stream_ready' }, () => {
@@ -512,6 +655,15 @@ export function useStudentMeetViewer(
     setStudentMicOn(next);
   }, [canSpeak, studentMicOn]);
 
+  const voteQuickPoll = useCallback(async (choice: 'yes' | 'confused') => {
+    setPollVoted(true);
+    await channelRef.current?.send({
+      type: 'broadcast',
+      event: 'quick_poll_vote',
+      payload: { choice, studentId },
+    });
+  }, [studentId]);
+
   return {
     remoteStream,
     cameraStream,
@@ -519,9 +671,14 @@ export function useStudentMeetViewer(
     canSpeak,
     studentMicOn,
     presenterState,
+    remoteStrokes,
+    remoteLaser,
+    activePoll,
+    pollVoted,
     handRaised,
     startStudentCamera,
     toggleStudentMic,
     raiseHand,
+    voteQuickPoll,
   };
 }

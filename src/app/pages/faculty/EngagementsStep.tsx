@@ -137,6 +137,12 @@ export function EngagementsStep({
   const [editPrompt, setEditPrompt] = useState('');
   const [editTimer, setEditTimer] = useState(20);
   const [savingEdit, setSavingEdit] = useState(false);
+  const [drawTool, setDrawTool] = useState<'none' | 'pen' | 'highlighter' | 'laser'>('none');
+  const [drawColor, setDrawColor] = useState('#EF4444');
+  const [pollPrompt, setPollPrompt] = useState('Did you understand this concept?');
+  const drawCanvasRef = useRef<HTMLCanvasElement | null>(null);
+  const activePointsRef = useRef<Array<{ x: number; y: number }>>([]);
+  const isDrawingRef = useRef(false);
   const localVideoRef = useRef<HTMLVideoElement | null>(null);
   const stageVideoRef = useRef<HTMLVideoElement | null>(null);
 
@@ -1508,11 +1514,56 @@ export function EngagementsStep({
               >
                 Camera + Mic
               </button>
-              {(meet.micOn || meet.camOn) && (
+              <button
+                type="button"
+                className={`btn field-sm ${meet.screenSharing ? 'btn-teal' : ''}`}
+                onClick={() => void meet.startScreenShare()}
+              >
+                {meet.screenSharing ? 'Sharing Screen' : 'Share Screen'}
+              </button>
+              <button
+                type="button"
+                className={`btn field-sm ${drawTool === 'pen' ? 'btn-primary' : ''}`}
+                onClick={() => setDrawTool((t) => (t === 'pen' ? 'none' : 'pen'))}
+              >
+                ✏️ Pen
+              </button>
+              <button
+                type="button"
+                className={`btn field-sm ${drawTool === 'highlighter' ? 'btn-primary' : ''}`}
+                onClick={() => setDrawTool((t) => (t === 'highlighter' ? 'none' : 'highlighter'))}
+              >
+                🖍️ Highlight
+              </button>
+              <button
+                type="button"
+                className={`btn field-sm ${drawTool === 'laser' ? 'btn-primary' : ''}`}
+                onClick={() => {
+                  const next = drawTool === 'laser' ? 'none' : 'laser';
+                  setDrawTool(next);
+                  if (next === 'none') meet.sendLaser(null);
+                }}
+              >
+                🔴 Laser
+              </button>
+              {drawTool !== 'none' && (
                 <button
                   type="button"
                   className="btn field-sm"
-                  style={{ color: '#FCA5A5' }}
+                  onClick={() => {
+                    const c = drawCanvasRef.current;
+                    if (c) c.getContext('2d')?.clearRect(0, 0, c.width, c.height);
+                    meet.clearAnnotations();
+                  }}
+                >
+                  Clear Ink
+                </button>
+              )}
+              {(meet.micOn || meet.camOn || meet.screenSharing) && (
+                <button
+                  type="button"
+                  className="btn field-sm"
+                  style={{ background: '#7F1D1D', color: '#FFFFFF', border: 'none' }}
                   onClick={() => meet.stopMedia()}
                 >
                   Mute / Stop
@@ -1533,7 +1584,7 @@ export function EngagementsStep({
                   <button
                     type="button"
                     className="btn field-sm"
-                    style={{ color: '#FCA5A5' }}
+                    style={{ background: '#991B1B', color: '#FFFFFF', border: 'none' }}
                     onClick={() => {
                       setPresenterStageOpen(false);
                       void updateActivityStatus(activeActivity, { status: 'closed' });
@@ -1563,7 +1614,71 @@ export function EngagementsStep({
               minHeight: 0,
             }}
           >
-            <div style={{ minWidth: 0, display: 'flex', flexDirection: 'column', gap: 10 }}>
+            <div style={{ position: 'relative', minWidth: 0, display: 'flex', flexDirection: 'column', gap: 10 }}>
+              <canvas
+                ref={drawCanvasRef}
+                width={960}
+                height={540}
+                style={{
+                  position: 'absolute',
+                  inset: 0,
+                  width: '100%',
+                  height: '100%',
+                  zIndex: 20,
+                  pointerEvents: drawTool === 'none' ? 'none' : 'auto',
+                  cursor: drawTool === 'laser' ? 'crosshair' : drawTool !== 'none' ? 'cell' : 'default',
+                }}
+                onPointerDown={(e) => {
+                  if (drawTool === 'none' || drawTool === 'laser') return;
+                  const rect = e.currentTarget.getBoundingClientRect();
+                  const x = (e.clientX - rect.left) / rect.width;
+                  const y = (e.clientY - rect.top) / rect.height;
+                  isDrawingRef.current = true;
+                  activePointsRef.current = [{ x, y }];
+                }}
+                onPointerMove={(e) => {
+                  const rect = e.currentTarget.getBoundingClientRect();
+                  const nx = (e.clientX - rect.left) / rect.width;
+                  const ny = (e.clientY - rect.top) / rect.height;
+                  if (drawTool === 'laser') {
+                    meet.sendLaser({ x: nx, y: ny });
+                    return;
+                  }
+                  if (!isDrawingRef.current) return;
+                  const ctx = e.currentTarget.getContext('2d');
+                  const pts = activePointsRef.current;
+                  const prev = pts[pts.length - 1];
+                  pts.push({ x: nx, y: ny });
+                  if (ctx && prev) {
+                    ctx.save();
+                    ctx.strokeStyle = drawColor;
+                    ctx.lineWidth = drawTool === 'highlighter' ? 14 : 3;
+                    ctx.globalAlpha = drawTool === 'highlighter' ? 0.35 : 1;
+                    ctx.lineCap = 'round';
+                    ctx.beginPath();
+                    ctx.moveTo(prev.x * e.currentTarget.width, prev.y * e.currentTarget.height);
+                    ctx.lineTo(nx * e.currentTarget.width, ny * e.currentTarget.height);
+                    ctx.stroke();
+                    ctx.restore();
+                  }
+                }}
+                onPointerUp={() => {
+                  if (!isDrawingRef.current) return;
+                  isDrawingRef.current = false;
+                  if (activePointsRef.current.length > 1) {
+                    meet.sendAnnotationStroke({
+                      color: drawTool === 'highlighter' ? `${drawColor}59` : drawColor,
+                      width: drawTool === 'highlighter' ? 14 : 3,
+                      points: activePointsRef.current,
+                    });
+                  }
+                  activePointsRef.current = [];
+                }}
+                onPointerLeave={() => {
+                  if (drawTool === 'laser') meet.sendLaser(null);
+                  isDrawingRef.current = false;
+                }}
+              />
               {activeActivity.kind === 'ppt' && (
                 facultyPptUrl ? (
                   <iframe
@@ -1633,11 +1748,74 @@ export function EngagementsStep({
                 <textarea
                   rows={3}
                   className="field field-sm"
-                  style={{ width: '100%', color: '#141413' }}
+                  style={{ width: '100%', background: '#FFFFFF', color: '#141413' }}
                   placeholder="Type a note or slide number for students…"
                   value={meet.presenterNote}
                   onChange={(e) => meet.setPresenterNote(e.target.value)}
                 />
+              </div>
+
+              {drawTool !== 'none' && (
+                <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                  <span className="mono" style={{ fontSize: 11, opacity: 0.75 }}>Ink:</span>
+                  {['#EF4444', '#3B82F6', '#10B981', '#F59E0B'].map((c) => (
+                    <button
+                      key={c}
+                      type="button"
+                      onClick={() => setDrawColor(c)}
+                      style={{
+                        width: 20,
+                        height: 20,
+                        borderRadius: 999,
+                        background: c,
+                        border: drawColor === c ? '2px solid #FFFFFF' : '1px solid rgba(255,255,255,0.3)',
+                        cursor: 'pointer',
+                      }}
+                    />
+                  ))}
+                </div>
+              )}
+
+              <div
+                style={{
+                  padding: 10,
+                  borderRadius: 8,
+                  background: 'rgba(255,255,255,0.06)',
+                  border: '1px solid rgba(255,255,255,0.1)',
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: 6,
+                }}
+              >
+                <span className="mono" style={{ fontSize: 11, opacity: 0.75 }}>Quick Comprehension Check</span>
+                <input
+                  className="field field-sm"
+                  style={{ width: '100%', background: '#FFFFFF', color: '#141413' }}
+                  value={pollPrompt}
+                  onChange={(e) => setPollPrompt(e.target.value)}
+                />
+                {!meet.quickPoll ? (
+                  <button
+                    type="button"
+                    className="btn btn-teal field-sm"
+                    onClick={() => meet.launchQuickPoll(pollPrompt.trim() || 'Did you understand this?')}
+                  >
+                    Send Quick Check
+                  </button>
+                ) : (
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 6 }}>
+                    <span className="mono" style={{ fontSize: 11 }}>
+                      ✓ {meet.pollVotes.yes} · ? {meet.pollVotes.confused}
+                    </span>
+                    <button
+                      type="button"
+                      className="btn field-sm"
+                      onClick={() => meet.closeQuickPoll()}
+                    >
+                      Close Poll
+                    </button>
+                  </div>
+                )}
               </div>
               {meet.raisedHands.length > 0 && (
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>

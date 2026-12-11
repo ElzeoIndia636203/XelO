@@ -104,6 +104,31 @@ export function StudentEngagementsPage({ embeddedCourseId }: { embeddedCourseId?
     profile?.full_name || 'Student',
   );
   const remoteMediaRef = useRef<HTMLVideoElement | null>(null);
+  const studentCanvasRef = useRef<HTMLCanvasElement | null>(null);
+
+  useEffect(() => {
+    const c = studentCanvasRef.current;
+    if (!c) return;
+    const ctx = c.getContext('2d');
+    if (!ctx) return;
+    ctx.clearRect(0, 0, c.width, c.height);
+    for (const stroke of meet.remoteStrokes) {
+      if (stroke.points.length < 2) continue;
+      ctx.save();
+      ctx.strokeStyle = stroke.color;
+      ctx.lineWidth = stroke.width;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      const first = stroke.points[0]!;
+      ctx.moveTo(first.x * c.width, first.y * c.height);
+      for (let i = 1; i < stroke.points.length; i++) {
+        const pt = stroke.points[i]!;
+        ctx.lineTo(pt.x * c.width, pt.y * c.height);
+      }
+      ctx.stroke();
+      ctx.restore();
+    }
+  }, [meet.remoteStrokes]);
 
   useEffect(() => {
     if (remoteMediaRef.current) {
@@ -625,7 +650,41 @@ export function StudentEngagementsPage({ embeddedCourseId }: { embeddedCourseId?
             </div>
           )}
 
-          <div style={{ maxWidth: 960, width: '100%', margin: '0 auto', flex: 1 }}>
+          <div style={{ position: 'relative', maxWidth: 960, width: '100%', margin: '0 auto', flex: 1 }}>
+            {liveActivity.status === 'live' && (
+              <>
+                <canvas
+                  ref={studentCanvasRef}
+                  width={960}
+                  height={540}
+                  style={{
+                    position: 'absolute',
+                    inset: 0,
+                    width: '100%',
+                    height: '100%',
+                    zIndex: 30,
+                    pointerEvents: 'none',
+                  }}
+                />
+                {meet.remoteLaser && (
+                  <div
+                    style={{
+                      position: 'absolute',
+                      left: `${meet.remoteLaser.x * 100}%`,
+                      top: `${meet.remoteLaser.y * 100}%`,
+                      width: 16,
+                      height: 16,
+                      borderRadius: 999,
+                      background: '#EF4444',
+                      boxShadow: '0 0 12px 4px rgba(239, 68, 68, 0.75)',
+                      transform: 'translate(-50%, -50%)',
+                      zIndex: 35,
+                      pointerEvents: 'none',
+                    }}
+                  />
+                )}
+              </>
+            )}
             {liveActivity.kind === 'kahoot_quiz' && (() => {
               const qs = (liveActivity.content.questions as KahootQuestionItem[] | undefined) ?? [];
               const qIdx = liveActivity.current_question_index;
@@ -1168,15 +1227,64 @@ export function StudentEngagementsPage({ embeddedCourseId }: { embeddedCourseId?
             )}
           </div>
 
+          {liveActivity.status === 'live' && meet.activePoll && (
+            <div
+              style={{
+                position: 'fixed',
+                left: 20,
+                bottom: 20,
+                zIndex: 9250,
+                width: 280,
+                padding: 14,
+                borderRadius: 12,
+                background: '#1E293B',
+                color: '#F8FAFC',
+                border: '1px solid rgba(255,255,255,0.18)',
+                boxShadow: '0 14px 36px rgba(0,0,0,0.4)',
+                display: 'flex',
+                flexDirection: 'column',
+                gap: 10,
+              }}
+            >
+              <div className="mono" style={{ fontSize: 10, color: '#38BDF8' }}>FACULTY QUICK CHECK</div>
+              <div style={{ fontSize: 13, fontWeight: 600 }}>{meet.activePoll.question}</div>
+              {meet.pollVoted ? (
+                <div className="mono" style={{ fontSize: 12, color: '#34D399' }}>✓ Response sent</div>
+              ) : (
+                <div style={{ display: 'flex', gap: 8 }}>
+                  <button
+                    type="button"
+                    className="btn btn-teal field-sm"
+                    style={{ flex: 1 }}
+                    onClick={() => void meet.voteQuickPoll('yes')}
+                  >
+                    ✓ Got it
+                  </button>
+                  <button
+                    type="button"
+                    className="btn field-sm"
+                    style={{ flex: 1, background: '#F59E0B', color: '#141413', border: 'none' }}
+                    onClick={() => void meet.voteQuickPoll('confused')}
+                  >
+                    ? Explain
+                  </button>
+                </div>
+              )}
+            </div>
+          )}
+
           {liveActivity.status === 'live' &&
-            (meet.presenterState.micOn || meet.presenterState.camOn || meet.remoteStream) && (
+            (meet.presenterState.micOn ||
+              meet.presenterState.camOn ||
+              meet.presenterState.screenSharing ||
+              meet.remoteStream) && (
               <div
                 style={{
                   position: 'fixed',
                   right: 20,
                   bottom: 20,
                   zIndex: 9200,
-                  width: 240,
+                  width: meet.presenterState.screenSharing ? 420 : 240,
                   borderRadius: 14,
                   background: '#1C1C1E',
                   color: '#FFFFFF',
@@ -1192,9 +1300,9 @@ export function StudentEngagementsPage({ embeddedCourseId }: { embeddedCourseId?
                   muted={audioMuted}
                   style={{
                     width: '100%',
-                    height: meet.presenterState.camOn ? 150 : 1,
-                    opacity: meet.presenterState.camOn ? 1 : 0,
-                    objectFit: 'cover',
+                    height: meet.presenterState.screenSharing ? 240 : meet.presenterState.camOn ? 150 : 1,
+                    opacity: meet.presenterState.camOn || meet.presenterState.screenSharing ? 1 : 0,
+                    objectFit: meet.presenterState.screenSharing ? 'contain' : 'cover',
                     background: '#000',
                     display: 'block',
                   }}
