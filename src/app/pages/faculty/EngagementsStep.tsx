@@ -128,6 +128,12 @@ export function EngagementsStep({
   const meet = useFacultyBroadcast(activeActivity?.id ?? null, activeActivity?.status === 'live');
   const [presenterStageOpen, setPresenterStageOpen] = useState(false);
   const [facultyPdfUrl, setFacultyPdfUrl] = useState('');
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [editTitle, setEditTitle] = useState('');
+  const [editUrl, setEditUrl] = useState('');
+  const [editPrompt, setEditPrompt] = useState('');
+  const [editTimer, setEditTimer] = useState(20);
+  const [savingEdit, setSavingEdit] = useState(false);
   const localVideoRef = useRef<HTMLVideoElement | null>(null);
   const stageVideoRef = useRef<HTMLVideoElement | null>(null);
 
@@ -328,6 +334,83 @@ export function EngagementsStep({
       onNotify(errorMessage(e), false);
     } finally {
       setSaving(false);
+    }
+  };
+
+  const startEditing = (act: EngagementActivity) => {
+    setEditingId(act.id);
+    setEditTitle(act.title);
+    setEditUrl(String(act.content.url ?? ''));
+    setEditPrompt(String(act.content.prompt ?? ''));
+    setEditTimer(act.timer_seconds || 20);
+  };
+
+  const handleSaveEdit = async (act: EngagementActivity) => {
+    if (!editTitle.trim()) {
+      onNotify('Enter a title.', false);
+      return;
+    }
+    const nextContent: Record<string, unknown> = { ...act.content };
+    if (act.kind === 'ppt') {
+      if (!editUrl.trim()) {
+        onNotify('Enter a presentation URL.', false);
+        return;
+      }
+      nextContent.url = editUrl.trim();
+      nextContent.embed_url = toOfficeEmbedUrl(editUrl.trim());
+    } else if (act.kind === 'youtube') {
+      const vid = extractYoutubeId(editUrl.trim());
+      if (!vid) {
+        onNotify('Enter a valid YouTube URL.', false);
+        return;
+      }
+      nextContent.url = editUrl.trim();
+      nextContent.video_id = vid;
+    } else if (act.kind === 'pdf') {
+      nextContent.url = editUrl.trim() || null;
+    } else if (act.kind === 'wordcloud') {
+      if (!editPrompt.trim()) {
+        onNotify('Enter a brainstorming prompt.', false);
+        return;
+      }
+      nextContent.prompt = editPrompt.trim();
+    }
+
+    setSavingEdit(true);
+    try {
+      const { error: upErr } = await supabase
+        .from('engagement_activities')
+        .update({
+          title: editTitle.trim(),
+          timer_seconds: editTimer,
+          content: nextContent,
+          updated_at: new Date().toISOString(),
+        })
+        .eq('id', act.id);
+      if (upErr) throw upErr;
+      setEditingId(null);
+      onNotify('Activity updated.', true);
+      reload();
+    } catch (e) {
+      onNotify(errorMessage(e), false);
+    } finally {
+      setSavingEdit(false);
+    }
+  };
+
+  const handleDeleteActivity = async (act: EngagementActivity) => {
+    try {
+      const { error: delErr } = await supabase
+        .from('engagement_activities')
+        .delete()
+        .eq('id', act.id);
+      if (delErr) throw delErr;
+      if (selectedId === act.id) setSelectedId('');
+      setEditingId(null);
+      onNotify('Activity deleted.', true);
+      reload();
+    } catch (e) {
+      onNotify(errorMessage(e), false);
     }
   };
 
@@ -845,7 +928,95 @@ export function EngagementsStep({
                     </button>
                   </>
                 )}
+                <button
+                  type="button"
+                  className="btn field-sm"
+                  onClick={() => (editingId === activeActivity.id ? setEditingId(null) : startEditing(activeActivity))}
+                >
+                  {editingId === activeActivity.id ? 'Cancel Edit' : 'Edit'}
+                </button>
+                {activeActivity.status !== 'live' && (
+                  <button
+                    type="button"
+                    className="btn btn-ghost field-sm"
+                    style={{ color: 'var(--bad)' }}
+                    onClick={() => void handleDeleteActivity(activeActivity)}
+                  >
+                    Delete
+                  </button>
+                )}
               </div>
+
+              {editingId === activeActivity.id && (
+                <div style={subBoxStyle}>
+                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: 10 }}>
+                    <div>
+                      <label className="field-label">Title</label>
+                      <input
+                        className="field field-sm"
+                        style={{ width: '100%' }}
+                        value={editTitle}
+                        onChange={(e) => setEditTitle(e.target.value)}
+                      />
+                    </div>
+                    {(activeActivity.kind === 'kahoot_quiz' || activeActivity.kind === 'wordcloud') && (
+                      <div>
+                        <label className="field-label">Timer (seconds)</label>
+                        <input
+                          type="number"
+                          min={10}
+                          max={600}
+                          className="field field-sm"
+                          style={{ width: '100%' }}
+                          value={editTimer}
+                          onChange={(e) => setEditTimer(Number(e.target.value) || 20)}
+                        />
+                      </div>
+                    )}
+                  </div>
+                  {(activeActivity.kind === 'ppt' ||
+                    activeActivity.kind === 'youtube' ||
+                    activeActivity.kind === 'pdf') && (
+                    <div>
+                      <label className="field-label">
+                        {activeActivity.kind === 'youtube'
+                          ? 'YouTube URL'
+                          : activeActivity.kind === 'pdf'
+                            ? 'External PDF URL'
+                            : 'PowerPoint / Google Slides / Drive URL'}
+                      </label>
+                      <input
+                        className="field field-sm"
+                        style={{ width: '100%' }}
+                        value={editUrl}
+                        onChange={(e) => setEditUrl(e.target.value)}
+                      />
+                    </div>
+                  )}
+                  {activeActivity.kind === 'wordcloud' && (
+                    <div>
+                      <label className="field-label">Brainstorming Prompt</label>
+                      <textarea
+                        rows={2}
+                        className="field field-sm"
+                        style={{ width: '100%' }}
+                        value={editPrompt}
+                        onChange={(e) => setEditPrompt(e.target.value)}
+                      />
+                    </div>
+                  )}
+                  <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
+                    <button
+                      type="button"
+                      className="btn btn-primary field-sm"
+                      disabled={savingEdit}
+                      onClick={() => void handleSaveEdit(activeActivity)}
+                    >
+                      {savingEdit ? 'Saving…' : 'Save Changes'}
+                    </button>
+                  </div>
+                </div>
+              )}
 
               {activeActivity.status === 'live' && (
                 <div
