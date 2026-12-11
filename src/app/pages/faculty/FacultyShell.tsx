@@ -343,9 +343,14 @@ export function FacultyShell({
             </button>
           </div>
           <div style={{ fontSize: 11, color: '#A8A69E' }}>Faculty workspace</div>
-          <Link to="/faculty" style={{ fontSize: 12, color: '#CFCDC5', marginTop: 4 }}>
-            ← All my courses
-          </Link>
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10, marginTop: 4 }}>
+            <Link to="/faculty" style={{ fontSize: 12, color: '#CFCDC5' }}>
+              ← Dashboard
+            </Link>
+            <Link to="/faculty/profile" style={{ fontSize: 12, color: '#CFCDC5' }}>
+              My profile
+            </Link>
+          </div>
         </div>
 
         <div style={{ padding: 10, border: '1px solid #2C2B28', borderRadius: 6 }}>

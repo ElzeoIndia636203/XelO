@@ -864,4 +864,53 @@ export interface PdfAssignmentSubmission {
   submitted_at: string;
 }
 
+export interface StaffQualificationEntry {
+  degree: string;
+  specialization: string;
+  institution: string;
+  year: string;
+}
+
+export interface StaffPublicationEntry {
+  title: string;
+  venue: string;
+  year: string;
+  url: string;
+}
+
+export interface StaffLanguageEntry {
+  language: string;
+  read: boolean;
+  write: boolean;
+  speak: boolean;
+}
+
+export interface StaffProfile {
+  user_id: string;
+  institution_id: string;
+  designation: string;
+  employee_code: string;
+  headline: string;
+  bio: string;
+  phone: string;
+  whatsapp_no: string;
+  office_room: string;
+  office_hours: string;
+  highest_qualification: string;
+  experience_years: number | null;
+  specializations: string[];
+  research_interests: string[];
+  qualifications: StaffQualificationEntry[];
+  publications: StaffPublicationEntry[];
+  awards: string[];
+  languages: StaffLanguageEntry[];
+  linkedin_url: string;
+  google_scholar_url: string;
+  orcid_url: string;
+  github_url: string;
+  website_url: string;
+  updated_at: string;
+}
+
+
 

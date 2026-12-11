@@ -11,6 +11,7 @@ import { ConsoleShell, type NavItem } from '../../components/ConsoleShell';
 import { HierarchyMeetingsCard } from '../../components/HierarchyMeetingsCard';
 import { InteractiveAcademicCalendar } from '../../components/InteractiveAcademicCalendar';
 import { RolePortalToggle } from '../../components/RolePortalToggle';
+import { StaffProfilePanel } from '../../components/StaffProfilePanel';
 import { FeedbackLoopTab } from './FeedbackLoopTab';
 
 // ── types ──────────────────────────────────────────────────────────────────
@@ -431,7 +432,7 @@ export default function HodConsole() {
   const { profile, signOut } = useSession();
   const [searchParams, setSearchParams] = useSearchParams();
   const initialTab = searchParams.get('tab');
-  const validTabs = ['overview', 'approvals', 'courses', 'faculties', 'outcomes', 'calendar', 'feedback', 'live', 'bank', 'performance', 'final'] as const;
+  const validTabs = ['overview', 'approvals', 'courses', 'faculties', 'outcomes', 'calendar', 'feedback', 'live', 'bank', 'performance', 'final', 'profile'] as const;
   const tab: (typeof validTabs)[number] =
     validTabs.includes(initialTab as (typeof validTabs)[number])
       ? (initialTab as (typeof validTabs)[number])
@@ -1516,6 +1517,7 @@ export default function HodConsole() {
     { id: 'bank',      label: 'End-sem questions' },
     { id: 'performance', label: 'Student performance' },
     { id: 'final',     label: 'Final marks' },
+    { id: 'profile',   label: 'My profile' },
   ];
 
   return (
@@ -3215,6 +3217,13 @@ export default function HodConsole() {
           </table>
         </div>
       )}
+
+      {tab === 'profile' && (
+        <div style={{ padding: 24 }}>
+          <StaffProfilePanel portalLabel="HOD CONSOLE" />
+        </div>
+      )}
+
       <Modal
         open={Boolean(previewCourseId)}
         title={previewData ? `Course plan preview · ${previewData.course.code} — ${previewData.course.title}` : 'Course plan preview'}

@@ -201,6 +201,16 @@ const router = createBrowserRouter(
       ),
     },
     {
+      path: '/faculty/profile',
+      element: (
+        <RequireRole allow={['faculty', 'hod']}>
+          <LazyWrap>
+            <FacultyCoursesList initialTab="profile" />
+          </LazyWrap>
+        </RequireRole>
+      ),
+    },
+    {
       path: '/faculty/c/:courseId',
       element: (
         <RequireRole allow={['faculty', 'hod']}>

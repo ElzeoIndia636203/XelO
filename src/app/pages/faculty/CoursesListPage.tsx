@@ -1,5 +1,7 @@
 import { useState, type FormEvent } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
+import { GlassLayer } from '../../../components/liquid-glass/GlassSurface';
+import { NotificationBell } from '../../../components/NotificationBell';
 import { ThemeToggle } from '../../../components/ThemeToggle';
 import {
   Banner,
@@ -16,6 +18,7 @@ import {
   statusTone,
 } from '../../../components/ui';
 import { errorMessage } from '../../../lib/errors';
+import { todayIso } from '../../../lib/format';
 import { useLoad } from '../../../lib/hooks';
 import { useSession } from '../../../lib/session';
 import { fetchAll, rpc, supabase } from '../../../lib/supabase';
@@ -23,7 +26,10 @@ import { FeedbackInsightsCard } from '../../components/FeedbackInsightsCard';
 import { HierarchyMeetingsCard } from '../../components/HierarchyMeetingsCard';
 import { InteractiveAcademicCalendar } from '../../components/InteractiveAcademicCalendar';
 import { RolePortalToggle } from '../../components/RolePortalToggle';
-import type { Course, Department, School } from '../../../lib/types';
+import { StaffProfilePanel } from '../../components/StaffProfilePanel';
+import type { Course, Department, School, SessionRow } from '../../../lib/types';
+
+export type FacultyPortalTab = 'dashboard' | 'courses' | 'profile';
 
 const CLASS_YEARS = ['I Yr', 'II Yr', 'III Yr', 'IV Yr', 'V Yr'] as const;
 const COURSE_CATEGORIES = [
@@ -33,9 +39,21 @@ const COURSE_CATEGORIES = [
 ] as const;
 type CourseCategory = (typeof COURSE_CATEGORIES)[number]['value'];
 
-export function CoursesListPage() {
+export function CoursesListPage({ initialTab }: { initialTab?: FacultyPortalTab } = {}) {
   const { profile, institution, signOut } = useSession();
   const navigate = useNavigate();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const rawTab = initialTab ?? searchParams.get('tab');
+  const activeTab: FacultyPortalTab =
+    rawTab === 'courses' || rawTab === 'profile' || rawTab === 'dashboard' ? rawTab : 'dashboard';
+
+  const setPortalTab = (next: FacultyPortalTab) => {
+    if (initialTab === 'profile') {
+      navigate(next === 'profile' ? '/faculty/profile' : `/faculty?tab=${next}`);
+      return;
+    }
+    setSearchParams(next === 'dashboard' ? {} : { tab: next });
+  };
   const [modalOpen, setModalOpen] = useState(false);
   const [editingCourseId, setEditingCourseId] = useState<string | null>(null);
   const [schoolId, setSchoolId] = useState('');
@@ -69,7 +87,29 @@ export function CoursesListPage() {
         supabase.from('departments').select('*').order('name').range(from, to),
       ),
     ]);
-    return { courses, schools, departments };
+
+    const courseIds = courses.map((c) => c.id);
+    const [sessions, enrollments] = courseIds.length
+      ? await Promise.all([
+          fetchAll<SessionRow>((from, to) =>
+            supabase
+              .from('sessions')
+              .select('*')
+              .in('course_id', courseIds)
+              .order('n', { ascending: true })
+              .range(from, to),
+          ).catch(() => [] as SessionRow[]),
+          fetchAll<{ course_id: string }>((from, to) =>
+            supabase
+              .from('enrollments')
+              .select('course_id')
+              .in('course_id', courseIds)
+              .range(from, to),
+          ).catch(() => [] as Array<{ course_id: string }>),
+        ])
+      : [[] as SessionRow[], [] as Array<{ course_id: string }>];
+
+    return { courses, schools, departments, sessions, enrollments };
   }, [profile?.id]);
 
   const activeSchoolId =
@@ -185,33 +225,93 @@ export function CoursesListPage() {
     }
   }
 
+  const today = todayIso();
+  const courses = data?.courses ?? [];
+  const allSessions = data?.sessions ?? [];
+  const allEnrollments = data?.enrollments ?? [];
+  const courseMap = new Map(courses.map((c) => [c.id, c]));
+  const enrollmentCountByCourse = new Map<string, number>();
+  for (const e of allEnrollments) {
+    enrollmentCountByCourse.set(e.course_id, (enrollmentCountByCourse.get(e.course_id) ?? 0) + 1);
+  }
+  const sessionsByCourse = new Map<string, SessionRow[]>();
+  for (const s of allSessions) {
+    const list = sessionsByCourse.get(s.course_id) ?? [];
+    list.push(s);
+    sessionsByCourse.set(s.course_id, list);
+  }
+  const todaySessions = allSessions.filter((s) => s.scheduled_date === today);
+  const conductedSessionsCount = allSessions.filter((s) => s.status === 'conducted').length;
+  const approvedCoursesCount = courses.filter((c) => c.plan_status === 'approved').length;
+  const attentionCourses = courses.filter(
+    (c) => c.plan_status === 'draft' || c.plan_status === 'declined',
+  );
+
+  const navTabs: Array<{ id: FacultyPortalTab; label: string }> = [
+    { id: 'dashboard', label: 'Dashboard' },
+    { id: 'courses', label: `My courses (${courses.length})` },
+    { id: 'profile', label: 'My profile' },
+  ];
+
   return (
-    <div style={{ minHeight: '100vh', background: 'var(--paper)' }}>
-      <header
-        className="dark-surface no-print"
-        style={{
-          background: 'var(--rail)',
-          color: '#FFFFFF',
-          padding: '12px 24px',
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'space-between',
-          gap: 12,
-        }}
-      >
-        <div style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
-          <Wordmark dark sub="Assist" />
-          <Elzeo dark />
+    <div className="student-shell-root" style={{ minHeight: '100vh' }}>
+      <header className="dark-surface no-print student-header st-header-bar">
+        <div className="student-header-row1 st-header-brand">
+          <button
+            type="button"
+            onClick={() => setPortalTab('dashboard')}
+            style={{ background: 'none', border: 0, padding: 0, cursor: 'pointer', color: 'inherit', font: 'inherit' }}
+          >
+            <Wordmark dark sub="Assist" />
+          </button>
+          <span className="student-elzeo-desktop">
+            <Elzeo dark />
+          </span>
         </div>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 12, fontSize: 13 }}>
+
+        <nav
+          aria-label="Faculty navigation"
+          className="no-print student-nav st-nav-list"
+          data-glass-host=""
+        >
+          <GlassLayer material="clear" tint={0.14} blur={4} swell={false} pull={false} />
+          {navTabs.map((t) => {
+            const active = activeTab === t.id;
+            return (
+              <button
+                key={t.id}
+                type="button"
+                aria-current={active ? 'page' : undefined}
+                data-glass-host={active ? '' : undefined}
+                className={`st-nav-link${active ? ' active' : ''}`}
+                style={{
+                  border: 0,
+                  cursor: 'pointer',
+                  position: 'relative',
+                  zIndex: 1,
+                  overflow: 'hidden',
+                }}
+                onClick={() => setPortalTab(t.id)}
+              >
+                {active ? <GlassLayer material="tinted" tint={0.34} blur={3} swell={false} pull={false} /> : null}
+                <span className="lg-content">
+                  <span className="nav-label">{t.label}</span>
+                </span>
+              </button>
+            );
+          })}
+        </nav>
+
+        <div className="student-header-actions st-row" style={{ gap: 10 }}>
           <ThemeToggle darkHeader />
+          <NotificationBell variant="dark" align="right" />
           {profile?.role === 'hod' ? <RolePortalToggle active="faculty" dark /> : null}
-          <span className="mono" style={{ color: '#CFCDC5' }}>
-            {profile?.email}
+          <span className="mono student-user-label" style={{ color: '#CFCDC5', fontSize: 12 }}>
+            {profile?.full_name || profile?.email}
           </span>
           <button
             type="button"
-            className="btn"
+            className="btn field-sm"
             style={{ background: '#2C2B28', color: '#FFFFFF', borderColor: '#3E3D39' }}
             onClick={() => void signOut()}
           >
@@ -220,91 +320,274 @@ export function CoursesListPage() {
         </div>
       </header>
 
-      <main style={{ maxWidth: 1080, margin: '0 auto', padding: '28px 20px', display: 'flex', flexDirection: 'column', gap: 16 }}>
-        <PageHead
-          kicker={`FACULTY WORKSPACE · ${institution?.name ?? 'XEIO'}`}
-          title="My courses"
-          actions={
-            <button type="button" className="btn btn-primary" onClick={openNewModal}>
-              New course
-            </button>
-          }
-        />
-
+      <main style={{ maxWidth: 1180, margin: '0 auto', padding: '24px 20px 84px', display: 'flex', flexDirection: 'column', gap: 18 }}>
         {error ? <ErrorNote message={error} /> : null}
-        {loading && !data ? <Loading /> : null}
+        {loading && !data ? <Loading label="Loading faculty workspace…" /> : null}
 
-        {data && data.courses.length === 0 ? (
-          <Empty
-            title="No courses yet"
-            body="Create a course to get started."
-            action={
-              <button type="button" className="btn btn-primary" onClick={openNewModal}>
-                New course
-              </button>
-            }
-          />
-        ) : null}
+        {activeTab === 'profile' ? (
+          <StaffProfilePanel portalLabel="FACULTY PORTAL" />
+        ) : activeTab === 'courses' ? (
+          <>
+            <PageHead
+              kicker={`FACULTY WORKSPACE · ${institution?.name ?? 'XEIO'}`}
+              title="My courses"
+              lead="Plan lab courses, generate assessments, run live sessions, and export NBA/NAAC course files."
+              actions={
+                <button type="button" className="btn btn-primary" onClick={openNewModal}>
+                  New course
+                </button>
+              }
+            />
 
-        {data && data.courses.length > 0 ? (
-          <div className="grid-2">
-            {data.courses.map((c) => {
-              const canEdit = c.plan_status === 'draft' || c.plan_status === 'declined';
-              const canDelete = c.plan_status === 'draft';
-              return (
-                <Card
-                  key={c.id}
-                  title={`${c.code} · ${c.title}`}
-                  actions={<Chip tone={statusTone(c.plan_status)}>{c.plan_status}</Chip>}
-                >
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-                    <div className="mono" style={{ fontSize: 12, color: 'var(--muted)' }}>
-                      {c.section} · Sem {c.semester} · {c.academic_year} · L-T-P-C {c.ltpc}
+            {data && courses.length === 0 ? (
+              <Empty
+                title="No courses yet"
+                body="Create a course to get started."
+                action={
+                  <button type="button" className="btn btn-primary" onClick={openNewModal}>
+                    New course
+                  </button>
+                }
+              />
+            ) : (
+              <div className="grid-2">
+                {courses.map((c) => {
+                  const canEdit = c.plan_status === 'draft' || c.plan_status === 'declined';
+                  const canDelete = c.plan_status === 'draft';
+                  const cSessions = sessionsByCourse.get(c.id) ?? [];
+                  const cConducted = cSessions.filter((s) => s.status === 'conducted').length;
+                  const cEnrolled = enrollmentCountByCourse.get(c.id) ?? 0;
+                  return (
+                    <Card
+                      key={c.id}
+                      title={`${c.code} · ${c.title}`}
+                      actions={<Chip tone={statusTone(c.plan_status)}>{c.plan_status}</Chip>}
+                    >
+                      <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+                        <div className="mono" style={{ fontSize: 12, color: 'var(--muted)' }}>
+                          {c.section} · Sem {c.semester} · {c.academic_year} · L-T-P-C {c.ltpc}
+                        </div>
+                        <div className="mono" style={{ fontSize: 12 }}>
+                          Students: <strong>{cEnrolled}</strong> · Sessions: <strong>{cConducted}/{cSessions.length}</strong> conducted
+                        </div>
+                        {c.plan_status === 'declined' && c.plan_remark ? (
+                          <Banner tone="err">HOD remark: {c.plan_remark}</Banner>
+                        ) : null}
+                        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+                          <Link className="btn btn-primary" to={`/faculty/c/${c.id}/setup`}>
+                            Open workspace
+                          </Link>
+                          <Link className="btn" to={`/faculty/c/${c.id}/sessions`}>
+                            Sessions
+                          </Link>
+                          {canEdit ? (
+                            <button
+                              type="button"
+                              className="btn"
+                              disabled={busy}
+                              onClick={() => openEditModal(c)}
+                            >
+                              Edit
+                            </button>
+                          ) : null}
+                          {canDelete ? (
+                            <button
+                              type="button"
+                              className="btn"
+                              disabled={busy}
+                              onClick={() => void handleDelete(c)}
+                            >
+                              Delete
+                            </button>
+                          ) : null}
+                        </div>
+                      </div>
+                    </Card>
+                  );
+                })}
+              </div>
+            )}
+          </>
+        ) : (
+          <>
+            <PageHead
+              kicker={`FACULTY DASHBOARD · ${institution?.name ?? 'XEIO'}`}
+              title={`Welcome, ${profile?.full_name || 'Faculty'}`}
+              lead="Live overview of your lab courses, today's sessions, pending actions, and academic schedule."
+              actions={
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+                  <button type="button" className="btn" onClick={() => setPortalTab('profile')}>
+                    Academic Profile
+                  </button>
+                  <button type="button" className="btn btn-primary" onClick={openNewModal}>
+                    New course
+                  </button>
+                </div>
+              }
+            />
+
+            {/* KPI Summary Row */}
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(190px, 1fr))', gap: 14 }}>
+              <Card>
+                <div className="mono" style={{ fontSize: 11, color: 'var(--muted)' }}>ACTIVE COURSES</div>
+                <div style={{ fontSize: 28, fontWeight: 700, marginTop: 4 }}>{courses.length}</div>
+                <div style={{ fontSize: 12, color: 'var(--muted)', marginTop: 4 }}>
+                  {approvedCoursesCount} approved · {attentionCourses.length} need setup
+                </div>
+              </Card>
+              <Card>
+                <div className="mono" style={{ fontSize: 11, color: 'var(--muted)' }}>ENROLLED STUDENTS</div>
+                <div style={{ fontSize: 28, fontWeight: 700, marginTop: 4 }}>{allEnrollments.length}</div>
+                <div style={{ fontSize: 12, color: 'var(--muted)', marginTop: 4 }}>
+                  Across {courses.length} course{courses.length === 1 ? '' : 's'}
+                </div>
+              </Card>
+              <Card>
+                <div className="mono" style={{ fontSize: 11, color: 'var(--muted)' }}>SESSIONS CONDUCTED</div>
+                <div style={{ fontSize: 28, fontWeight: 700, marginTop: 4 }}>
+                  {conductedSessionsCount}
+                  <span style={{ fontSize: 15, fontWeight: 500, color: 'var(--muted)' }}>
+                    /{allSessions.length}
+                  </span>
+                </div>
+                <div className="st-progress-track" style={{ marginTop: 8 }}>
+                  <div
+                    className="st-progress-fill"
+                    style={{
+                      width: `${allSessions.length > 0 ? Math.round((conductedSessionsCount / allSessions.length) * 100) : 0}%`,
+                    }}
+                  />
+                </div>
+              </Card>
+              <Card>
+                <div className="mono" style={{ fontSize: 11, color: 'var(--muted)' }}>TODAY ({today})</div>
+                <div style={{ fontSize: 28, fontWeight: 700, marginTop: 4 }}>{todaySessions.length}</div>
+                <div style={{ fontSize: 12, color: 'var(--muted)', marginTop: 4 }}>
+                  {todaySessions.length > 0 ? 'Lab session(s) scheduled today' : 'No lab scheduled today'}
+                </div>
+              </Card>
+            </div>
+
+            {/* Today's Labs & Course Attention Queue */}
+            <div className="grid-2" style={{ alignItems: 'start', gap: 16 }}>
+              <Card
+                title={`Today's lab schedule (${today})`}
+                actions={<Chip tone={todaySessions.length > 0 ? 'good' : 'neutral'}>{todaySessions.length} today</Chip>}
+              >
+                {todaySessions.length === 0 ? (
+                  <div style={{ fontSize: 13, color: 'var(--muted)' }}>
+                    No lab sessions scheduled for today. Open a course workspace to plan or run any session.
+                  </div>
+                ) : (
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+                    {todaySessions.map((s) => {
+                      const c = courseMap.get(s.course_id);
+                      return (
+                        <div
+                          key={s.id}
+                          style={{
+                            display: 'flex',
+                            justifyContent: 'space-between',
+                            alignItems: 'center',
+                            gap: 10,
+                            padding: 10,
+                            borderRadius: 10,
+                            border: '1px solid var(--border)',
+                            background: 'var(--surface-alt)',
+                          }}
+                        >
+                          <div style={{ minWidth: 0 }}>
+                            <div style={{ fontWeight: 600, fontSize: 13 }}>
+                              {c?.code ?? 'Course'} · S{s.n}: {s.topic}
+                            </div>
+                            <div className="mono" style={{ fontSize: 11, color: 'var(--muted)' }}>
+                              Status: {s.status}
+                            </div>
+                          </div>
+                          <Link className="btn btn-teal field-sm" to={`/faculty/c/${s.course_id}/sessions?s=${s.n}`}>
+                            Run / Monitor
+                          </Link>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+              </Card>
+
+              <Card
+                title="Courses & next actions"
+                actions={
+                  <button type="button" className="btn field-sm" onClick={() => setPortalTab('courses')}>
+                    View all ({courses.length})
+                  </button>
+                }
+              >
+                {courses.length === 0 ? (
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+                    <div style={{ fontSize: 13, color: 'var(--muted)' }}>
+                      No courses created yet. Create your first lab course to start planning sessions and AI assessments.
                     </div>
-                    {c.plan_status === 'declined' && c.plan_remark ? (
-                      <Banner tone="err">HOD remark: {c.plan_remark}</Banner>
-                    ) : null}
-                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
-                      <Link className="btn btn-primary" to={`/faculty/c/${c.id}/setup`}>
-                        Open workspace
-                      </Link>
-                      {canEdit ? (
-                        <button
-                          type="button"
-                          className="btn"
-                          disabled={busy}
-                          onClick={() => openEditModal(c)}
-                        >
-                          Edit
-                        </button>
-                      ) : null}
-                      {canDelete ? (
-                        <button
-                          type="button"
-                          className="btn"
-                          disabled={busy}
-                          onClick={() => void handleDelete(c)}
-                        >
-                          Delete
-                        </button>
-                      ) : null}
+                    <div>
+                      <button type="button" className="btn btn-primary field-sm" onClick={openNewModal}>
+                        Create first course
+                      </button>
                     </div>
                   </div>
-                </Card>
-              );
-            })}
-          </div>
-        ) : null}
+                ) : (
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+                    {courses.slice(0, 4).map((c) => {
+                      const cSessions = sessionsByCourse.get(c.id) ?? [];
+                      const cConducted = cSessions.filter((s) => s.status === 'conducted').length;
+                      const cEnrolled = enrollmentCountByCourse.get(c.id) ?? 0;
+                      const needsAction = c.plan_status === 'draft' || c.plan_status === 'declined';
+                      return (
+                        <div
+                          key={c.id}
+                          style={{
+                            display: 'flex',
+                            justifyContent: 'space-between',
+                            alignItems: 'center',
+                            gap: 10,
+                            padding: 10,
+                            borderRadius: 10,
+                            border: '1px solid var(--border)',
+                            background: 'var(--surface-alt)',
+                          }}
+                        >
+                          <div style={{ minWidth: 0 }}>
+                            <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                              <strong style={{ fontSize: 13 }}>{c.code} · {c.title}</strong>
+                              <Chip tone={statusTone(c.plan_status)}>{c.plan_status}</Chip>
+                            </div>
+                            <div className="mono" style={{ fontSize: 11, color: 'var(--muted)', marginTop: 2 }}>
+                              {c.section} · {cEnrolled} students · {cConducted}/{cSessions.length} sessions
+                            </div>
+                          </div>
+                          <Link
+                            className={`btn field-sm ${needsAction ? 'btn-primary' : ''}`}
+                            to={`/faculty/c/${c.id}/${needsAction ? 'setup' : 'sessions'}`}
+                          >
+                            {needsAction ? 'Setup' : 'Workspace'}
+                          </Link>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+              </Card>
+            </div>
 
-        <FeedbackInsightsCard />
-        <div className="grid-2" style={{ alignItems: 'start', gap: 16 }}>
-          <HierarchyMeetingsCard
-            title="Notifications & meetings (Students / HOD / Dean / CoE / VC)"
-            allowNotify
-            allowRequest
-          />
-          <InteractiveAcademicCalendar title="Calendar & approved meetings" />
-        </div>
+            <FeedbackInsightsCard />
+            <div className="grid-2" style={{ alignItems: 'start', gap: 16 }}>
+              <HierarchyMeetingsCard
+                title="Notifications & meetings (Students / HOD / Dean / CoE / VC)"
+                allowNotify
+                allowRequest
+              />
+              <InteractiveAcademicCalendar title="Calendar & approved meetings" />
+            </div>
+          </>
+        )}
       </main>
       <AppFooter className="no-print" />
 
