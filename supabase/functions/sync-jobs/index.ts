@@ -506,27 +506,31 @@ async function fetchGreenhouse(nowIso: string): Promise<NormalizedJob[]> {
             const bIn = inferCountry(String(b.location?.name ?? '')) === 'India' ? 1 : 0;
             return bIn - aIn;
           })
-          .slice(0, 3);
+          .slice(0, 2);
 
         const picked = [...internPicks, ...regularPicks];
         await Promise.all(
-          picked.map(async (j) => {
-            let desc = `${String(j.title).trim()} at ${company} (${String(j.location?.name || 'Global').trim()}).`;
-            try {
-              const dRes = await fetchWithTimeout(
-                `https://boards-api.greenhouse.io/v1/boards/${slug}/jobs/${j.id}`,
-                {},
-                6_000,
-              );
-              if (dRes.ok) {
-                const detail = (await dRes.json()) as { content?: string };
-                if (detail.content) {
-                  const clean = stripHtml(detail.content);
-                  if (clean) desc = clean;
+          picked.map(async (j, idx) => {
+            const isIntern = inferJobType(String(j.title)) === 'internship';
+            let desc = `${String(j.title).trim()} at ${company} (${String(j.location?.name || 'Global').trim()}). Apply on ${company} careers portal.`;
+            // Fetch full description only for internships or top role per board to stay fast in Edge Runtime
+            if (isIntern || idx === 0) {
+              try {
+                const dRes = await fetchWithTimeout(
+                  `https://boards-api.greenhouse.io/v1/boards/${slug}/jobs/${j.id}`,
+                  {},
+                  5_000,
+                );
+                if (dRes.ok) {
+                  const detail = (await dRes.json()) as { content?: string };
+                  if (detail.content) {
+                    const clean = stripHtml(detail.content);
+                    if (clean) desc = clean;
+                  }
                 }
+              } catch {
+                // Keep compact fallback summary if detail lookup times out
               }
-            } catch {
-              // Keep compact fallback summary if detail lookup times out
             }
             const loc = String(j.location?.name || 'India').trim();
             out.push({
