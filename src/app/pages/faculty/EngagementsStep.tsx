@@ -52,9 +52,10 @@ function toOfficeEmbedUrl(url: string): string {
 const subBoxStyle: React.CSSProperties = {
   marginTop: 14,
   padding: 14,
-  borderRadius: 10,
-  border: '1px solid var(--line)',
-  background: 'var(--surface-2, #f8fafc)',
+  borderRadius: 12,
+  border: '1px solid var(--border)',
+  background: 'var(--surface-alt)',
+  color: 'var(--ink)',
   display: 'flex',
   flexDirection: 'column',
   gap: 12,
@@ -917,8 +918,9 @@ export function EngagementsStep({
                       borderRadius: 8,
                       textAlign: 'left',
                       cursor: 'pointer',
-                      border: selected ? '1.5px solid var(--accent)' : '1px solid var(--line)',
-                      background: selected ? 'var(--surface-2, #f1f5f9)' : 'var(--surface)',
+                      border: selected ? '1.5px solid var(--accent)' : '1px solid var(--border)',
+                      background: selected ? 'var(--surface-alt)' : 'var(--surface)',
+                      color: 'var(--ink)',
                     }}
                   >
                     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
@@ -1109,8 +1111,9 @@ export function EngagementsStep({
                     marginTop: 14,
                     padding: 14,
                     borderRadius: 10,
-                    border: '1px solid var(--line)',
-                    background: 'var(--surface-2, #f8fafc)',
+                    border: '1px solid var(--border)',
+                    background: 'var(--surface-alt)',
+                    color: 'var(--ink)',
                     display: 'flex',
                     flexDirection: 'column',
                     gap: 10,
@@ -1199,8 +1202,9 @@ export function EngagementsStep({
                                 gap: 6,
                                 padding: '4px 8px',
                                 borderRadius: 8,
-                                border: '1px solid var(--line)',
-                                background: '#fff',
+                                border: '1px solid var(--border)',
+                                background: 'var(--surface)',
+                                color: 'var(--ink)',
                               }}
                             >
                               <span style={{ fontSize: 12, fontWeight: 500 }}>✋ {h.name}</span>
@@ -1262,8 +1266,9 @@ export function EngagementsStep({
                         style={{
                           padding: 14,
                           borderRadius: 10,
-                          border: '1px solid var(--line)',
-                          background: 'var(--surface-2, #f8fafc)',
+                          border: '1px solid var(--border)',
+                          background: 'var(--surface-alt)',
+                          color: 'var(--ink)',
                         }}
                       >
                         <div className="mono" style={{ fontSize: 11, color: 'var(--muted)', marginBottom: 6 }}>
