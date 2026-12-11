@@ -885,9 +885,36 @@ export interface StaffLanguageEntry {
   speak: boolean;
 }
 
+export interface StaffTimetablePeriod {
+  periodNo: number;
+  label: string;
+  startTime: string;
+  endTime: string;
+}
+
+export interface StaffTimetableEntry {
+  subject: string;
+  roomOrBatch: string;
+  kind: 'lab' | 'lecture' | 'tutorial' | 'mentoring' | 'free';
+}
+
 export interface StaffProfile {
   user_id: string;
   institution_id: string;
+  full_name?: string;
+  joining_date?: string | null;
+  official_email?: string;
+  official_email_verified?: boolean;
+  official_email_verified_at?: string | null;
+  phone_verified?: boolean;
+  phone_verified_at?: string | null;
+  department_id?: string | null;
+  department_name?: string;
+  dean_name?: string;
+  hod_name?: string;
+  period_count?: number;
+  timetable_periods?: StaffTimetablePeriod[];
+  timetable_entries?: Record<string, StaffTimetableEntry>;
   designation: string;
   employee_code: string;
   headline: string;
