@@ -338,7 +338,7 @@ export function EngagementsStep({
         <div
           style={{
             display: 'grid',
-            gridTemplateColumns: 'repeat(auto-fit, minmax(210px, 1fr))',
+            gridTemplateColumns: 'repeat(auto-fit, minmax(160px, 1fr))',
             gap: 12,
           }}
         >
@@ -346,6 +346,7 @@ export function EngagementsStep({
             <label className="field-label">Activity type</label>
             <select
               className="field"
+              style={{ width: '100%' }}
               value={kind}
               onChange={(e) => setKind(e.target.value as EngagementKind)}
             >
@@ -360,6 +361,7 @@ export function EngagementsStep({
             <label className="field-label">Activity title</label>
             <input
               className="field"
+              style={{ width: '100%' }}
               placeholder="e.g. Stacks & Queues Rapid Quiz"
               value={title}
               onChange={(e) => setTitle(e.target.value)}
@@ -372,6 +374,7 @@ export function EngagementsStep({
               min={10}
               max={600}
               className="field"
+              style={{ width: '100%' }}
               value={timerSec}
               onChange={(e) => setTimerSec(Number(e.target.value) || 20)}
             />
@@ -382,25 +385,27 @@ export function EngagementsStep({
           <div style={subBoxStyle}>
             <div
               style={{
-                display: 'grid',
-                gridTemplateColumns: '2fr 1fr 100px auto',
+                display: 'flex',
+                flexWrap: 'wrap',
                 gap: 10,
-                alignItems: 'end',
+                alignItems: 'flex-end',
               }}
             >
-              <div>
+              <div style={{ flex: '1 1 180px', minWidth: 0 }}>
                 <label className="field-label">AI Topic</label>
                 <input
                   className="field field-sm"
+                  style={{ width: '100%' }}
                   placeholder="e.g. Binary Search Trees"
                   value={aiTopic}
                   onChange={(e) => setAiTopic(e.target.value)}
                 />
               </div>
-              <div>
+              <div style={{ flex: '0 1 120px' }}>
                 <label className="field-label">Difficulty</label>
                 <select
                   className="field field-sm"
+                  style={{ width: '100%' }}
                   value={aiDiff}
                   onChange={(e) => setAiDiff(e.target.value as 'easy' | 'medium' | 'hard')}
                 >
@@ -409,20 +414,21 @@ export function EngagementsStep({
                   <option value="hard">Hard</option>
                 </select>
               </div>
-              <div>
+              <div style={{ flex: '0 1 84px' }}>
                 <label className="field-label">Questions</label>
                 <input
                   type="number"
                   min={1}
                   max={25}
                   className="field field-sm"
+                  style={{ width: '100%' }}
                   value={aiCount}
                   onChange={(e) => setAiCount(Math.max(1, Math.min(25, Number(e.target.value) || 5)))}
                 />
               </div>
               <button
                 type="button"
-                className="btn btn-assist field-sm"
+                className="btn btn-teal field-sm"
                 disabled={aiBusy}
                 onClick={handleGenerateQuiz}
               >
@@ -503,7 +509,7 @@ export function EngagementsStep({
               <div>
                 <button
                   type="button"
-                  className="btn btn-ghost field-sm"
+                  className="btn field-sm"
                   onClick={() =>
                     setQuizQuestions([
                       ...quizQuestions,
